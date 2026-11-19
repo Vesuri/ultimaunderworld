@@ -228,9 +228,20 @@ S5 in progress; MEASURED unless marked):
   made in that window.
 - **Memory and frame cost.** [Feasibility](feasibility.md): 530 KiB conventional, 1,072 KiB
   of EMS, no XMS call; about 560 k x86 instructions a frame while turning in the 3D view.
-- **Overlays.** VROOMM keeps overlays in EMS and moves them in its buffer, so the
-  residency of a DOS read goes stale (S5d needs WC2's move tracking at UW's manager
-  addresses).
+- **Overlays.** `UW.EXE` carries 53 VROOMM overlays (132,461 code bytes) after its load
+  image, managed by the same Borland code as Wing Commander 2's (UW.EXE = WC2.EXE + 2A8DEh
+  over the manager). The buffer holds about 12 KiB of overlay code. VROOMM moves overlays in
+  it (`UW.EXE+3A0D4`, `rep movsw` at `+3A0FD`) and caches evicted ones in EMS (its own 9
+  pages): stored with `rep movsb` at `+3A41D`, loaded back with `rep movsb` at `+3A488`,
+  at byte offsets that are not paragraph-aligned, between INT 67h AH=47h/48h saves and
+  restores of the page map. `tools/patches/dosbox-x-uw-vroomm.patch` carries ownership
+  through the moves and, by byte, through the EMS cache (`vroomm.csv` in each trace).
+- **Image proof.** `tools/load_image.py` (in every `make dos-reference` milestone) checks
+  the root, the overlays in the buffer and `SBFM.ADV` against the loader model
+  (`tools/uw_model.py`): all 12 milestones pass, 0–8 overlay rows and about 12,250
+  overlay bytes equal to the model each. Control: the same proof over m08-load's trace from
+  before the patch (identical RAM) fails, because the buffer's bytes carry VROOMM's copy
+  as their writer there.
 
 ## Not yet known
 

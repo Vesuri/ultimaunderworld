@@ -1,0 +1,224 @@
+Adapted from Wing Commander 2 tools/patches/dosbox-x-wc2-trace.patch at bd4f3566d8e5fe41f941f71039bbf4f322d27b55 (VROOMM move ownership, trailing code paragraphs): UW's move addresses, and overlays followed through VROOMM's EMS cache.
+--- a/src/ints/ems.cpp
++++ b/src/ints/ems.cpp
+@@ -173,6 +173,13 @@
+ #if !defined(OSFREE)
+ static EMM_Handle emm_handles[EMM_MAX_HANDLES];
+ static EMM_Mapping emm_mappings[EMM_MAX_PHYS];
++
++/* UW reference trace: the (handle, logical page) mapped at a page-frame page,
++ * 0xffff when unmapped (src/misc/uw_trace.cpp follows overlay bytes through EMS). */
++void UW_EmsMapping(unsigned phys, uint16_t *handle, uint16_t *page) {
++	*handle = phys < EMM_MAX_PHYS ? emm_mappings[phys].handle : NULL_HANDLE;
++	*page = phys < EMM_MAX_PHYS ? emm_mappings[phys].page : NULL_PAGE;
++}
+ static EMM_Mapping emm_segmentmappings[0x40];
+ #endif
+ 
+--- a/src/misc/uw_trace.cpp
++++ b/src/misc/uw_trace.cpp
+@@ -52,6 +52,8 @@
+ 
+ extern HostPt MemBase;
+ extern void UW_MouseInput(int dx, int dy, int buttons);
++extern void UW_EmsMapping(unsigned phys, uint16_t *handle, uint16_t *page);
++extern unsigned short EMM_PAGEFRAME;
+ 
+ namespace {
+ 
+@@ -272,8 +274,10 @@
+ 
+ void MapRange(const uint32_t linear, const uint32_t length, const uint16_t module,
+               const int32_t module_offset) {
+-	/* Only paragraphs the read covers completely change owner. */
+-	const uint32_t first = (linear + 15) >> 4, end = (linear + length) >> 4;
++	/* Only paragraphs the read covers completely change owner; a code read
++	 * also owns its trailing partial paragraph (overlays are read to paragraph
++	 * starts with lengths that are not; after Wing Commander 2). */
++	const uint32_t first = (linear + 15) >> 4, end = (linear + length + (module ? 15 : 0)) >> 4;
+ 	for (uint32_t para = first; para < end && para < PARAGRAPHS; ++para) {
+ 		para_module[para] = module;
+ 		para_offset[para] = module_offset + (int32_t)(para * 16) - (int32_t)linear;
+@@ -281,7 +285,117 @@
+ 	}
+ 	for (uint32_t a = linear; a < linear + length && a < PARAGRAPHS * 16; ++a) last_writer[a] = 0;
+ }
++
++/* VROOMM (Borland overlays; the same library code as Wing Commander II's, MEASURED
++ * byte for byte). The move at root +3A0D4 copies an overlay within the buffer
++ * (DS = old segment, ES = new, CX words) with `rep movsw` at +3A0FD after
++ * `mov es,ax` at +3A0FB. With EMS caching on, an evicted overlay is stored with
++ * `rep movsb` at +3A41D (DS:SI the buffer, ES:DI the page frame) and loaded back
++ * with `rep movsb` at +3A488 (DS:SI the frame, ES:DI the buffer), each after a
++ * `cld`, one mapped 16 KiB page a pass (MEASURED). Module ownership and last
++ * writers follow the bytes: a move by paragraph (with the executed marks), an
++ * EMS copy by byte through a shadow of each (handle, logical page). The copies
++ * themselves are not writers. A rep instruction can run in chunks; its setup
++ * instruction arms it once. Rows go to vroomm.csv. */
++constexpr uint32_t VROOMM_MOVE_SETUP = 0x3A0FB, VROOMM_MOVE = 0x3A0FD;
++constexpr uint32_t EMS_STORE_SETUP = 0x3A41C, EMS_STORE = 0x3A41D;
++constexpr uint32_t EMS_LOAD_SETUP = 0x3A487, EMS_LOAD = 0x3A488;
++uint32_t copy_armed = 0;
++FILE *vroomm = nullptr;
++struct ShadowByte { uint16_t module = 0; int32_t offset = 0; uint64_t writer = 0; };
++std::map<uint32_t, std::vector<ShadowByte>> ems_shadow; /* handle << 16 | logical page */
+ 
++void VroommRow(const char *kind, const uint32_t linear, const char *fmt, ...) {
++	if (!vroomm) return;
++	fprintf(vroomm, "%llu,%s,0x%05x,", (unsigned long long)icount, kind, linear);
++	va_list args;
++	va_start(args, fmt);
++	vfprintf(vroomm, fmt, args);
++	va_end(args);
++	fputc('\n', vroomm);
++}
++
++void MoveOwnership(const uint32_t src, const uint32_t dst, const uint32_t bytes) {
++	const uint32_t paras = (bytes + 15) >> 4, s0 = src >> 4, d0 = dst >> 4;
++	if (s0 + paras > PARAGRAPHS || d0 + paras > PARAGRAPHS) return;
++	const std::vector<uint16_t> mod(para_module.begin() + s0, para_module.begin() + s0 + paras);
++	const std::vector<int32_t> off(para_offset.begin() + s0, para_offset.begin() + s0 + paras);
++	const std::vector<uint8_t> ex(para_executed.begin() + s0, para_executed.begin() + s0 + paras);
++	const std::vector<uint64_t> wr(last_writer.begin() + src, last_writer.begin() + src + paras * 16);
++	std::copy(mod.begin(), mod.end(), para_module.begin() + d0);
++	std::copy(off.begin(), off.end(), para_offset.begin() + d0);
++	std::copy(ex.begin(), ex.end(), para_executed.begin() + d0);
++	std::copy(wr.begin(), wr.end(), last_writer.begin() + dst);
++}
++
++/* The shadow byte behind a page-frame address, or null if it is unmapped. */
++ShadowByte *EmsShadow(const uint32_t linear) {
++	const uint32_t frame = (uint32_t)EMM_PAGEFRAME << 4;
++	if (linear < frame || linear >= frame + 0x10000u) return nullptr;
++	uint16_t handle, page;
++	UW_EmsMapping((linear - frame) >> 14, &handle, &page);
++	if (handle == 0xffff || page == 0xffff) return nullptr;
++	auto &v = ems_shadow[((uint32_t)handle << 16) | page];
++	if (v.empty()) v.resize(0x4000);
++	return &v[linear & 0x3fff];
++}
++
++void EmsStore(const uint32_t src, const uint32_t dst, const uint32_t bytes) {
++	for (uint32_t k = 0; k < bytes; ++k) {
++		ShadowByte *s = EmsShadow(dst + k);
++		const uint32_t a = src + k;
++		if (!s || (a >> 4) >= PARAGRAPHS) continue;
++		const uint16_t m = para_module[a >> 4];
++		*s = ShadowByte{m, m ? para_offset[a >> 4] + (int32_t)(a & 15) : 0, last_writer[a]};
++	}
++}
++
++/* A paragraph takes the owner of its first byte when the load writes that byte;
++ * the copy's first paragraph, if it starts inside one, was set by the pass before. */
++void EmsLoad(const uint32_t src, const uint32_t dst, const uint32_t bytes) {
++	for (uint32_t k = 0; k < bytes; ++k) {
++		const ShadowByte *s = EmsShadow(src + k);
++		const uint32_t a = dst + k;
++		if ((a >> 4) >= PARAGRAPHS) continue;
++		const ShadowByte none;
++		if (!s) s = &none;
++		last_writer[a] = s->writer;
++		if (a & 15) continue;
++		para_module[a >> 4] = s->module;
++		para_offset[a >> 4] = s->offset;
++		para_executed[a >> 4] = 0;
++	}
++}
++
++void VroommCopy(const Location &here) {
++	static const uint16_t root = ModuleId(ROOT_NAME);
++	if (here.module != root) return;
++	switch (here.offset) {
++	case VROOMM_MOVE_SETUP: copy_armed = VROOMM_MOVE; return;
++	case EMS_STORE_SETUP: copy_armed = EMS_STORE; return;
++	case EMS_LOAD_SETUP: copy_armed = EMS_LOAD; return;
++	}
++	if (!copy_armed || here.offset != copy_armed) return;
++	copy_armed = 0;
++	if (here.offset == VROOMM_MOVE) {
++		const uint32_t src = SegPhys(ds), dst = SegPhys(es), bytes = (uint32_t)(uint16_t)reg_cx * 2;
++		MoveOwnership(src, dst, bytes);
++		VroommRow("move", dst, "from=0x%05x bytes=%u", src, bytes);
++		return;
++	}
++	const uint32_t src = SegPhys(ds) + (uint16_t)reg_si, dst = SegPhys(es) + (uint16_t)reg_di;
++	const uint32_t bytes = (uint16_t)reg_cx;
++	const uint32_t frame_at = here.offset == EMS_STORE ? dst : src;
++	uint16_t handle = 0xffff, page = 0xffff;
++	const uint32_t frame = (uint32_t)EMM_PAGEFRAME << 4;
++	if (frame_at >= frame && frame_at < frame + 0x10000u) UW_EmsMapping((frame_at - frame) >> 14, &handle, &page);
++	if (here.offset == EMS_STORE) EmsStore(src, dst, bytes);
++	else EmsLoad(src, dst, bytes);
++	VroommRow(here.offset == EMS_STORE ? "ems_store" : "ems_load", dst,
++	          "from=0x%05x bytes=%u handle=%u page=%u at=0x%04x", src, bytes, handle, page,
++	          frame_at & 0x3fff);
++}
++
+ /* Runs of bytes in module-owned paragraphs with the same last CPU writer. */
+ void WriteWriters(FILE *f) {
+ 	fputs("first_linear,last_linear,writer_module,writer_offset\n", f);
+@@ -420,6 +534,8 @@
+ 	if (opl) fclose(opl);
+ 	opl = nullptr;
+ 	if (probe_log) fclose(probe_log);
++	if (vroomm) fclose(vroomm);
++	vroomm = nullptr;
+ 	probe_log = nullptr;
+ 	LOG_MSG("UW: wrote trace to %s (%llu instructions)", out_dir.c_str(),
+ 	        (unsigned long long)icount);
+@@ -588,6 +704,8 @@
+ 		probe_log = fopen(Path("probe.csv").c_str(), "w");
+ 		if (probe_log) fputs("ms,name,args\n", probe_log);
+ 	}
++	vroomm = fopen(Path("vroomm.csv").c_str(), "w");
++	if (vroomm) fputs("icount,kind,linear,detail\n", vroomm);
+ 	std::atexit(WriteOutputs);
+ }
+ 
+@@ -712,6 +830,7 @@
+ 	if (prev_valid) edges.insert((prev_packed << 32) | packed);
+ 	prev_packed = packed;
+ 	prev_valid = true;
++	VroommCopy(here);
+ 	if (probe_log && here.module && probe_offsets.count(here.offset))
+ 		for (const auto &pr : probes) {
+ 			if (pr.offset != here.offset || modules[here.module].name != pr.module) continue;
+@@ -804,9 +923,16 @@
+ 	const uint32_t para = address >> 4;
+ 	const bool code = write && para < PARAGRAPHS && para_executed[para];
+ 	if (write && para < PARAGRAPHS && para_module[para]) {
+-		const uint64_t w = WRITTEN | Pack(CurrentLocation());
++		/* VROOMM's move and EMS load carry the bytes' writers with them. */
++		static const uint16_t root = ModuleId(ROOT_NAME);
++		static const uint64_t move_site = Pack(Location{root, VROOMM_MOVE});
++		static const uint64_t load_site = Pack(Location{root, EMS_LOAD});
++		const uint64_t at = Pack(CurrentLocation());
++		if (at == move_site || at == load_site) goto written;
++		const uint64_t w = WRITTEN | at;
+ 		for (uint32_t a = address; a < address + width && a < PARAGRAPHS * 16; ++a) last_writer[a] = w;
+ 	}
++written:
+ 	if (!is_vga && !code) return;
+ 	const auto source = CurrentLocation();
+ 	if (is_vga) ++vga_accesses[std::make_tuple(write, width, source, (address - 0xa0000u) & ~0xffu)];
+@@ -929,6 +1055,9 @@
+ 		      reg_cx, reg_dx, SegValue(ds), SegValue(es));
+ 	if (!software && (num == 0x00 || num == 0x06))
+ 		Event("fault", "%02x", num);
++	if (software && num == 0x3f)
++		VroommRow("trap", SegPhys(cs) + (uint16_t)oldeip, "%s+0x%05x ax=%04x",
++		          modules[source.module].name.c_str(), source.offset, (uint16_t)reg_ax);
+ 	if (software && log_services && source.module) {
+ 		services.push_back(PendingService{SegPhys(cs) + (uint16_t)oldeip, (uint16_t)SegValue(ss),
+ 		                                  (uint16_t)reg_sp, (uint8_t)num});
+@@ -993,7 +1122,9 @@
+ 		MapRange(buffer, actual, 0, 0);
+ 	} else if (name == ROOT_NAME) {
+ 		/* The root's own file: VROOMM overlay code at its load-image offset. */
+-		MapRange(buffer, actual, ModuleId(name), (int32_t)file_pos - (int32_t)ROOT_HEADER_BYTES);
++		const int32_t image_off = (int32_t)file_pos - (int32_t)ROOT_HEADER_BYTES;
++		MapRange(buffer, actual, ModuleId(name), image_off);
++		VroommRow("read", buffer, "image=0x%05x got=%u", (uint32_t)image_off, actual);
+ 	} else if (IsCodeFile(name)) {
+ 		const uint16_t id = ModuleId(name);
+ 		if (file_pos == 0) modules[id].loads++;

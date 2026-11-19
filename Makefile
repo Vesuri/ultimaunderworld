@@ -4,7 +4,7 @@ ENV := . amiga/env.sh &&
 
 .PHONY: help verify-input dos-disks check inspect dos-emulator dos-oracle dos-install dos-configure dos-compare \
 	dos-play dos-shell dos-reference dos-run dos-shot test-dos t-dosbox-tree t-sab-dosbox-tree t-sab-inspect t-sab-dos-install \
-	t-sab-reference t-sab-seeds t-sab-frame-time dos-frame-time
+	t-sab-reference t-sab-seeds t-sab-frame-time dos-frame-time t-sab-image-proof
 
 help:
 	@echo 'make verify-input   verify the staged floppy archive (manifest/originals.sha256)'
@@ -83,7 +83,7 @@ dos-oracle:
 RUN = @mkdir -p tmp/test; if $(ENV) $(2) > tmp/test/$(1).log 2>&1; then echo "ok    $(1)"; \
 	else echo "FAIL  $(1) (tmp/test/$(1).log)"; tail -n 15 tmp/test/$(1).log; exit 1; fi
 DOS_TESTS = t-dosbox-tree t-sab-dosbox-tree t-sab-inspect t-sab-dos-install t-sab-reference t-sab-seeds \
-	t-sab-frame-time
+	t-sab-frame-time t-sab-image-proof
 
 test-dos:
 	@$(MAKE) -s -k $(DOS_TESTS)
@@ -105,3 +105,6 @@ t-sab-seeds:
 
 t-sab-frame-time:
 	$(call RUN,sabotage-frame-time,python3 tests/test_frame_time.py)
+
+t-sab-image-proof:
+	$(call RUN,sabotage-image-proof,python3 tests/test_image_proof.py)

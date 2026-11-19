@@ -23,14 +23,16 @@ Checks per milestone:
   still pending at the end have their svc_ret. INT 3Fh is left out: it is the VROOMM
   overlay trap, which never returns through IRET (the manager patches the stub and jumps
   on, MEASURED: every other vector balances);
+- the image proof at the last snapshot (tools/load_image.py): every byte of the root
+  UW.EXE, of each VROOMM overlay wherever VROOMM moved it or brought it back from its EMS
+  cache, and of each loaded driver equals the loader model or has a CPU writer;
 - the last snapshot's RAM, VRAM (graphics modes only: a text screen holds DOSBox-X's own
   messages, which name the host run directory) and DAC, and each file in `files` as the
   game left it in C:\\UW, equal their pins in manifest/milestones.sha256
   (`--print-manifest` prints them instead). Equal pins in separate invocations prove the
   runs repeat byte-exactly.
 
-The image proof (tools/load_image.py) joins these checks once it models VROOMM's moves
-and EMS copies (open work S5). The instruction count is reported only.
+The instruction count is reported only.
 """
 
 from __future__ import annotations
@@ -45,6 +47,7 @@ import uuid
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+import load_image
 import seeds
 
 REPO = Path(__file__).resolve().parent.parent
@@ -131,6 +134,10 @@ def run(base: str, rows: dict[str, dict], name: str,
     svc, ret = service_balance(trace)
     if (not svc and int(regs['icount']) > 1) or not 0 <= svc - ret <= PENDING_MAX:
         problems.append(f'services: {svc} svc, {ret} svc_ret')
+    proved, report = load_image.prove(last)
+    if not proved:
+        problems.append('image proof: ' + next((l.strip() for l in report if 'unexplained' in l),
+                                               report[-1]))
     actual = {f'{name}/ram': sha((last / 'ram.bin').read_bytes())}
     if int(regs['vga_mode'], 16) != 3:  # text screens hold DOSBox-X's messages with host paths
         actual[f'{name}/vram'] = sha((last / 'vram.bin').read_bytes())
@@ -138,7 +145,7 @@ def run(base: str, rows: dict[str, dict], name: str,
     for f in m['files'].split():
         path = trace.parent / 'c/UW' / f
         actual[f'{name}/{f}'] = sha(path.read_bytes()) if path.exists() else 'missing'
-    print(f"{name:22} icount={regs['icount']} svc={svc}", flush=True)
+    print(f"{name:22} icount={regs['icount']} svc={svc} {report[-1]}", flush=True)
     return problems, actual, last
 
 

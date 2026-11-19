@@ -33,7 +33,9 @@ and can run in parallel sessions. S7–S14 become items here from the donor's
   - seeds: `reference/seeds.csv`, kept under `ref/saves/` and verified against the
     writer's file pins before use, with a plant (`make t-sab-seeds`);
   - `make dos-reference`, `dos-run`, `dos-shot` and `dos-play FROM=`, with RAM, VRAM and
-    DAC pins that repeat across invocations and run names, and a planted pin that fails.
+    DAC pins that repeat across invocations and run names, and a planted pin that fails;
+  - the image proof over the root, the VROOMM overlays (followed through moves and the
+    EMS cache) and `SBFM.ADV` in every milestone, with plants (`make t-sab-image-proof`).
 
   Next:
   - taking an object: left clicks on the sack in the view (default and Get mode, 2 to 100
@@ -41,10 +43,6 @@ and can run in parallel sessions. S7–S14 become items here from the donor's
     view click handler from the mouse poll at `UW.EXE+20A8A` before more trials;
   - then inventory, combat, a conversation, the map, a cutscene and a level change, each
     seeded from a save near it;
-  - the image proof, which needs WC2's VROOMM move and EMS tracking at UW's manager
-    addresses. UW's overlay manager is the same Borland code as WC2's: the move is at
-    `UW.EXE+3A0D4`, its `mov es,ax` at `+3A0FB` and its `rep movsw` at `+3A0FD` (WC2
-    `+F7F6`, `+F81D`, `+F81F`; MEASURED byte for byte);
   - the release version from the screen. It is not in the start-up text (INT 10h
     teletype) nor on the credit pages, which loop back after about 15 (MEASURED);
   - copy protection: none seen up to the first steps in the 3D view; if a question
