@@ -120,7 +120,7 @@ Each of the rules below answers one of these.
 
 ## Donors
 
-The base donor and the file sets are the owner's decision 1. The proposal:
+The base donor and the file sets, as the owner chose them in decision 1:
 
 | What | From | Why |
 |---|---|---|
@@ -144,21 +144,19 @@ about 13–14 working days. Step 4 runs beside steps 2–3, step 6 inside step 5
 beside step 10, and track C from step 3 on. The speed phase (step 13) follows; its length
 depends on the bar from decision 2.
 
-### Decision 1 (owner, now)
+### Decision 1 (owner, 2026-11-19)
 
-Put to the owner:
+Decided as proposed ([design](design.md)):
 - the approach: translate offline to 68020 assembly;
 - the base donor and file sets (above);
 - the scope: through the 0.1 alpha;
 - the reference machine shape.
 
-The machine default:
+The machine:
 - the pinned DOSBox-X, 386 normal core, `cycles=fixed 12000` (SWOTL's and WC2's value, the
   one their translation ratios were measured against; X-Wing used 30,000);
 - 640 KiB plus EMS, with XMS off unless the game needs it;
 - Sound Blaster FM and digital, and a mouse.
-
-Steps 1–3 do not wait for it; step 4 does.
 
 ### Step 1. Inventory as a make target (track A, ½ day; open work 1)
 

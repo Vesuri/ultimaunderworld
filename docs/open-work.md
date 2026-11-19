@@ -1,8 +1,8 @@
 # Open work
 
 In the order of the [port plan](port-plan.md#the-steps), which gives each step's track,
-budget and reason. Decision 1 (approach, donor, scope, reference machine) is with the owner;
-items 1–3 do not wait for it, item 4 does. Items 2–3 (track A) and item 4 (track B) touch
+budget and reason. Decision 1 (approach, donor, scope through the 0.1 alpha, reference
+machine) is made ([design](design.md)). Items 2–3 (track A) and item 4 (track B) touch
 disjoint files and can run in parallel sessions. Steps 7–14 become items here from the
 donor's `docs/phases.md` in item 4.
 
@@ -55,7 +55,7 @@ donor's `docs/phases.md` in item 4.
    - `make dos-play` opens a window on the persistent play copy with sound, and
      `FRESH=1` moves the old copy to `.replaced/`;
    - `make dos-shell` opens a DOS prompt there.
-4. P0, the import (plan step 4; after decision 1).
+4. P0, the import (plan step 4).
    - Import as WC2 and X-Wing did: one commit per donor file set at its pinned commit,
      then one rename commit to `UW_`.
    - Empty the annotation tables to their headers, drop the donor's game modules, banner
