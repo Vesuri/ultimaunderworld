@@ -18,12 +18,161 @@ their SHA-256 and `make verify-input` / `make dos-disks` check them before use.
 | `disk3.img` | 1,474,560 | `6d0faae3d06892a476b6ed92d2ad4261d285e3fcf73e03109ffcbf8529444530` |
 | `disk4.img` | 1,474,560 | `eae87371f58a17272edc0aad26e3a4d98bb0ce91a30c8ad36169e0dc22bce6dd` |
 
-Each image is 1,474,560 bytes, the size of a raw 1.44 MB (80 × 2 × 18 × 512) floppy
-(MEASURED by size only).
+## What the disks hold
+
+A read-only inventory taken on 2026-11-19 with 7-Zip 26.05 and a one-off Python reading of
+the boot sectors and the executable, plus a capstone 5.0.7 sweep. Nothing was installed or
+run. `make inspect` (open work 1) turns this into a reproducible target. Until then the
+numbers below are what that reading printed.
+
+### Disks
+
+- **File system.** All four are FAT12 1.44 MB floppies (MEASURED, from the BPB):
+  - 512-byte sectors, 1 sector per cluster, 2 FATs of 9 sectors;
+  - 224 root entries, 2,880 sectors, media F0h.
+- **Boot sectors.** Disks 1 and 4 carry `MSDOS5.0` boot sectors with an extended BPB.
+  Disk 2 carries `IBM PNCI` and disk 3 `MSDOS3.3`, neither with an extended BPB.
+- **Volume labels.** The root-directory labels are `UNDERWORLD1` to `UNDERWORLD4`
+  (MEASURED, 7-Zip). They differ, so the installer's disk swaps are scripted.
+- **Files.** 53 files, every name unique (MEASURED):
+
+| Disk | Files | Bytes | Contents |
+|---|---:|---:|---|
+| 1 | 11 | 1,450,178 | `INSTALL.EXE`, `INSTALL.OLB`, `INSTALL.DAT`, `LHA.EXE`, `LHA.DOC`, `UWSOUND.EXE`, five `.LZH` |
+| 2 | 8 | 1,450,592 | `UW.LZH` and seven more `.LZH` |
+| 3 | 10 | 1,452,200 | ten `.LZH` |
+| 4 | 24 | 1,149,627 | twenty-four `.LZH` |
+
+File dates run from 1991 (`INSTALL.EXE` 1991-03-06, `LHA.EXE` 1991-07-20) to 1992-03-11
+(`UW.LZH`, `LEV.LZH`). The menus and strings are English (INFERRED). No version string has
+been found yet.
+
+### Installer
+
+- **`INSTALL.EXE`** (62,347 bytes, 1991-03-06) is Origin's installer.
+- **`INSTALL.OLB`** holds its ANSI menu screens (MEASURED, strings).
+- **`INSTALL.DAT`** (840 bytes) is a text table, one CR-LF line per file: a name, a disk
+  number and a group number (MEASURED).
+  - It lists all 53 files.
+  - Groups and their counts:
+
+    | Group | Rows | Holds |
+    |---|---:|---|
+    | 0 | 17 | the installer's own files and the base archives |
+    | 1 | 23 | cutscene archives |
+    | 2 | 4 | `VOICE*.LZH` |
+    | 3 | 1 | `SOUND1.LZH` |
+    | 4 | 2 | cutscene archives |
+    | 5 | 6 | cutscene archives |
+
+  - Which groups the installer asks about is open (INFERRED: speech and cutscenes are
+    optional).
+- **The archives.** The 46 `.LZH` files are ordinary LHA archives (MEASURED, 7-Zip):
+  - 326 members, 315 `-lh5-` and 11 `-lh0-`;
+  - stored with `DATA/`, `SOUND/`, `CUTS/` and `CRIT/` paths.
+- **`LHA.EXE`** on disk 1 suggests the installer runs it (INFERRED).
+
+### The executable
+
+`UW.LZH` holds one member, `UW.EXE`. Its facts are MEASURED with `amigaxdev.dos.mz_info`
+and `xxd`:
+
+| Field | Value |
+|---|---|
+| Size | 561,744 bytes |
+| Date | 1992-03-11 19:20:52 |
+| SHA-256 | `b05b8d8cae54144c386070d56dfdd8dacad38869f2920a6c35813a1d75c80a7b` |
+| Header | 12,800 bytes, with 3,176 relocations |
+| Load image | 407,856 bytes (420,656 bytes declared) |
+| Entry | `0EC5:0000` |
+| Stack | `638B:0080` |
+| Allocation | minimum 0, maximum FFFFh paragraphs |
+| Packer | none detected |
+
+- **Compiler.** It carries the Turbo C++ 1990 runtime's copyright string and the runtime
+  overlay error message (MEASURED, strings).
+- **Overlay block.** After the declared image, 141,088 bytes start with `FBOV`, Borland's
+  VROOMM overlay block (MEASURED). Its first dword (141,072) is the size of the bytes after
+  its 16-byte header. Wing Commander 2's `tools/bc_exe.py` reads the rest.
+- **Overlay stubs.** The byte pair `CD 3F` (INT 3Fh, VROOMM overlay stubs) occurs 667
+  times.
+
+### CPU mode, preliminary
+
+A linear capstone sweep in 16-bit mode, against random bytes of the same length (INFERRED,
+because a linear sweep invents instructions from data; step 7 of the port plan counts
+executed code):
+
+| Class | Root image (177,289 starts) | Random | Overlay area (54,037 starts) | Random |
+|---|---:|---:|---:|---:|
+| 66h operand-size prefix | 81 | 802 | 8 | 263 |
+| 67h address-size prefix | 44 | 777 | 10 | 269 |
+| 0Fh two-byte opcodes (386) | 43 | 704 | 32 | 249 |
+| x87 escapes | 158 | 5,829 | 40 | 2,003 |
+| INT 34h–3Eh (Borland FPU emulator) | 17 | 34 | 0 | 15 |
+
+- **Where the hits fall.** Every cluster of 66h, 67h and 0Fh hits within 64 bytes lies in
+  ASCII text.
+- **Overlay code.** The first overlay function's bytes use `push imm8` (6Ah), an 80186
+  form (MEASURED).
+- **Conclusion.** The program is 16-bit real-mode code with 80186 forms, and has no 386 or
+  floating-point code (INFERRED).
+
+### Services and devices, by byte pattern over the whole file
+
+These are INFERRED: a byte pattern can also occur in data.
+
+| What | Pattern | Count |
+|---|---|---:|
+| EMS calls | `INT 67h` | 28 |
+| EMS driver name | `EMMXXXX0` | 2 |
+| XMS installation check | `mov ax,4300h` | 3 |
+| XMS entry point | `mov ax,4310h` | 1 |
+| Multiplex calls (XMS) | `INT 2Fh` | 2 |
+| Mouse | `INT 33h` | 4 |
+| Video mode 13h | `mov ax,0013h` | 2 |
+| VGA sequencer | `mov dx,3C4h` | 7 |
+| Retrace status | `mov dx,3DAh` | 3 |
+| DAC writes | `mov dx,3C8h` | 2 |
+| Keyboard port | `in al,60h` | 3 |
+| PIT | `out 43h,al` | 3 |
+| Interrupt controller (EOI) | `out 20h,al` | 3 |
+
+### Sound
+
+- **Drivers and music** (`SOUND1.LZH`, MEASURED):
+  - drivers: `ADLIB`, `SBFM`, `SBPFM`, `PASFM`, `MT32MPU`, `PCSPKR`, `TANDY` and the
+    digital `SBDIG`, `SBPDIG`, `PASDIG`, each `.ADV`;
+  - timbre banks `UW.AD` and `UW.MT`, and `SOUNDS.DAT`;
+  - 26 XMIDI files (`UW*.XMI`, `AW*.XMI`).
+- **Speech and effects.** `VOICE1–4.LZH` hold `SOUND/*.VOC`.
+- **Driver family.** The `.ADV` extension and the XMIDI music point to Miles AIL drivers
+  (INFERRED).
+- **Configuration.** `UWSOUND.EXE` (MEASURED, strings):
+  - it configures non-default sound cards and writes `data/uw.cfg`;
+  - its usage is `uwsound <card> <IRQ> <I/O> <DMA>`, with 10 added to the card number for
+    speech;
+  - it names PC Speaker, Adlib, Sound Blaster, Sound Blaster Pro and Roland MT-32/LAPC-1.
+
+### Game files and saves
+
+- **Data files.** `UW.EXE`'s strings name its data files under `DATA\`, `SOUND\`, `CRIT\`
+  and `CUTS\`.
+- **Saves.** It writes saves under `SAVE0\` (`lev.ark`; MEASURED string; the other slots
+  INFERRED).
+- **Copy protection.** No string in `UW.EXE` points to it. The game's text is in the
+  compressed `STRINGS.PAK`, so that is no evidence either way.
 
 ## Not yet known
 
-Nothing past the sizes and hashes has been examined. Open work item 1 records, with
-evidence classes: the volume labels and file systems, the file list of each disk, the
-installer and its archive format, the release (language, version, date, publisher strings),
-the executables and their packers, the drivers, and what the installer writes.
+The installed tree and what the installer writes besides the archive members. Also not
+yet known:
+- the release version;
+- the executed instruction set;
+- EMS and XMS use;
+- the video layout;
+- the sound driver ABI;
+- copy protection.
+
+Open work 1, 3 and 5 settle these, and the [port plan](port-plan.md#settle-these-about-this-game)
+lists where each one is settled.

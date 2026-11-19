@@ -1,9 +1,9 @@
 # Ultima Underworld
 
 An Amiga port of Ultima Underworld: The Stygian Abyss (Blue Sky Productions / Origin
-Systems, 1992), from the DOS release. Only the project setup exists: the owner's floppy
-images are pinned and extracted. Nothing has been installed, run or analysed, and there
-is no port code yet.
+Systems, 1992), from the DOS release. The project setup, a read-only inventory of the
+floppies and the port plan exist. Nothing has been installed or run, and there is no port
+code yet.
 
 ## Inputs
 

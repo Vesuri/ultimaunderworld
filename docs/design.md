@@ -10,16 +10,16 @@ proposal, it is a default to put to the owner, not a decision.
 | Port Ultima Underworld to the Amiga | Requested (owner, 2026-11-19) |
 | Installation source | The four-floppy DOS release in `000409_ultima_underworld.7z` (owner, 2026-11-19); [source inventory](source-inventory.md) |
 | Earlier work to build on | The learnings of Secret Weapons of the Luftwaffe, Wing Commander 2, X-Wing and AmigaXDev are taken into account (owner, 2026-11-19); [port plan](port-plan.md) |
-| Current scope | Project setup only, no analysis (owner, 2026-11-19). The next scope is the owner's to set; [open work](open-work.md) lists the next steps in order |
-| Base version | Open: which release the disks hold is not yet known (open work 1) |
-| Approach | Open. Proposal: translate the DOS program offline to 68020 assembly, copying and adapting the newest translator lineage (X-Wing's, at a pinned commit), as Wing Commander 2 and X-Wing did. This holds only if the program is 16-bit real-mode code with at most 80186/286 forms; the opcode census (open work 1) decides whether it fits |
-| Donor port | Open; follows the approach. Proposal: X-Wing at a pinned commit for the translator, runtime, reference loop and installer helper; Wing Commander 2 for anything Origin-specific it has and X-Wing lacks |
-| Amiga CPU | Open; set after the feasibility probe (open work 4). The earlier 3D DOS ports chose a 68030 minimum with a 68040 recommended; Secret Weapons of the Luftwaffe missed its 68020 bar. A texture-mapped renderer is expected to cost more |
+| Current scope | Project setup, a read-only inventory of the disks and the port plan (owner, 2026-11-19). The next scope is the owner's to set: decision 1 in the [port plan](port-plan.md#decision-1-owner-now); [open work](open-work.md) lists the next steps in order |
+| Base version | Open: the disks hold `UW.EXE` dated 1992-03-11, English; no version string found yet ([source inventory](source-inventory.md)); the reference reads it from the screen (open work 5) |
+| Approach | Open. Proposal: translate the DOS program offline to 68020 assembly, copying and adapting the sibling translator lineage at a pinned commit, as Wing Commander 2 and X-Wing did. A linear-sweep census of `UW.EXE` found no 386 or x87 code above chance and 80186 forms present, so the 16-bit real-mode contract fits (INFERRED; the executed-code census in plan step 7 confirms) |
+| Donor port | Open; follows the approach. Proposal: Wing Commander 2 as the base (Borland VROOMM overlays, EMS, runtime-loaded drivers, Sound Blaster, C lockstep hooks), with X-Wing's DOS reference tooling, resume from saves and FAT12 reader, and Secret Weapons of the Luftwaffe's FM re-hoster and speed method, at the commits in `manifest/references.tsv` ([port plan](port-plan.md#donors)) |
+| Amiga CPU | Open; decision 2, after the feasibility probe (open work 6). The earlier 3D DOS ports chose a 68030 minimum with a 68040 recommended; Secret Weapons of the Luftwaffe missed its 68020 bar, and Wing Commander 2's alpha runs 2.2× too slow on a 68030/50. A texture-mapped renderer is expected to cost more |
 | Chipset | Open; a 256-colour VGA mode implies AGA |
-| Memory | Open; sized from measurements of the original's conventional, EMS and XMS use |
-| Sound | Open; which devices the release supports is not yet known |
-| Copy protection | Open; not yet known whether the release has any |
-| Reference machine | Open; a scripted DOSBox-X at fixed cycles, chosen in P1 (shared `reference/dos-reference.md`) |
+| Memory | Open; sized from measurements of the original's conventional, EMS and XMS use. The program probes both EMS and XMS ([source inventory](source-inventory.md)) |
+| Sound | Open. The release has AIL-style drivers for PC speaker, Tandy, AdLib, Sound Blaster and Pro, Pro Audio Spectrum (FM and digital) and MT-32 ([source inventory](source-inventory.md)). Proposal: the Sound Blaster FM and digital drivers on the reference machine, re-hosted on Paula; no donor covers MT-32 |
+| Copy protection | Open; no string in `UW.EXE` points to any, but the game's text is compressed, so the reference settles it (open work 5) |
+| Reference machine | Open. Proposal: the pinned DOSBox-X, 386 normal core, `cycles=fixed 12000` chosen once before any visit-count input, 640 KiB plus EMS, XMS only if the game needs it, Sound Blaster and a mouse ([port plan](port-plan.md#decision-1-owner-now); shared `reference/dos-reference.md`) |
 
 ## Faithfulness boundary
 

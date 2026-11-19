@@ -1,10 +1,10 @@
 # Ultima Underworld
 
 Amiga port of Ultima Underworld: The Stygian Abyss, from the owner's four-floppy DOS
-release. Current state: project setup only. The owner's archive and its four floppy images
-are pinned and extracted (`make dos-disks`); nothing has been installed, run or analysed.
-The approach, the donor port, the target and the other owner decisions are open
-(`docs/design.md`). Read `docs/open-work.md` first.
+release. Current state: project setup, a read-only inventory of the disks
+(`docs/source-inventory.md`; not yet a make target) and the port plan (`docs/port-plan.md`).
+Nothing has been installed or run. The approach, the donor port, the target and the other
+owner decisions are open (`docs/design.md`). Read `docs/open-work.md` first.
 
 ## Rules
 
@@ -71,7 +71,7 @@ The donor's translator rules and phase gates are copied into this file and
 | `README.md` | setting up a checkout: the inputs to supply and the commands |
 | `docs/open-work.md` | before starting any work |
 | `docs/design.md` | choosing an approach, donor or target; the owner decisions |
-| `docs/port-plan.md` | before planning a phase: what the earlier DOS ports have, the choices they made late that this port makes first, and what to settle about this game first |
+| `docs/port-plan.md` | before any step: the steps with their tracks, budgets and exits, the donors, the rules that save calendar time, the commands for running the original, and what to settle about this game |
 | `docs/source-inventory.md` | anything about the supplied archive, disks and their contents |
 
 ## Shared guidance
