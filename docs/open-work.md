@@ -27,11 +27,14 @@ and can run in parallel sessions. S7–S14 become items here from the donor's
   Done so far:
   - `tools/pc_run.py` (traced headless runs), the snapshot VGA patch and unchained
     `tools/snap_png.py`;
-  - `reference/milestones.csv` m00–m16: the MZ entry, the title, the menu, character
+  - `reference/milestones.csv` m00–m24: the MZ entry, the title, the menu, character
     creation, the first level's 3D view, the options panel, a save to slot I (m07-save),
     its reload through Journey Onward (m08-load, seeded), a turn, a look, steps, taking
     the sack, putting it in the backpack, opening it, the level map, the introduction's
-    cut scene, and a fist swing (m17);
+    cut scene, a fist swing (m17); then a route to the pack room's door with a save
+    (m18-door) and its reload (m19-load2), the fight with the giant rat to its death with
+    a save (m20-rat, m21-load3), the pack's key on the west door with a save (m22-key,
+    m23-load4), and a conversation with the man behind it (m24-talk);
   - seeds: `reference/seeds.csv`, kept under `ref/saves/` and verified against the
     writer's file pins before use, with a plant (`make t-sab-seeds`);
   - `make dos-reference`, `dos-run`, `dos-shot` and `dos-play FROM=`, with RAM, VRAM and
@@ -40,21 +43,15 @@ and can run in parallel sessions. S7–S14 become items here from the donor's
     EMS cache) and `SBFM.ADV` in every milestone, with plants (`make t-sab-image-proof`).
 
   Next:
-  - combat against a creature, a conversation and a level change, each seeded from a save
-    near it. They need routes through the first level. What is known:
-    - the map screen marks the player at about 3 pixels a tile from (6, 191), which
-      read (32,2) at the start (MEASURED), and the cursor clamps at the screen edges, so
-      a large move to the top left gives an absolute cursor position. Opening the map
-      after any input gives a position check to the tile;
-    - `DATA/LEV.ARK`, read with a third-party layout (INFERRED, for planning only),
-      gives a coherent level 1 tile map with the start room at (32,2), and three
-      teleport traps with move triggers towards level 2. The nearest trigger, at
-      (27,20), is 39 tiles away in six straight runs: N6 E5 N14 W11 S2 E1;
-    - the turn a key tap gives is not constant, and the start room stops a walk after
-      about a tile, so steering needs a finer readout: the player's position and heading
-      in RAM, not yet found;
-  - the release version from the screen. It is not in the start-up text (INT 10h
-    teletype) nor on the credit pages, which loop back after about 15 (MEASURED);
+  - a level change. The nearest move trigger towards level 2, at (27,20), is behind the
+    door at (26,21), whose lock reads 514, so it needs key 2 (INFERRED from the lock and
+    key fields that the red key confirmed). Key 2 lies at (10,33), 59 tiles from the man's
+    room through two unlocked doors, then about 47 tiles back to (26,21) and the trigger.
+    Walk it in stages from m23-load4, with a save at the key. The milestones' inputs come
+    from a planner that replays, reads the pose from DS:25A6h and DS:7078h and the
+    creatures from the object table, and corrects each step; the milestones hold its
+    output, so replaying them needs no planner. It is scratch so far: move it into
+    `tools/` with the level-change milestones;
   - copy protection: none seen up to the first steps in the 3D view; if a question
     appears later, answer it by script with a wrong-answer control.
 

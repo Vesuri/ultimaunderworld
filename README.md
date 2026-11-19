@@ -15,6 +15,7 @@ Git ignores it; `manifest/originals.sha256` pins its SHA-256.
 | Path | What |
 |---|---|
 | `tmp/originals/000409_ultima_underworld.7z` | the DOS release on four 1.44 MB floppy images, 5,385,682 bytes, SHA-256 `e503f59f…dfacfafa85` |
+| `tmp/Ultima Underworld Players Guide and help (Origin) PC.pdf` | a scan of Origin's PC player's guide, 2,848,176 bytes, SHA-256 `2b7744b1…5ca5307b5`; used for hints on play (its walkthrough), never as evidence |
 
 ## Commands
 

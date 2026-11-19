@@ -47,8 +47,17 @@ each named.
 | 4 | 24 | 1,149,627 | twenty-four `.LZH` |
 
 File dates run from 1991 (`INSTALL.EXE` 1991-03-06, `LHA.EXE` 1991-07-20) to 1992-03-11
-(`UW.LZH`, `LEV.LZH`). The menus and strings are English (INFERRED). No version string has
-been found yet.
+(`UW.LZH`, `LEV.LZH`). The menus and strings are English (INFERRED).
+
+No screen the reference reaches shows a version: not the start-up text (INT 10h teletype),
+the credits, the menus or the 3D view (MEASURED). `UW.EXE` holds one version-like string,
+`F1.50S` and a line feed, in its data segment (offset 1969h of segment 6431h at run time).
+Its only user is a far routine in the VROOMM overlay at image 7E620h (offset 0A9Eh) that
+prints a game string and then it. Nothing calls that routine: no far call or far pointer
+names its stub (image 5BB70h, entry 61h), and no near call in the overlay reaches it, and
+no Ctrl, Alt or Shift letter, digit or function key in the 3D view runs it (MEASURED,
+execution counts). So the release reads as 1.50 only by that string (INFERRED), never from
+the screen.
 
 ### Installer
 
@@ -229,7 +238,32 @@ S5 in progress; MEASURED unless marked):
   game clamps its cursor to the screen, so a move past an edge loses the excess.
 - **Cut scenes.** Introduction on the main menu plays the introduction's cut scene.
 - **Combat.** In the Fight mode (the fifth icon) the right button held in the view raises
-  the weapon (here the fist) and letting go swings it; the left button walks.
+  the weapon (here the fist) and letting go swings it; the left button walks. Held for
+  200 polls a swing hits the giant rat at under a tile: its hit points (byte 8 of its
+  27-byte record, INFERRED layout) go 4, 3, 0 and the record leaves the tile's object
+  list.
+- **Steering.** The player's position is in DGROUP (segment 6431h at run time): x at
+  DS:25A6h, y at DS:25A8h, z at DS:25AAh, each 256 to a tile; the facing at DS:7078h,
+  65,536 a turn, 0 north (y growing) and clockwise; the direction of motion at
+  DS:25C4h. The left button held at the view's top centre walks straight ahead (about a
+  tile in 40 polls at speed); at height 90 it turns on the spot, faster the further
+  from the centre, with a dead zone of about 25 pixels; at the bottom it backs up. Turns
+  move in steps of one frame (about 10 degrees at a fast turn). An action right after
+  the button is let go is lost: each needs about 80 polls first.
+- **The level in RAM.** `LEV.ARK`'s first level block sits in a far block: the tile map
+  (64 by 64, 4 bytes each) at linear 809F4h and the object table at 849F4h on the
+  reference machine, the same bytes as the file before play.
+- **Doors and keys.** In the Use mode the right button on a door opens it, or the message
+  scroll says it is locked. A key from the backpack (Use, the key, then the right button on
+  the door) unlocks a lock. A door's lock object carries 512 + n in its link field and
+  key n's owner field is n (INFERRED layout; the red key, owner 1, opens the lock with 513
+  and the game says so). The first room's door opens by a pull-chain beside it.
+- **Conversation.** In the Talk mode (the second icon) the right button on a person opens
+  the conversation screen: portraits, the scroll, and numbered answers in the message
+  scroll. An answer is taken by its number key or a click on it, but the conversation
+  takes input only now and then: one press or click, however long it is held or waited
+  for, is often ignored, while presses 40 polls apart are taken (two give the first
+  answer, three its reply).
 - **Copy protection.** None appears between start-up and the first level's 3D view.
 - **EMS.** Heavy: in the first 40 s emulated (title and introduction), 587,760 INT 67h
   AX=5000h calls (map multiple pages) from `UW.EXE+1BB82`, and handle allocation and
@@ -247,14 +281,13 @@ S5 in progress; MEASURED unless marked):
   through the moves and, by byte, through the EMS cache (`vroomm.csv` in each trace).
 - **Image proof.** `tools/load_image.py` (in every `make dos-reference` milestone) checks
   the root, the overlays in the buffer and `SBFM.ADV` against the loader model
-  (`tools/uw_model.py`): all 12 milestones pass, 0–8 overlay rows and about 12,250
+  (`tools/uw_model.py`): every milestone passes, 0–8 overlay rows and about 12,250
   overlay bytes equal to the model each. Control: the same proof over m08-load's trace from
   before the patch (identical RAM) fails, because the buffer's bytes carry VROOMM's copy
   as their writer there.
 
 ## Not yet known
 
-- the release version;
 - the executed instruction set;
 - the sound driver ABI;
 - copy protection.
