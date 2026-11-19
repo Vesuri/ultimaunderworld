@@ -37,7 +37,7 @@ commits before building any surface; bugs crossed between them that way.
 | A deterministic cost meter on the target before the first speed step; price steps in code bytes and data accesses, not instructions | SWOTL's speed round 1 stalled on trajectory modes and layout noise (SWOTL `docs/speed-plan.md` §5) |
 | FM effects prerendered from the driver's own OPL writes; live FM for music through the re-hoster | live FM gunfire cost about 19M cycles a shot in SWOTL; real-time software OPL took 15–35% of the CPU |
 | Host-lockstep memory hooks in C, stopping at the first difference, with a watchdog | WC2's Python hooks were too slow and moved to C in P6 |
-| Keys, mouse and snapshots triggered on the Nth visit of a guest instruction (a poll site), never DOSBox-X `autotype` | `autotype` runs on host wall time and lost or misplaced keys (X-Wing `docs/dos-reference.md`, SWOTL `docs/pc-reference-loop.md`); AmigaXDev's playbook §4 still recommends `autotype` |
+| Keys, mouse and snapshots triggered on the Nth visit of a guest instruction (a poll site), never DOSBox-X `autotype` | `autotype` runs on host wall time and lost or misplaced keys (X-Wing `docs/dos-reference.md`, SWOTL `docs/pc-reference-loop.md`) |
 | The patched DOSBox-X tree pinned and verified before every run: HEAD at the pinned tag's commit, the patch series equal to every touched file, the binary newer than its sources | X-Wing `tools/dosbox_x.py`; SWOTL and WC2 pinned only a tag |
 | Validation scoped by dependency, with `t-NAME` / `t-sab-NAME` pairs and logs in `tmp/test/` | SWOTL's full `make gates` takes hours |
 | The release-test matrix (CPUs, chipsets, PreLoad on and off, Installer 43 modes) built before the first release | WC2 `docs/port-plan.md` C7 |
@@ -84,63 +84,16 @@ evidence classes, before copying anything (open work 1–4).
 - **Shortcuts for reference routes.** The game's own debug switches, found in its argument
   parser (WC2's `Origin -k`), shorten deterministic routes without patching the game.
 - **Cost.** A texture-mapped first-person renderer, which none of the donors had. Measure
-  before the owner sets the CPU (below).
+  before the owner sets the CPU (shared playbook §2, "Price the target").
 
-## The reference loop
+## In the shared docs
 
-The proven shape (SWOTL `docs/pc-reference-loop.md`, X-Wing `docs/dos-reference.md`, WC2
-`docs/pc-reference-loop.md`):
+The generic lessons behind this plan are in AmigaXDev's shared docs
+(`~/.local/share/amiga/docs/`), at the commit in `manifest/references.tsv`:
 
-- DOSBox-X at the donors' tag `dosbox-x-v2026.08.31`, pinned by commit, built with
-  `--enable-debug=heavy` (the single-step oracle needs it) outside the repo path
-  (`~/.local/src/uw-dosbox-x`, linked as `tools/vendor/dosbox-x`), with the donors' generic
-  patches renamed to `UW_`: trace, mouse, sound, time-limit, read-data, date, host-clock,
-  release-visits, key-chords, rep-chunks, joystick, irq0-backlog; plus X-Wing's script,
-  retrace, key-wait and watch patches and WC2's idle-IRQ patch where this game needs them.
-  The game-specific trace patch (module mapping, overlay events) is written for this game.
-- Install and configure by the original installer from the four images, driven by a script
-  that waits on emulated time, text and video mode and then presses keys or swaps disks;
-  success only from a positive DONE marker, the tree pinned by SHA-256, two independent
-  installs identical, a wrong-directory or wrong-answer negative control.
-- Each run from a fresh disposable copy; headless (`SDL_VIDEODRIVER=dummy`, `-nogui -nomenu
-  -fastlaunch -time-limit`); exit codes 0 milestone, 2 limit, 3 guest fault, 4 emulator
-  failure; this run's pid recorded and killed through `$FSUAE_COMMON`. Never `-silent` (it
-  removes the Sound Blaster); `quit warning = false`; `nosound=true` still emulates devices.
-- Determinism: the tracer arms at the MZ entry; BIOS ticks, DOS date and the host file
-  clock pinned separately; compared runs use run names of equal length (the name reaches
-  the guest); outputs flushed by the time-limit patch while guest memory is mapped. macOS
-  openrsync ignores `--chmod`: make the disposable root writable explicitly.
-- Milestones in `reference/milestones.csv`, each run twice in separate invocations with
-  byte-identical RAM, VRAM and DAC, the image proof on every snapshot, a frame relation,
-  and the service log balanced. Text-mode VRAM is excluded (DOSBox-X messages name the run
-  directory). Exit to DOS, saving and loading, and every input device become milestones
-  before the release.
-
-## Feasibility, before the owner sets the CPU
-
-WC2's method (WC2 `docs/feasibility.md`), to repeat on this game's heaviest scene:
-
-1. On the reference at fixed cycles, split a frame into the frame limiter's wait and the
-   work; double the cycles and check whether the interval stays (limiter-bound) or halves
-   (work-bound).
-2. Estimate with the donors' measured ratios. Translated 68020 code ran 4–8× slower than
-   the 12,000-cycle reference; a 68030 is about 3× a 68020; all-in about 50 68030 cycles
-   per x86 instruction outside the wait; on a 68040, about 9.9 68k instructions per x86
-   instruction at 1.3–1.5 CPI (WC2 `docs/feasibility.md`). SWOTL's generated program is
-   about 1.36 MB of 68020 code (SWOTL `docs/architecture.md`), and it runs about 300 ms a
-   frame on a 68020 against a 240 ms bar (SWOTL `docs/game-timing.md`, `docs/irq-plan.md`,
-   `docs/native-plan.md`).
-3. Confirm at the first vertical slice with a profile on the target model, split into
-   runtime, generated code, c2p and interrupts.
-
-## Known gaps in the shared docs
-
-These affect this project; fix them in AmigaXDev, not here.
-
-- Playbook §4 recommends DOSBox-X `autotype` and a 286 core; all three ports use a 386
-  normal core at fixed cycles and visit-count input triggers.
-- AmigaXDev has no shared DOSBox-X build, patch set or run driver, no x86 real-mode or
-  Unicorn x86-16 quirk reference (SWOTL and X-Wing `docs/x86-notes.md`), and no shared
-  FM re-hoster; `reference/amiga-hardware.md` still calls OPL re-hosting unexplored.
-- No VROOMM or runtime-loaded driver model, no feasibility method, and no import
-  discipline in the playbook.
+- the reference loop, its DOSBox-X build, patches, installer scripts, input, clocks and
+  milestones: `reference/dos-reference.md`;
+- the CPU-mode census, real-mode semantics and Unicorn's quirks: `reference/x86-real-mode.md`;
+- the feasibility estimate before the owner sets the CPU, with the donors' measured
+  ratios: `playbooks/new-port-playbook.md` §2, "Price the target";
+- copying from a sibling port: the same playbook, §6, "Starting from a sibling port".

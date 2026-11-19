@@ -19,7 +19,7 @@ proposal, it is a default to put to the owner, not a decision.
 | Memory | Open; sized from measurements of the original's conventional, EMS and XMS use |
 | Sound | Open; which devices the release supports is not yet known |
 | Copy protection | Open; not yet known whether the release has any |
-| Reference machine | Open; a scripted DOSBox-X at fixed cycles, chosen in P1 ([port plan](port-plan.md#the-reference-loop)) |
+| Reference machine | Open; a scripted DOSBox-X at fixed cycles, chosen in P1 (shared `reference/dos-reference.md`) |
 
 ## Faithfulness boundary
 

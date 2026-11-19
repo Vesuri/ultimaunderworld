@@ -33,7 +33,7 @@ are added from the donor's `docs/phases.md` in item 4.
    answer or a missing disk) fails. `make dos-play` opens a window on a fresh copy.
 4. Feasibility and the owner decisions.
    With the installed game: the frame-limiter probe on the heaviest scene the first
-   minutes reach ([port plan](port-plan.md#feasibility-before-the-owner-sets-the-cpu)),
+   minutes reach (shared playbook §2, "Price the target"),
    and the memory, EMS and XMS use. Put the approach, donor and commit, CPU, chipset,
    memory, sound and copy-protection rows to the owner with this evidence.
    Acceptance: the owner's choices are in `docs/design.md`. Then P0 lands as one commit:
