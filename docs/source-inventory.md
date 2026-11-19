@@ -228,6 +228,8 @@ S5 in progress; MEASURED unless marked):
   Use on the map shows the level map. The icons themselves take the left button. The
   game clamps its cursor to the screen, so a move past an edge loses the excess.
 - **Cut scenes.** Introduction on the main menu plays the introduction's cut scene.
+- **Combat.** In the Fight mode (the fifth icon) the right button held in the view raises
+  the weapon (here the fist) and letting go swings it; the left button walks.
 - **Copy protection.** None appears between start-up and the first level's 3D view.
 - **EMS.** Heavy: in the first 40 s emulated (title and introduction), 587,760 INT 67h
   AX=5000h calls (map multiple pages) from `UW.EXE+1BB82`, and handle allocation and

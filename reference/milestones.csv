@@ -16,3 +16,4 @@ m13-inventory,m12-get,,300,menu#300=mx+300 menu#10=my-24 menu#100=mb1 menu#20=mb
 m14-open,m13-inventory,,300,menu#300=mx-404 menu#10=my+13 menu#100=mb1 menu#20=mb0 menu#300=mx+464 menu#10=my-13 menu#100=mb1 menu#20=mb0 menu#300=mx+40,menu#300 menu#500,UW.EXE SBFM.ADV,13,,the Use icon and the sack in the backpack: its contents fill the slots
 m15-map,m14-open,,300,menu#300=mx+32 menu#100=mb1 menu#20=mb0,menu#1000 menu#500,UW.EXE SBFM.ADV,13,,Use on the map from the sack: the level 1 map screen
 m16-cutscene,m02-menu,,200,menu#3000=my-8 menu#300=mb1 menu#300=mb0,menu#3000 menu#300000,UW.EXE SBFM.ADV,13,,Introduction from the main menu: the introduction's cut scene
+m17-swing,m14-open,,300,menu#300=mx-504 menu#10=my-4 menu#100=mb1 menu#20=mb0 menu#300=mx+204 menu#10=my-15 menu#100=mb2 menu#300=mb0,menu#5 menu#40,UW.EXE SBFM.ADV,13,,"the Fight icon, the right button held in the view and let go: a fist swing"

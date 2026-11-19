@@ -30,8 +30,8 @@ and can run in parallel sessions. S7–S14 become items here from the donor's
   - `reference/milestones.csv` m00–m16: the MZ entry, the title, the menu, character
     creation, the first level's 3D view, the options panel, a save to slot I (m07-save),
     its reload through Journey Onward (m08-load, seeded), a turn, a look, steps, taking
-    the sack, putting it in the backpack, opening it, the level map, and the
-    introduction's cut scene;
+    the sack, putting it in the backpack, opening it, the level map, the introduction's
+    cut scene, and a fist swing (m17);
   - seeds: `reference/seeds.csv`, kept under `ref/saves/` and verified against the
     writer's file pins before use, with a plant (`make t-sab-seeds`);
   - `make dos-reference`, `dos-run`, `dos-shot` and `dos-play FROM=`, with RAM, VRAM and
@@ -40,8 +40,19 @@ and can run in parallel sessions. S7–S14 become items here from the donor's
     EMS cache) and `SBFM.ADV` in every milestone, with plants (`make t-sab-image-proof`).
 
   Next:
-  - combat, a conversation and a level change, each seeded from a save near it. They need
-    routes through the first level; the map milestone (m15) shows what is explored;
+  - combat against a creature, a conversation and a level change, each seeded from a save
+    near it. They need routes through the first level. What is known:
+    - the map screen marks the player at about 3 pixels a tile from (6, 191), which
+      read (32,2) at the start (MEASURED), and the cursor clamps at the screen edges, so
+      a large move to the top left gives an absolute cursor position. Opening the map
+      after any input gives a position check to the tile;
+    - `DATA/LEV.ARK`, read with a third-party layout (INFERRED, for planning only),
+      gives a coherent level 1 tile map with the start room at (32,2), and three
+      teleport traps with move triggers towards level 2. The nearest trigger, at
+      (27,20), is 39 tiles away in six straight runs: N6 E5 N14 W11 S2 E1;
+    - the turn a key tap gives is not constant, and the start room stops a walk after
+      about a tile, so steering needs a finer readout: the player's position and heading
+      in RAM, not yet found;
   - the release version from the screen. It is not in the start-up text (INT 10h
     teletype) nor on the credit pages, which loop back after about 15 (MEASURED);
   - copy protection: none seen up to the first steps in the 3D view; if a question
