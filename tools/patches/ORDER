@@ -16,3 +16,4 @@ dosbox-x-uw-retrace.patch
 dosbox-x-uw-key-wait.patch
 dosbox-x-uw-watch.patch
 dosbox-x-uw-idle-irq.patch
+dosbox-x-uw-snap-vga.patch

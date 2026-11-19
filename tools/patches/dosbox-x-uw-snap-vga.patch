@@ -1,0 +1,15 @@
+VGA state in snapshots: the CRTC start address, line offset and sequencer memory mode (Ultima Underworld: the game draws unchained, so a snapshot needs the page on screen).
+--- a/src/misc/uw_trace.cpp
++++ b/src/misc/uw_trace.cpp
+@@ -615,6 +615,11 @@
+ 		        (uint16_t)reg_eip, SegValue(ds), SegValue(es), SegValue(ss),
+ 		        (uint16_t)reg_flags);
+ 		fprintf(f, "load_seg=%04x vga_mode=%02x\n", load_seg, mem_readb(0x449));
++		/* what is on screen: the CRTC start address (in VGA memory units: bytes per plane
++		 * when unchained), the line offset, and the sequencer's chain-4 bit */
++		fprintf(f, "crtc_start=%04x crtc_offset=%02x seq_memory_mode=%02x\n",
++		        (unsigned)(vga.crtc.start_address_high << 8 | vga.crtc.start_address_low),
++		        (unsigned)vga.crtc.offset, (unsigned)vga.seq.memory_mode);
+ 		fclose(f);
+ 	}
+ 	if (auto *f = fopen(Path(prefix + "residency.csv").c_str(), "w")) {

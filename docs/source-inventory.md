@@ -192,12 +192,37 @@ a `UW.CFG` writer.
 
 `UW.EXE` boots on the installed tree and sets mode 13h at 220 ms emulated (a smoke run).
 
+## What the reference shows so far
+
+From headless traced runs of the pinned install on the reference machine (`tools/pc_run.py`,
+S5 in progress; MEASURED unless marked):
+- **Start-up.** `UW.EXE` opens `UW.CFG`, then loads `SBFM.ADV` by DOS reads (a resident
+  module in the trace), then its fonts, palettes and graphics.
+- **Video.** Mode 13h unchained: the sequencer memory mode is 06h (chain-4 off), the CRTC
+  offset 28h (80 bytes a line), and the page on screen moves (start 0000h, later 3F00h).
+  Snapshots record these (`tools/patches/dosbox-x-uw-snap-vga.patch`), and
+  `tools/snap_png.py` renders the page shown.
+- **Input.** The mouse is polled at `UW.EXE+20A8A` (INT 33h AX=3) and `+20AA6` (AX=0Bh),
+  in the front end and in the game. The keyboard is read through port 60h at
+  `UW.EXE+2099E` and `+209BC`; there is no INT 16h. Mouse moves take 2 mickeys a pixel
+  horizontally and 1 vertically.
+- **Front end.** Escape on the title starts the introduction; a second Escape skips it to
+  the menu. The menu is mouse-only. Character creation is a sequence of mouse choices and
+  a typed name, and ends in the first level's 3D view.
+- **Copy protection.** None appears between start-up and the first level's 3D view.
+- **EMS.** Heavy: in the first 40 s emulated (title and introduction), 587,760 INT 67h
+  AX=5000h calls (map multiple pages) from `UW.EXE+1BB82`, and handle allocation and
+  mapping calls besides. XMS is off on the reference machine, and no INT 2Fh call was
+  made in that window.
+- **Overlays.** VROOMM keeps overlays in EMS and moves them in its buffer, so the
+  residency of a DOS read goes stale (S5d needs WC2's move tracking at UW's manager
+  addresses).
+
 ## Not yet known
 
 - the release version;
 - the executed instruction set;
 - EMS and XMS use;
-- the video layout;
 - the sound driver ABI;
 - copy protection.
 
