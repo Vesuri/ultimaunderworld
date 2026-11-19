@@ -6,7 +6,7 @@ Adapted from X-Wing tools/reference.py at 4094375555199d2183f457e410e6b9f714951c
 with --services, named <base>-<milestone> under ref/dosbox/runs. Its keys are those of the
 milestone named in `after` (recursively) followed by its own. Keys and snapshot triggers
 are MODULE+HEX[#N] visit counts; the alias `menu` stands for UW.EXE+20A8A, the mouse poll
-(INT 33h AX=3) of the front end and the game. Mouse moves are mx/my in mickeys (2 a pixel
+(INT 33h AX=0Bh, motion) of the front end and the game. Mouse moves are mx/my in mickeys (2 a pixel
 horizontally, 1 vertically), buttons mb0..mb7 (docs/source-inventory.md). Snapshots
 (space-separated, taken in order after the key script) are named <milestone>-0, -1, ...;
 the run ends at the last. A milestone whose `seed` names a save writer, or whose `after`

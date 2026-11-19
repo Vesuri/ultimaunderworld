@@ -202,7 +202,8 @@ S5 in progress; MEASURED unless marked):
   offset 28h (80 bytes a line), and the page on screen moves (start 0000h, later 3F00h).
   Snapshots record these (`tools/patches/dosbox-x-uw-snap-vga.patch`), and
   `tools/snap_png.py` renders the page shown.
-- **Input.** The mouse is polled at `UW.EXE+20A8A` (INT 33h AX=3) and `+20AA6` (AX=0Bh),
+- **Input.** The mouse is polled at `UW.EXE+20A8A` (INT 33h AX=0Bh, motion: the game keeps
+  its own cursor from the mickeys, scaled by 100/200) and `+20AA6` (AX=3, only the buttons),
   in the front end and in the game. The keyboard is read through port 60h at
   `UW.EXE+2099E` and `+209BC`; there is no INT 16h. Mouse moves take 2 mickeys a pixel
   horizontally and 1 vertically.

@@ -1,8 +1,8 @@
 # Open work
 
 In the order of the [port plan](port-plan.md#the-steps), which gives each step's track,
-budget and reason; items carry its [step IDs](port-plan.md#step-ids). Decision D1 is made
-([design](design.md)); S1–S3 are done. S4 (track B) and S5 (track A) touch disjoint files
+budget and reason; items carry its [step IDs](port-plan.md#step-ids). Decisions D1 and D2 are
+made ([design](design.md)); S1–S3 are done. S4 (track B) and S5 (track A) touch disjoint files
 and can run in parallel sessions. S7–S14 become items here from the donor's
 `docs/phases.md` in S4.
 
@@ -54,12 +54,6 @@ and can run in parallel sessions. S7–S14 become items here from the donor's
   - the image proof holds over the root, the VROOMM overlays and the loaded drivers;
   - every service call has its return;
   - `make dos-run`, `make dos-shot` and `make dos-play FROM=` work.
-- **S6.** Decision 2. The measurements are in [feasibility](feasibility.md)
-  (`make dos-frame-time`): the turning 3D view is CPU-bound at about 560 k x86
-  instructions a frame, 53 ms on the reference machine; DERIVED estimates of 550 ms on a
-  50 MHz 68030, 180–325 ms on a 68040 and about 110 ms on a 50 MHz 68060; 1.6 MiB of
-  program and data memory, EMS only. Next:
-  - put CPU, chipset, memory, sound and the speed bar to the owner and record the answers
-    in `docs/design.md`;
-  - measure a heavier scene (creatures in view) once a milestone reaches one
-    (`tools/frame_time.py --start` that milestone).
+- **S6.** Decision 2 is made ([design](design.md)), from [feasibility](feasibility.md)
+  (`make dos-frame-time`). Left: measure a heavier scene (creatures in view) once a
+  milestone reaches one (`tools/frame_time.py --start` that milestone).
