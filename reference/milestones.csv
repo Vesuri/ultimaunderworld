@@ -1,0 +1,7 @@
+name,after,time_limit,keys,snapshots,resident,vga_mode,files,what
+m00-entry,,30,,UW.EXE+0ec50,UW.EXE,03,,the MZ entry
+m01-title,,60,,menu#2000 menu#1000,UW.EXE SBFM.ADV,13,,the title screen
+m02-menu,,90,menu#30000=esc menu#20000=esc,menu#3000 menu#1000,UW.EXE SBFM.ADV,13,,"Escape twice: the introduction skipped, the main menu"
+m03-chargen,m02-menu,120,menu#20010=my+18 menu#300=mb1 menu#300=mb0,menu#3000 menu#1000,UW.EXE SBFM.ADV,13,,Create Character: the first choice
+m04-character,m03-chargen,150,menu#15000=mx+280 menu#10=my-14 menu#300=mb1 menu#300=mb0 menu#3010=my+20 menu#300=mb1 menu#300=mb0 menu#3010=my-80 menu#300=mb1 menu#300=mb0 menu#3010=my+60 menu#300=mb1 menu#300=mb0 menu#3010=my-10 menu#300=mb1 menu#300=mb0 menu#3010=my+10 menu#300=mb1 menu#300=mb0 menu#3010=my-77 menu#300=mb1 menu#300=mb0 menu#3010=my+77 menu#300=mb1 menu#300=mb0 menu#3000=a menu#300=v menu#300=a menu#300=t menu#300=a menu#300=r menu#300=enter,menu#3000 menu#1000,UW.EXE SBFM.ADV,13,,"a male right-handed fighter with sword and search, portrait 1, standard, named: keep it?"
+m05-level1,m04-character,200,menu#3300=mb1 menu#300=mb0,menu#5000 menu#1000,UW.EXE SBFM.ADV,13,,kept: the first level's 3D view

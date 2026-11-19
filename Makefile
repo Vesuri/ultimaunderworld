@@ -3,7 +3,8 @@ SHELL := /bin/bash
 ENV := . amiga/env.sh &&
 
 .PHONY: help verify-input dos-disks check inspect dos-emulator dos-oracle dos-install dos-configure dos-compare \
-	dos-play dos-shell test-dos t-dosbox-tree t-sab-dosbox-tree t-sab-inspect t-sab-dos-install
+	dos-play dos-shell dos-reference dos-run dos-shot test-dos t-dosbox-tree t-sab-dosbox-tree t-sab-inspect t-sab-dos-install \
+	t-sab-reference
 
 help:
 	@echo 'make verify-input   verify the staged floppy archive (manifest/originals.sha256)'
@@ -18,6 +19,9 @@ help:
 	@echo 'make dos-play       play in a window on the persistent tmp/dos/play copy'
 	@echo '                    (FRESH=1 starts over, SOUND=sb|adlib, CYCLES=n per ms)'
 	@echo 'make dos-shell      a DOS prompt in the same play copy'
+	@echo 'make dos-reference  every milestone (reference/milestones.csv) against its pins'
+	@echo 'make dos-run M=..   one milestone run (several: M="m02-menu m05-level1")'
+	@echo 'make dos-shot M=..  the same, with a PNG of each snapshot'
 	@echo 'make test-dos       the reference tooling checks and their plants'
 
 verify-input:
@@ -55,6 +59,17 @@ dos-play:
 dos-shell:
 	@python3 tools/dos_reference.py shell $(PLAY_ARGS)
 
+dos-reference:
+	@python3 tools/reference.py
+
+dos-run:
+	@test -n "$(M)" || { echo 'usage: make dos-run M=<milestone>'; exit 2; }
+	@python3 tools/reference.py $(M)
+
+dos-shot:
+	@test -n "$(M)" || { echo 'usage: make dos-shot M=<milestone>'; exit 2; }
+	@python3 tools/reference.py --shots $(M)
+
 dos-oracle:
 	@tools/build_dosbox_x_debug.sh
 
@@ -62,7 +77,7 @@ dos-oracle:
 # to tmp/test/<name>.log and prints one status line.
 RUN = @mkdir -p tmp/test; if $(ENV) $(2) > tmp/test/$(1).log 2>&1; then echo "ok    $(1)"; \
 	else echo "FAIL  $(1) (tmp/test/$(1).log)"; tail -n 15 tmp/test/$(1).log; exit 1; fi
-DOS_TESTS = t-dosbox-tree t-sab-dosbox-tree t-sab-inspect t-sab-dos-install
+DOS_TESTS = t-dosbox-tree t-sab-dosbox-tree t-sab-inspect t-sab-dos-install t-sab-reference
 
 test-dos:
 	@$(MAKE) -s -k $(DOS_TESTS)
@@ -76,3 +91,5 @@ t-sab-inspect:
 	$(call RUN,sabotage-inspect,python3 tests/test_dos_inspect.py)
 t-sab-dos-install:
 	$(call RUN,sabotage-dos-install,python3 tests/test_dos_install.py)
+t-sab-reference:
+	$(call RUN,sabotage-reference,python3 tests/test_reference.py)

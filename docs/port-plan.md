@@ -405,9 +405,9 @@ is the reference machine.
 | `make dos-play FRESH=1` | starts over: the old play copy moves to `.replaced/` | 3 |
 | `make dos-shell` | a DOS prompt in the play copy (`UWSOUND`, `INSTALL`, experiments) | 3 |
 | `make dos-play FROM=m10` | the play copy seeded with a milestone's pinned save | 5 |
-| `make dos-run M=m4` | a headless milestone run with captures in `tmp/dos/runs/`; exit 0 milestone, 2 limit, 3 guest fault, 4 emulator failure | 5 |
-| `make dos-shot M=m4` | PNGs of a milestone's snapshots | 5 |
-| `make dos-reference` | every milestone twice, pins and image proof checked | 5 |
+| `make dos-run M=m05-level1` | a headless milestone run, checked against its pins, in `ref/dosbox/runs/` | 5 |
+| `make dos-shot M=m05-level1` | the same, with a PNG of each snapshot (the unchained page on screen) | 5 |
+| `make dos-reference` | every milestone in `reference/milestones.csv` against `manifest/milestones.sha256` (the image proof joins in S5d) | 5 |
 | `make status` | every check: green, red or stale, with its input hash | 4 |
 | `make amiga-play` | the port in an FS-UAE window | 11 |
 

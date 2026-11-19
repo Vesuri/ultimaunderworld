@@ -106,7 +106,11 @@ def main() -> int:
                '-set', f'dosbox captures={run / "capture"}']
     for setting in machine + ['cpu turbo=true', 'mixer nosound=true'] + args.set:
         command += ['-set', setting]
-    command += ['-c', f'mount c "{run / "c"}"']
+    # Relative to the run directory (DOSBox-X's working directory): the guest sees the same
+    # command text in every run and checkout. The shell's reading of a longer host path
+    # costs emulated time before the entry, which moved the timer phase (MEASURED: the
+    # pins depended on the length of the run's path).
+    command += ['-c', 'mount -q c c']
     for line in LAUNCH:
         command += ['-c', line]
     command += ['-c', 'exit']

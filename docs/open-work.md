@@ -24,11 +24,22 @@ and can run in parallel sessions. S7–S14 become items here from the donor's
     audit of a check with an undeclared input fails;
   - `docs/port-plan.md`'s donor table matches the commits imported.
 - **S5.** P1, the reference loop.
-  Done so far: `tools/pc_run.py` (traced headless runs), the snapshot VGA patch and
-  unchained `tools/snap_png.py`. The front end has been driven by mouse-poll visits from
-  the title to the first level's 3D view ([source inventory](source-inventory.md#what-the-reference-shows-so-far)).
-  Next: the milestone table and `tools/reference.py`; the image proof, which needs the
-  VROOMM move and EMS tracking of WC2's trace patch at UW's manager addresses.
+  Done so far:
+  - `tools/pc_run.py` (traced headless runs), the snapshot VGA patch and unchained
+    `tools/snap_png.py`;
+  - `reference/milestones.csv` m00–m05, from the MZ entry through the title, the menu and
+    character creation to the first level's 3D view, driven by mouse-poll visits;
+  - `make dos-reference`, `dos-run` and `dos-shot`, with RAM, VRAM and DAC pins that
+    repeat across invocations and run names, and a planted pin that fails.
+
+  Next:
+  - milestones in the 3D view: walking and turning, inventory, combat, a conversation,
+    the map, saving and loading, a cutscene, a level change. Pinned saves seed the later
+    ones (`make dos-play FROM=`);
+  - the image proof, which needs WC2's VROOMM move and EMS tracking at UW's manager
+    addresses;
+  - the release version from the screen.
+
   - Milestones from the MZ entry to a level change (the plan's S5 list), with input on
     visits of named poll sites.
   - Saves written by the reference, pinned and used as seeds.
