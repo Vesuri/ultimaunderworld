@@ -42,8 +42,11 @@ and can run in parallel sessions. S7–S14 become items here from the donor's
   - then inventory, combat, a conversation, the map, a cutscene and a level change, each
     seeded from a save near it;
   - the image proof, which needs WC2's VROOMM move and EMS tracking at UW's manager
-    addresses;
-  - the release version from the screen;
+    addresses. UW's overlay manager is the same Borland code as WC2's: the move is at
+    `UW.EXE+3A0D4`, its `mov es,ax` at `+3A0FB` and its `rep movsw` at `+3A0FD` (WC2
+    `+F7F6`, `+F81D`, `+F81F`; MEASURED byte for byte);
+  - the release version from the screen. It is not in the start-up text (INT 10h
+    teletype) nor on the credit pages, which loop back after about 15 (MEASURED);
   - copy protection: none seen up to the first steps in the 3D view; if a question
     appears later, answer it by script with a wrong-answer control.
 
