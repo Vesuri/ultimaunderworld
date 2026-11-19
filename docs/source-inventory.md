@@ -219,9 +219,15 @@ S5 in progress; MEASURED unless marked):
 - **Saves.** Save Game writes `SAVEn` (`BGLOBALS.DAT`, `DESC` with the typed description,
   `LEV.ARK`, `PLAYER.DAT`); the game also keeps `SAVE0`. With a save present the main
   menu gains Journey Onward, which lists the slots by description.
-- **Not yet done by script.** Left clicks on an object in the view, in the default and the
-  Get mode, held for 2 to 100 poll visits with the cursor on it, did not take it and
-  printed nothing.
+- **Objects.** In the Get mode (the third icon) the right button on an object in the view
+  takes it onto the cursor; the left button there does nothing, and in the default mode
+  the left button on an object only moves (an execution-count diff shows it never reaches
+  the object hit test that looking runs, `UW.EXE+9CE3`). Either button on a backpack slot
+  puts the held object there, and the carrying capacity shown drops. In the Use mode
+  (the sixth icon) either button on a container in the backpack opens it in the slots;
+  Use on the map shows the level map. The icons themselves take the left button. The
+  game clamps its cursor to the screen, so a move past an edge loses the excess.
+- **Cut scenes.** Introduction on the main menu plays the introduction's cut scene.
 - **Copy protection.** None appears between start-up and the first level's 3D view.
 - **EMS.** Heavy: in the first 40 s emulated (title and introduction), 587,760 INT 67h
   AX=5000h calls (map multiple pages) from `UW.EXE+1BB82`, and handle allocation and

@@ -69,6 +69,8 @@ def main() -> int:
                         help='log every software INT from module code with entry/return registers')
     parser.add_argument('--retrace', action='store_true',
                         help='record every VGA input status (3DAh) read by module code (trace/retrace.csv)')
+    parser.add_argument('--counts', action='store_true',
+                        help='write per-byte execution counts (trace/counts-<module>.bin, uint32)')
     parser.add_argument('--opl', action='store_true',
                         help='log every OPL register write with emulated ms (trace/opl.csv)')
     parser.add_argument('--probes', default='',
@@ -95,6 +97,8 @@ def main() -> int:
         env['UW_SERVICES'] = '1'
     if args.opl:
         env['UW_OPL'] = '1'
+    if args.counts:
+        env['UW_COUNTS'] = '1'
     if args.probes:
         env['UW_PROBES'] = args.probes
     if args.key_hold is not None:

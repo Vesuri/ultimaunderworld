@@ -27,9 +27,11 @@ and can run in parallel sessions. S7–S14 become items here from the donor's
   Done so far:
   - `tools/pc_run.py` (traced headless runs), the snapshot VGA patch and unchained
     `tools/snap_png.py`;
-  - `reference/milestones.csv` m00–m11: the MZ entry, the title, the menu, character
+  - `reference/milestones.csv` m00–m16: the MZ entry, the title, the menu, character
     creation, the first level's 3D view, the options panel, a save to slot I (m07-save),
-    its reload through Journey Onward (m08-load, seeded), a turn, a look and two steps;
+    its reload through Journey Onward (m08-load, seeded), a turn, a look, steps, taking
+    the sack, putting it in the backpack, opening it, the level map, and the
+    introduction's cut scene;
   - seeds: `reference/seeds.csv`, kept under `ref/saves/` and verified against the
     writer's file pins before use, with a plant (`make t-sab-seeds`);
   - `make dos-reference`, `dos-run`, `dos-shot` and `dos-play FROM=`, with RAM, VRAM and
@@ -38,11 +40,8 @@ and can run in parallel sessions. S7–S14 become items here from the donor's
     EMS cache) and `SBFM.ADV` in every milestone, with plants (`make t-sab-image-proof`).
 
   Next:
-  - taking an object: left clicks on the sack in the view (default and Get mode, 2 to 100
-    poll visits, cursor on it) neither take it nor print anything (MEASURED). Find the
-    view click handler from the mouse poll at `UW.EXE+20A8A` before more trials;
-  - then inventory, combat, a conversation, the map, a cutscene and a level change, each
-    seeded from a save near it;
+  - combat, a conversation and a level change, each seeded from a save near it. They need
+    routes through the first level; the map milestone (m15) shows what is explored;
   - the release version from the screen. It is not in the start-up text (INT 10h
     teletype) nor on the credit pages, which loop back after about 15 (MEASURED);
   - copy protection: none seen up to the first steps in the 3D view; if a question

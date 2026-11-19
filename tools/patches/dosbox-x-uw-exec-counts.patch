@@ -1,0 +1,49 @@
+New for UW (no donor has it): per-byte execution counts, UW_COUNTS=1, for diffing what an input runs.
+--- a/src/misc/uw_trace.cpp
++++ b/src/misc/uw_trace.cpp
+@@ -70,6 +70,7 @@
+ 	std::string name;
+ 	std::vector<uint8_t> executed;
+ 	uint32_t loads = 0;
++	std::vector<uint32_t> counts; /* UW_COUNTS=1: executions per byte offset */
+ };
+ 
+ struct Location {
+@@ -107,6 +108,8 @@
+ std::vector<uint16_t> para_module(PARAGRAPHS, 0);
+ std::vector<int32_t> para_offset(PARAGRAPHS, 0);
+ std::vector<uint8_t> para_executed(PARAGRAPHS, 0);
++/* UW_COUNTS=1: counts-<module>.bin, uint32 executions per byte offset (little-endian). */
++bool exec_counts = false;
+ /* Last CPU writer per byte since the byte was last loaded from a file. */
+ constexpr uint64_t WRITTEN = 1ull << 63;
+ std::vector<uint64_t> last_writer(PARAGRAPHS * 16, 0);
+@@ -450,6 +453,8 @@
+ 			const auto n = std::count(m.executed.begin(), m.executed.end(), 1);
+ 			fprintf(f, "%s,%u,%ld,%zu\n", m.name.c_str(), m.loads, (long)n, m.executed.size());
+ 			WriteFile("executed-" + m.name + ".bin", m.executed.data(), m.executed.size());
++			if (exec_counts)
++				WriteFile("counts-" + m.name + ".bin", m.counts.data(), m.counts.size() * sizeof(uint32_t));
+ 		}
+ 		fclose(f);
+ 	}
+@@ -684,6 +689,7 @@
+ 	 * busy loop): the event log is written through gzip. */
+ 	events = popen(("gzip -1 > '" + Path("events.csv.gz") + "'").c_str(), "w");
+ 	if (events) fputs("icount,kind,module,offset,detail\n", events);
++	if (const char *v = getenv("UW_COUNTS"); v && *v && strcmp(v, "0") != 0) exec_counts = true;
+ 	if (const char *v = getenv("UW_OPL"); v && *v && strcmp(v, "0") != 0) {
+ 		opl = fopen(Path("opl.csv").c_str(), "w");
+ 		if (opl) fputs("ms,reg,value\n", opl);
+@@ -824,6 +830,11 @@
+ 		auto &exec = modules[here.module].executed;
+ 		if (here.offset >= exec.size()) exec.resize(here.offset + 16, 0);
+ 		exec[here.offset] = 1;
++		if (exec_counts) {
++			auto &n = modules[here.module].counts;
++			if (here.offset >= n.size()) n.resize(exec.size(), 0);
++			++n[here.offset];
++		}
+ 	}
+ 	if ((linear >> 4) < PARAGRAPHS) para_executed[linear >> 4] = 1;
+ 	const uint64_t packed = Pack(here);

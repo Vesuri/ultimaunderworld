@@ -11,3 +11,8 @@ m08-load,m02-menu,m07-save,160,menu#3000=my+58 menu#300=mb1 menu#300=mb0 menu#30
 m09-turn,m08-load,,200,menu#1000=mx-190 menu#10=my-10 menu#100=mb1 menu#1800=mb0,menu#1000 menu#500,UW.EXE SBFM.ADV,13,,"the left button held at the view's left edge: turned to face the sack"
 m10-look,m09-turn,,200,menu#1000=mx+96 menu#10=my+21 menu#100=mb2 menu#100=mb0,menu#1000 menu#500,UW.EXE SBFM.ADV,13,,the right button on the sack: its description in the message scroll
 m11-walk,m10-look,,200,menu#1000=s menu#50=s menu#1000=1 menu#100=1 menu#100=1,menu#1000 menu#500,UW.EXE SBFM.ADV,13,,"two steps forward and the view tilted down by keyboard (s, 1): the sack below"
+m12-get,m11-walk,,300,menu#1000=s menu#50=s menu#100=mx-200 menu#10=my-64 menu#100=mb1 menu#100=mb0 menu#500=mx+164 menu#10=my+63 menu#300=mb2 menu#20=mb0,menu#300 menu#500,UW.EXE SBFM.ADV,13,,"two more steps, the Get icon, and the right button on the sack: the sack is the cursor"
+m13-inventory,m12-get,,300,menu#300=mx+300 menu#10=my-24 menu#100=mb1 menu#20=mb0 menu#300=mx-60,menu#300 menu#500,UW.EXE SBFM.ADV,13,,"the sack put in the first backpack slot: the carrying capacity shown drops"
+m14-open,m13-inventory,,300,menu#300=mx-404 menu#10=my+13 menu#100=mb1 menu#20=mb0 menu#300=mx+464 menu#10=my-13 menu#100=mb1 menu#20=mb0 menu#300=mx+40,menu#300 menu#500,UW.EXE SBFM.ADV,13,,the Use icon and the sack in the backpack: its contents fill the slots
+m15-map,m14-open,,300,menu#300=mx+32 menu#100=mb1 menu#20=mb0,menu#1000 menu#500,UW.EXE SBFM.ADV,13,,Use on the map from the sack: the level 1 map screen
+m16-cutscene,m02-menu,,200,menu#3000=my-8 menu#300=mb1 menu#300=mb0,menu#3000 menu#300000,UW.EXE SBFM.ADV,13,,Introduction from the main menu: the introduction's cut scene
