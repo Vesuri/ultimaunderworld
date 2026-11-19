@@ -2,8 +2,9 @@
 
 An Amiga port of Ultima Underworld: The Stygian Abyss (Blue Sky Productions / Origin
 Systems, 1992), from the DOS release. The project setup, the disk inventory, the port plan,
-the pinned reference DOSBox-X and a scripted install of the original exist, and the original
-can be played (`make dos-play`). There is no port code yet.
+the pinned reference DOSBox-X, a scripted install of the original and the first reference
+milestones (to a save and its reload in the first level) exist, and the original can be
+played (`make dos-play`). There is no port code yet.
 
 ## Inputs
 
@@ -27,8 +28,11 @@ make inspect        # the disk inventory against the manifests; prints INSPECT P
 make dos-install    # Origin's installer by script into tmp/dos/installed/UW; INSTALL PASS
 make dos-configure  # an AdLib copy in tmp/dos/configured/adlib/UW; CONFIGURE PASS
 make dos-compare    # which installed files are LHA members
-make dos-play       # play in a window; saves persist in tmp/dos/play (FRESH=1, SOUND=adlib, CYCLES=n)
+make dos-play       # play in a window; saves persist in tmp/dos/play (FRESH=1, SOUND=adlib, CYCLES=n,
+                    # FROM=m07-save adds that milestone's pinned save)
 make dos-shell      # a DOS prompt in that play copy
+make dos-reference  # every reference milestone, headless, against its pins; MILESTONES PASS
+make dos-run M=m05-level1    # one milestone; dos-shot also writes each snapshot as PNG
 make test-dos       # the tree check, the inventory and install controls, with their plants
 ```
 

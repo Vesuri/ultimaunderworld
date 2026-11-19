@@ -27,23 +27,25 @@ and can run in parallel sessions. S7–S14 become items here from the donor's
   Done so far:
   - `tools/pc_run.py` (traced headless runs), the snapshot VGA patch and unchained
     `tools/snap_png.py`;
-  - `reference/milestones.csv` m00–m05, from the MZ entry through the title, the menu and
-    character creation to the first level's 3D view, driven by mouse-poll visits;
-  - `make dos-reference`, `dos-run` and `dos-shot`, with RAM, VRAM and DAC pins that
-    repeat across invocations and run names, and a planted pin that fails.
+  - `reference/milestones.csv` m00–m11: the MZ entry, the title, the menu, character
+    creation, the first level's 3D view, the options panel, a save to slot I (m07-save),
+    its reload through Journey Onward (m08-load, seeded), a turn, a look and two steps;
+  - seeds: `reference/seeds.csv`, kept under `ref/saves/` and verified against the
+    writer's file pins before use, with a plant (`make t-sab-seeds`);
+  - `make dos-reference`, `dos-run`, `dos-shot` and `dos-play FROM=`, with RAM, VRAM and
+    DAC pins that repeat across invocations and run names, and a planted pin that fails.
 
   Next:
-  - milestones in the 3D view: walking and turning, inventory, combat, a conversation,
-    the map, saving and loading, a cutscene, a level change. Pinned saves seed the later
-    ones (`make dos-play FROM=`);
+  - taking an object: left clicks on the sack in the view (default and Get mode, 2 to 100
+    poll visits, cursor on it) neither take it nor print anything (MEASURED). Find the
+    view click handler from the mouse poll at `UW.EXE+20A8A` before more trials;
+  - then inventory, combat, a conversation, the map, a cutscene and a level change, each
+    seeded from a save near it;
   - the image proof, which needs WC2's VROOMM move and EMS tracking at UW's manager
     addresses;
-  - the release version from the screen.
-
-  - Milestones from the MZ entry to a level change (the plan's S5 list), with input on
-    visits of named poll sites.
-  - Saves written by the reference, pinned and used as seeds.
-  - Copy protection answered by script with a wrong-answer control, if there is any.
+  - the release version from the screen;
+  - copy protection: none seen up to the first steps in the 3D view; if a question
+    appears later, answer it by script with a wrong-answer control.
 
   Acceptance:
   - `make dos-reference` reaches every milestone by guest state;

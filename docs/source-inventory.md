@@ -209,6 +209,18 @@ S5 in progress; MEASURED unless marked):
 - **Front end.** Escape on the title starts the introduction; a second Escape skips it to
   the menu. The menu is mouse-only. Character creation is a sequence of mouse choices and
   a typed name, and ends in the first level's 3D view.
+- **The 3D view.** The left button held in the view moves by the cursor's region (top:
+  forward; left and right edges: turn; bottom: back); the right button looks at what is
+  under the cursor, and the message scroll names it. Keys: `w` and `s` forward (`s` the
+  smaller step), `x` back, `a` and `d` turn, `z` and `c` slide, `1`, `2` and `3` tilt the
+  view down, level and up. Movement carries on briefly after a key or button is let go.
+  The icon column's top icon opens the options panel (save, restore and the rest).
+- **Saves.** Save Game writes `SAVEn` (`BGLOBALS.DAT`, `DESC` with the typed description,
+  `LEV.ARK`, `PLAYER.DAT`); the game also keeps `SAVE0`. With a save present the main
+  menu gains Journey Onward, which lists the slots by description.
+- **Not yet done by script.** Left clicks on an object in the view, in the default and the
+  Get mode, held for 2 to 100 poll visits with the cursor on it, did not take it and
+  printed nothing.
 - **Copy protection.** None appears between start-up and the first level's 3D view.
 - **EMS.** Heavy: in the first 40 s emulated (title and introduction), 587,760 INT 67h
   AX=5000h calls (map multiple pages) from `UW.EXE+1BB82`, and handle allocation and

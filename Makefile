@@ -4,7 +4,7 @@ ENV := . amiga/env.sh &&
 
 .PHONY: help verify-input dos-disks check inspect dos-emulator dos-oracle dos-install dos-configure dos-compare \
 	dos-play dos-shell dos-reference dos-run dos-shot test-dos t-dosbox-tree t-sab-dosbox-tree t-sab-inspect t-sab-dos-install \
-	t-sab-reference
+	t-sab-reference t-sab-seeds
 
 help:
 	@echo 'make verify-input   verify the staged floppy archive (manifest/originals.sha256)'
@@ -17,7 +17,8 @@ help:
 	@echo 'make dos-configure  reconfigure a copy for the AdLib: tmp/dos/configured/adlib/UW, pinned'
 	@echo 'make dos-compare    which installed files equal an LHA member byte for byte'
 	@echo 'make dos-play       play in a window on the persistent tmp/dos/play copy'
-	@echo '                    (FRESH=1 starts over, SOUND=sb|adlib, CYCLES=n per ms)'
+	@echo '                    (FRESH=1 starts over, SOUND=sb|adlib, CYCLES=n per ms,'
+	@echo '                    FROM=m07-save places that milestone'"'"'s pinned saves first)'
 	@echo 'make dos-shell      a DOS prompt in the same play copy'
 	@echo 'make dos-reference  every milestone (reference/milestones.csv) against its pins'
 	@echo 'make dos-run M=..   one milestone run (several: M="m02-menu m05-level1")'
@@ -52,7 +53,7 @@ dos-compare:
 	@python3 tools/dos_reference.py compare
 
 SOUND ?= sb
-PLAY_ARGS = --sound $(SOUND) $(if $(FRESH),--fresh) $(if $(CYCLES),--cycles $(CYCLES))
+PLAY_ARGS = --sound $(SOUND) $(if $(FRESH),--fresh) $(if $(CYCLES),--cycles $(CYCLES)) $(if $(FROM),--from $(FROM))
 dos-play:
 	@python3 tools/dos_reference.py play $(PLAY_ARGS)
 
@@ -77,7 +78,7 @@ dos-oracle:
 # to tmp/test/<name>.log and prints one status line.
 RUN = @mkdir -p tmp/test; if $(ENV) $(2) > tmp/test/$(1).log 2>&1; then echo "ok    $(1)"; \
 	else echo "FAIL  $(1) (tmp/test/$(1).log)"; tail -n 15 tmp/test/$(1).log; exit 1; fi
-DOS_TESTS = t-dosbox-tree t-sab-dosbox-tree t-sab-inspect t-sab-dos-install t-sab-reference
+DOS_TESTS = t-dosbox-tree t-sab-dosbox-tree t-sab-inspect t-sab-dos-install t-sab-reference t-sab-seeds
 
 test-dos:
 	@$(MAKE) -s -k $(DOS_TESTS)
@@ -93,3 +94,6 @@ t-sab-dos-install:
 	$(call RUN,sabotage-dos-install,python3 tests/test_dos_install.py)
 t-sab-reference:
 	$(call RUN,sabotage-reference,python3 tests/test_reference.py)
+
+t-sab-seeds:
+	$(call RUN,sabotage-seeds,python3 tests/test_seeds.py)

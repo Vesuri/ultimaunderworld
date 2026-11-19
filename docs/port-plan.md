@@ -404,7 +404,7 @@ is the reference machine.
 | `make dos-play` | opens a window, with sound, on a persistent play copy (`tmp/dos/play/`) made from the pinned configured install, so saves survive; the reference machine at real-time speed. `CYCLES=` gives a faster PC; `SOUND=sb\|adlib` picks the configured variant | 3 |
 | `make dos-play FRESH=1` | starts over: the old play copy moves to `.replaced/` | 3 |
 | `make dos-shell` | a DOS prompt in the play copy (`UWSOUND`, `INSTALL`, experiments) | 3 |
-| `make dos-play FROM=m10` | the play copy seeded with a milestone's pinned save | 5 |
+| `make dos-play FROM=m07-save` | the play copy with the pinned saves that milestone writes or loads (a differing slot moves to `.replaced/`) | 5 |
 | `make dos-run M=m05-level1` | a headless milestone run, checked against its pins, in `ref/dosbox/runs/` | 5 |
 | `make dos-shot M=m05-level1` | the same, with a PNG of each snapshot (the unchained page on screen) | 5 |
 | `make dos-reference` | every milestone in `reference/milestones.csv` against `manifest/milestones.sha256` (the image proof joins in S5d) | 5 |

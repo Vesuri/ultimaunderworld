@@ -1,7 +1,13 @@
-name,after,time_limit,keys,snapshots,resident,vga_mode,files,what
-m00-entry,,30,,UW.EXE+0ec50,UW.EXE,03,,the MZ entry
-m01-title,,60,,menu#2000 menu#1000,UW.EXE SBFM.ADV,13,,the title screen
-m02-menu,,90,menu#30000=esc menu#20000=esc,menu#3000 menu#1000,UW.EXE SBFM.ADV,13,,"Escape twice: the introduction skipped, the main menu"
-m03-chargen,m02-menu,120,menu#20010=my+18 menu#300=mb1 menu#300=mb0,menu#3000 menu#1000,UW.EXE SBFM.ADV,13,,Create Character: the first choice
-m04-character,m03-chargen,150,menu#15000=mx+280 menu#10=my-14 menu#300=mb1 menu#300=mb0 menu#3010=my+20 menu#300=mb1 menu#300=mb0 menu#3010=my-80 menu#300=mb1 menu#300=mb0 menu#3010=my+60 menu#300=mb1 menu#300=mb0 menu#3010=my-10 menu#300=mb1 menu#300=mb0 menu#3010=my+10 menu#300=mb1 menu#300=mb0 menu#3010=my-77 menu#300=mb1 menu#300=mb0 menu#3010=my+77 menu#300=mb1 menu#300=mb0 menu#3000=a menu#300=v menu#300=a menu#300=t menu#300=a menu#300=r menu#300=enter,menu#3000 menu#1000,UW.EXE SBFM.ADV,13,,"a male right-handed fighter with sword and search, portrait 1, standard, named: keep it?"
-m05-level1,m04-character,200,menu#3300=mb1 menu#300=mb0,menu#5000 menu#1000,UW.EXE SBFM.ADV,13,,kept: the first level's 3D view
+name,after,seed,time_limit,keys,snapshots,resident,vga_mode,files,what
+m00-entry,,,30,,UW.EXE+0ec50,UW.EXE,03,,the MZ entry
+m01-title,,,60,,menu#2000 menu#1000,UW.EXE SBFM.ADV,13,,the title screen
+m02-menu,,,90,menu#30000=esc menu#20000=esc,menu#3000 menu#1000,UW.EXE SBFM.ADV,13,,"Escape twice: the introduction skipped, the main menu"
+m03-chargen,m02-menu,,120,menu#20010=my+18 menu#300=mb1 menu#300=mb0,menu#3000 menu#1000,UW.EXE SBFM.ADV,13,,Create Character: the first choice
+m04-character,m03-chargen,,150,menu#15000=mx+280 menu#10=my-14 menu#300=mb1 menu#300=mb0 menu#3010=my+20 menu#300=mb1 menu#300=mb0 menu#3010=my-80 menu#300=mb1 menu#300=mb0 menu#3010=my+60 menu#300=mb1 menu#300=mb0 menu#3010=my-10 menu#300=mb1 menu#300=mb0 menu#3010=my+10 menu#300=mb1 menu#300=mb0 menu#3010=my-77 menu#300=mb1 menu#300=mb0 menu#3010=my+77 menu#300=mb1 menu#300=mb0 menu#3000=a menu#300=v menu#300=a menu#300=t menu#300=a menu#300=r menu#300=enter,menu#3000 menu#1000,UW.EXE SBFM.ADV,13,,"a male right-handed fighter with sword and search, portrait 1, standard, named: keep it?"
+m05-level1,m04-character,,200,menu#3300=mb1 menu#300=mb0,menu#5000 menu#1000,UW.EXE SBFM.ADV,13,,kept: the first level's 3D view
+m06-options,m05-level1,,240,menu#3000=mx-440 menu#10=my-83 menu#300=mb1 menu#300=mb0,menu#3000 menu#1000,UW.EXE SBFM.ADV,13,,the options icon: the options panel
+m07-save,m06-options,,240,menu#3000=mb1 menu#300=mb0 menu#3000=my+16 menu#300=mb1 menu#300=mb0 menu#3000=o menu#300=n menu#300=e menu#300=enter,menu#5000 menu#1000,UW.EXE SBFM.ADV,13,SAVE1/BGLOBALS.DAT SAVE1/DESC SAVE1/LEV.ARK SAVE1/PLAYER.DAT,"Save Game, slot I, described as one: the save the later milestones load"
+m08-load,m02-menu,m07-save,160,menu#3000=my+58 menu#300=mb1 menu#300=mb0 menu#3000=mx+130 menu#10=my-50 menu#300=mb1 menu#300=mb0,menu#5000 menu#1000,UW.EXE SBFM.ADV,13,,Journey Onward from the main menu with m07-save's slot I: back in the 3D view
+m09-turn,m08-load,,200,menu#1000=mx-190 menu#10=my-10 menu#100=mb1 menu#1800=mb0,menu#1000 menu#500,UW.EXE SBFM.ADV,13,,"the left button held at the view's left edge: turned to face the sack"
+m10-look,m09-turn,,200,menu#1000=mx+96 menu#10=my+21 menu#100=mb2 menu#100=mb0,menu#1000 menu#500,UW.EXE SBFM.ADV,13,,the right button on the sack: its description in the message scroll
+m11-walk,m10-look,,200,menu#1000=s menu#50=s menu#1000=1 menu#100=1 menu#100=1,menu#1000 menu#500,UW.EXE SBFM.ADV,13,,"two steps forward and the view tilted down by keyboard (s, 1): the sack below"

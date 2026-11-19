@@ -9,7 +9,9 @@ configure  run the installed INSTALL.EXE to select the AdLib (tools/dos/configur
            verify and keep tmp/dos/configured/adlib/UW. The Sound Blaster variant is the
            installed tree itself
 compare    report which installed files equal an LHA member byte for byte
-play       open a window, with sound, on the persistent play copy tmp/dos/play/UW
+play       open a window, with sound, on the persistent play copy tmp/dos/play/<sound>/UW;
+           --from MILESTONE first places the pinned saves that milestone writes or loads
+           (tools/seeds.py; a differing slot of the play copy moves to .replaced/)
 shell      the same window at a DOS prompt in C:\\UW
 
 Scripted runs never reuse a directory: each gets ref/dosbox/runs/<name>, and only the
@@ -245,9 +247,37 @@ def play_copy(variant, fresh):
     return destination
 
 
-def window(kind, variant, fresh, cycles):
+def seed_play(drive, milestone):
+    import csv
+    import reference
+    import seeds
+    with reference.TABLE.open() as f:
+        rows = {r['name']: r for r in csv.DictReader(f)}
+    if milestone not in rows:
+        raise ValueError(f'unknown milestone {milestone}')
+    pins = dict(reversed(line.split(None, 1)) for line in reference.PINS.read_text().splitlines())
+    names = reference.writers(rows, milestone) + ([milestone] if seeds.saves(milestone) else [])
+    paths = [p for w in names for p in seeds.pinned(w, pins)]
+    if not paths:
+        raise ValueError(f'{milestone} writes and loads no save (reference/seeds.csv)')
+    game = drive / 'UW'
+    for path in paths:
+        target = game / path.name
+        if target.exists() and seeds.digests(target) != seeds.digests(path):
+            backup = ROOT / '.replaced'
+            backup.mkdir(exist_ok=True)
+            holder = Path(tempfile.mkdtemp(prefix=f'play-{path.name}-', dir=backup))
+            target.rename(holder / path.name)
+            print(f'Previous {path.name} retained at', (holder / path.name).relative_to(ROOT))
+        print(f'{path.name} from', path.relative_to(ROOT))
+    seeds.place(paths, game)
+
+
+def window(kind, variant, fresh, cycles, start=None):
     verify_emulator()
     drive = play_copy(variant, fresh)
+    if start:
+        seed_play(drive, start)
     run = new_run(kind, None)
     machine = MACHINE if variant == 'sb' else ADLIB_MACHINE
     if cycles:
@@ -269,6 +299,7 @@ def main():
     parser.add_argument('--sound', choices=VARIANTS, default='sb')
     parser.add_argument('--fresh', action='store_true')
     parser.add_argument('--cycles', help='cycles per ms for play and shell')
+    parser.add_argument('--from', dest='start', help='milestone whose pinned saves the play copy gets')
     args = parser.parse_args()
     try:
         if args.command == 'install':
@@ -279,7 +310,7 @@ def main():
         elif args.command == 'compare':
             compare()
         else:
-            window(args.command, args.sound, args.fresh, args.cycles)
+            window(args.command, args.sound, args.fresh, args.cycles, args.start)
     except ValueError as e:
         print(e, file=sys.stderr)
         sys.exit(1)

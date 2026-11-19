@@ -9,7 +9,10 @@ are MODULE+HEX[#N] visit counts; the alias `menu` stands for UW.EXE+20A8A, the m
 (INT 33h AX=3) of the front end and the game. Mouse moves are mx/my in mickeys (2 a pixel
 horizontally, 1 vertically), buttons mb0..mb7 (docs/source-inventory.md). Snapshots
 (space-separated, taken in order after the key script) are named <milestone>-0, -1, ...;
-the run ends at the last.
+the run ends at the last. A milestone whose `seed` names a save writer, or whose `after`
+chain has one, starts with that writer's kept saves in C:\\UW (tools/seeds.py); it runs
+after the writer when both are in one invocation, and the writer's saves are kept once
+its run passes.
 
 Checks per milestone:
 - the run reached its last snapshot (exit status 0);
@@ -42,6 +45,8 @@ import uuid
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+import seeds
+
 REPO = Path(__file__).resolve().parent.parent
 TABLE = REPO / 'reference/milestones.csv'
 PINS = REPO / 'manifest/milestones.sha256'
@@ -66,6 +71,13 @@ def keys(rows: dict[str, dict], name: str) -> list[str]:
     return before + own
 
 
+def writers(rows: dict[str, dict], name: str) -> list[str]:
+    """The save writers a milestone's run needs: its own seed and its `after` chain's."""
+    m = rows[name]
+    before = writers(rows, m['after']) if m['after'] else []
+    return before + [w for w in m['seed'].split() if w not in before]
+
+
 def sha(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
@@ -84,8 +96,14 @@ def service_balance(trace: Path) -> tuple[int, int]:
     return got.get('svc', 0), got.get('svc_ret', 0)
 
 
-def run(base: str, rows: dict[str, dict], name: str) -> tuple[list[str], dict[str, str], Path]:
+def run(base: str, rows: dict[str, dict], name: str,
+        pins: dict[str, str]) -> tuple[list[str], dict[str, str], Path]:
     m = rows[name]
+    trace = REPO / 'ref/dosbox/runs' / f'{base}-{name}' / 'trace'
+    try:
+        saved = [p for w in writers(rows, name) for p in seeds.pinned(w, pins)]
+    except SystemExit as e:
+        return [str(e)], {}, trace
     triggers = [site(t) for t in m['snapshots'].split()]
     names = [f'{name}-{i}' for i in range(len(triggers))]
     run_name = f'{base}-{name}'
@@ -93,7 +111,8 @@ def run(base: str, rows: dict[str, dict], name: str) -> tuple[list[str], dict[st
            '--time-limit', m['time_limit'],
            '--snapshots', ','.join(f'{n}@{t}' for n, t in zip(names, triggers)),
            '--exit-after', names[-1], '--keys', ','.join(keys(rows, name))]
-    trace = REPO / 'ref/dosbox/runs' / run_name / 'trace'
+    for path in saved:
+        cmd += ['--seed', str(path)]
     status = subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT).returncode
     if status != 0:
         return [f'run status {status}'], {}, trace
@@ -139,13 +158,29 @@ def main() -> int:
     if unknown:
         ap.error('unknown milestones: ' + ' '.join(unknown))
     base = args.name or 'ms-' + time.strftime('%Y%m%d-%H%M%S-') + uuid.uuid4().hex[:6]
-    with ThreadPoolExecutor(args.jobs) as ex:
-        results = dict(zip(names, ex.map(lambda n: run(base, rows, n), names)))
     pins = {}
     if args.pins.exists():
         for line in args.pins.read_text().splitlines():
             digest, key = line.split(None, 1)
             pins[key] = digest
+    expected = dict(pins)  # what a seed must equal: the pins, or this invocation's output
+    results = {}
+    pending = list(names)
+    with ThreadPoolExecutor(args.jobs) as ex:
+        while pending:
+            wave = [n for n in pending if not set(writers(rows, n)) & set(pending)]
+            if not wave:
+                ap.error('seed cycle among: ' + ' '.join(pending))
+            for name, (problems, actual, last) in zip(wave, ex.map(lambda n: run(base, rows, n, expected), wave)):
+                for key, digest in actual.items():
+                    if not args.print_manifest and pins.get(key) != digest:
+                        problems.append(f'{key.split("/", 1)[1]} differs from its pin')
+                if args.print_manifest:
+                    expected.update(actual)
+                if actual and not problems and seeds.saves(name):
+                    seeds.keep(name, last.parent.parent / 'c/UW')
+                results[name] = problems, actual, last
+            pending = [n for n in pending if n not in wave]
     failed = False
     lines = []
     for name in names:
@@ -154,10 +189,7 @@ def main() -> int:
             for snap in sorted(last.parent.glob(f'snap-{name}-*')):
                 subprocess.run([sys.executable, str(REPO / 'tools/snap_png.py'), str(snap)], check=True)
                 print(f'{name:22} shot {(snap / "frame.png").relative_to(REPO)}')
-        for key, digest in actual.items():
-            lines.append(f'{digest}  {key}')
-            if not args.print_manifest and pins.get(key) != digest:
-                problems.append(f'{key.split("/", 1)[1]} differs from its pin')
+        lines += [f'{digest}  {key}' for key, digest in actual.items()]
         failed |= bool(problems)
         print(f"{name:22} {'FAIL ' + '; '.join(problems) if problems else 'ok'}", flush=True)
     if args.print_manifest:

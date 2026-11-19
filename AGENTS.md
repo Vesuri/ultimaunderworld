@@ -5,7 +5,9 @@ release. Current state: project setup, the disk inventory (`make inspect`,
 `docs/source-inventory.md`), the port plan (`docs/port-plan.md`) with its step IDs, decision
 D1 (`docs/design.md`), the pinned reference DOSBox-X, and the scripted install, AdLib
 configuration and play copy of the original (`make dos-install`, `dos-configure`, `dos-play`;
-`make test-dos`). No reference milestones or port code yet. Read `docs/open-work.md` first.
+`make test-dos`), and reference milestones m00–m11 from the entry to a save, its reload and
+the first steps (`make dos-reference`, `reference/milestones.csv`). No port code yet. Read
+`docs/open-work.md` first.
 
 ## Rules
 
