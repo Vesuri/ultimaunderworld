@@ -22,7 +22,7 @@ their SHA-256 and `make verify-input` / `make dos-disks` check them before use.
 
 A read-only inventory taken on 2026-11-19 with 7-Zip 26.05 and a one-off Python reading of
 the boot sectors and the executable, plus a capstone 5.0.7 sweep. Nothing was installed or
-run. `make inspect` (open work 1) turns this into a reproducible target. Until then the
+run. `make inspect` (open work S1) turns this into a reproducible target. Until then the
 numbers below are what that reading printed.
 
 ### Disks
@@ -100,7 +100,7 @@ and `xxd`:
 ### CPU mode, preliminary
 
 A linear capstone sweep in 16-bit mode, against random bytes of the same length (INFERRED,
-because a linear sweep invents instructions from data; step 7 of the port plan counts
+because a linear sweep invents instructions from data; the port plan's S7 counts
 executed code):
 
 | Class | Root image (177,289 starts) | Random | Overlay area (54,037 starts) | Random |
@@ -174,5 +174,5 @@ yet known:
 - the sound driver ABI;
 - copy protection.
 
-Open work 1, 3 and 5 settle these, and the [port plan](port-plan.md#settle-these-about-this-game)
+Open work S1, S3 and S5 settle these, and the [port plan](port-plan.md#settle-these-about-this-game)
 lists where each one is settled.

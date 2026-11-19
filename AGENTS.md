@@ -2,9 +2,9 @@
 
 Amiga port of Ultima Underworld: The Stygian Abyss, from the owner's four-floppy DOS
 release. Current state: project setup, a read-only inventory of the disks
-(`docs/source-inventory.md`; not yet a make target) and the port plan (`docs/port-plan.md`).
-Nothing has been installed or run. The approach, the donor port, the target and the other
-owner decisions are open (`docs/design.md`). Read `docs/open-work.md` first.
+(`docs/source-inventory.md`; not yet a make target), the port plan (`docs/port-plan.md`)
+with its step IDs, decision D1 (`docs/design.md`), and the pinned reference DOSBox-X
+(`make dos-emulator`, `make test-dos`). Nothing has been installed or run yet. Read `docs/open-work.md` first.
 
 ## Rules
 

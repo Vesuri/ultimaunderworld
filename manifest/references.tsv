@@ -3,3 +3,4 @@ AmigaXDev	b6d666f00c20a7ea9620236266d849cdb42b54cc	setup conventions, the shared
 Secret Weapons of Luftwaffe	b6fbf1770a7ca0db9287c7cf200f203669d6767c	proposed donor of the FM re-hoster and speed method, and lessons, read for docs/port-plan.md; no code copied
 Wing Commander 2	bd4f3566d8e5fe41f941f71039bbf4f322d27b55	proposed base donor and lessons, read for docs/port-plan.md; no code copied
 X-Wing	4094375555199d2183f457e410e6b9f714951c4c	setup layout, proposed donor of the DOS reference tooling, and lessons, read for docs/port-plan.md; no code copied
+DOSBox-X	4f19017c5f565dc40d01fede0f1382892e7243d7	the reference emulator, tag dosbox-x-v2026.08.31, patched by tools/patches/ORDER

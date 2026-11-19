@@ -2,8 +2,8 @@
 
 An Amiga port of Ultima Underworld: The Stygian Abyss (Blue Sky Productions / Origin
 Systems, 1992), from the DOS release. The project setup, a read-only inventory of the
-floppies and the port plan exist. Nothing has been installed or run, and there is no port
-code yet.
+floppies, the port plan and the pinned reference DOSBox-X exist. Nothing has been installed
+or run, and there is no port code yet.
 
 ## Inputs
 
@@ -20,7 +20,10 @@ Git ignores it; `manifest/originals.sha256` pins its SHA-256.
 ```sh
 make verify-input   # the archive against manifest/originals.sha256
 make dos-disks      # disk1-4.img into tmp/dos/disks, checked; prints DISKS PASS
-make check          # the inputs, the m68k toolchain, amigaxdev, dosbox-x and 7zz
+make check          # the inputs, the m68k toolchain, amigaxdev, the DOSBox-X tree and 7zz
+make dos-emulator   # the patched reference DOSBox-X under ~/.local/src/uw-dosbox-x; BUILD PASS
+make dos-oracle     # the unpatched heavy-debug DOSBox-X beside it, for single-step checks
+make test-dos       # the tree check and its three plants
 ```
 
 See the [source inventory](docs/source-inventory.md), [design](docs/design.md),

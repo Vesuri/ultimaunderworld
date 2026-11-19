@@ -1,0 +1,91 @@
+Copied from X-Wing tools/patches/dosbox-x-xwing-irq0-backlog.patch at 4094375555199d2183f457e410e6b9f714951c4c; XWING/xwing/Xwing renamed UW/uw/Uw.
+--- a/src/hardware/pic.cpp
++++ b/src/hardware/pic.cpp
+@@ -114,6 +114,8 @@
+ static PIC_Controller pics[2];
+ static PIC_Controller& master = pics[0];
+ static PIC_Controller& slave  = pics[1];
++unsigned uw_irq0_backlog = 0;
++bool uw_irq0_owed = false;   /* the pending IRQ0 was deliverable at an instruction */
+ Bitu PIC_Ticks = 0;
+ Bitu PIC_IRQCheck = 0; //Maybe make it a bool and/or ensure 32bit size (x86 dynamic core seems to assume 32 bit variable size)
+ Bitu PIC_IRQCheckPending = 0; //Maybe make it a bool and/or ensure 32bit size (x86 dynamic core seems to assume 32 bit variable size)
+@@ -423,6 +425,7 @@
+     Bitu t = irq>7 ? (irq - 8): irq;
+     PIC_Controller * pic=&pics[irq>7 ? 1 : 0];
+ 
++    if (irq == 0 && !(master.irr & 1)) uw_irq0_owed = false;   /* UW_POLLS: a new request */
+     pic->raise_irq(t);
+ }
+ 
+@@ -444,6 +447,12 @@
+ 
+     Bitu t = irq>7 ? (irq - 8): irq;
+     PIC_Controller * pic=&pics[irq>7 ? 1 : 0];
++    /* UW_POLLS: a pending IRQ0 that only the gate held is kept, not dropped;
++     * others merge as without the gate */
++    if (uw_irq_gate && irq == 0 && (master.irr & 1) && uw_irq0_owed) {
++        ++uw_irq0_backlog;
++        uw_irq0_owed = false;
++    }
+     pic->lower_irq(t);
+ }
+ 
+@@ -537,6 +546,23 @@
+ static void inline master_startIRQ(Bitu i){
+     master.start_irq(i);
+     CPU_HW_Interrupt(master.vector_base + i);
++}
++
++/* UW_POLLS: raise one held IRQ0 again once its request bit is free. */
++void UW_Irq0Refill(void) {
++    if (!uw_irq0_backlog || (master.irr & 1)) return;
++    --uw_irq0_backlog;
++    uw_irq0_owed = false;
++    master.lower_irq(0);
++    master.raise_irq(0);
++    /* at once (not after PIC_irq_delay_ns): every owed tick before the sync access */
++    if (master.irr & master.imrr & master.isrr & 1) PIC_IRQCheck = 1;
++}
++
++/* UW_POLLS, before each instruction with IF set: the ungated machine would
++ * take a pending, unmasked IRQ0 not in service here. */
++void UW_Irq0Check(void) {
++    if (master.irr & master.imrr & master.isrr & 1) uw_irq0_owed = true;
+ }
+ 
+ void PIC_runIRQs(void) {
+--- a/src/misc/uw_trace.cpp
++++ b/src/misc/uw_trace.cpp
+@@ -821,9 +821,13 @@
+ }
+ 
+ bool UW_IrqPoint(const uint32_t linear) {
+-	if (!uw_active || !GETFLAG(IF) || !PIC_IRQCheck) return false;
++	if (!uw_active || !GETFLAG(IF)) return false;
++	UW_Irq0Check();
++	if (!PIC_IRQCheck && !uw_irq0_backlog) return false;
+ 	const Location here = Locate(linear);
+ 	if (!IsPoll(here)) return false;
++	UW_Irq0Refill();
++	if (!PIC_IRQCheck) return false;
+ 	irq_vector = -1;
+ 	uw_irq_open = true;
+ 	PIC_runIRQs();
+--- a/include/uw_trace.h
++++ b/include/uw_trace.h
+@@ -8,6 +8,14 @@
+ extern bool uw_active;
+ /* UW_POLLS: hardware interrupts only through UW_IrqPoint (pic.cpp gate). */
+ extern bool uw_irq_gate, uw_irq_open;
++/* IRQ0 edges that only the gate held while one was pending (pic.cpp
++ * PIC_DeActivateIRQ; owed: it was deliverable at an instruction, UW_Irq0Check):
++ * each is raised again by UW_Irq0Refill, so the gate merges no PIT tick the
++ * ungated machine would have taken. */
++extern unsigned uw_irq0_backlog;
++extern bool uw_irq0_owed;
++void UW_Irq0Refill(void);
++void UW_Irq0Check(void);
+ /* Before an instruction: true if a hardware interrupt was taken instead. */
+ bool UW_IrqPoint(uint32_t linear);
+ 

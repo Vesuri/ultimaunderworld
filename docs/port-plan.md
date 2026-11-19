@@ -17,7 +17,7 @@ A read-only inventory on 2026-11-19 ([source inventory](source-inventory.md)) fo
   the load image, 667 `INT 3Fh` byte patterns). Wing Commander 2 modelled the same
   overlay manager.
 - A linear sweep against a random control shows no 386 or x87 code above chance and 80186
-  forms present (INFERRED until step 7's recursive descent). The sibling translator's
+  forms present (INFERRED until S7's recursive descent). The sibling translator's
   16-bit real-mode contract fits, so **the approach is the siblings' approach**.
 - The installer is Origin's (`INSTALL.EXE`, `INSTALL.OLB`, a text `INSTALL.DAT`), and the
   data are 46 ordinary LHA archives (315 `-lh5-`, 11 `-lh0-` members). The native installer
@@ -27,7 +27,7 @@ A read-only inventory on 2026-11-19 ([source inventory](source-inventory.md)) fo
   `UWSOUND.EXE` writes `data/uw.cfg`.
 - The program probes EMS and XMS. No sibling implements XMS.
 - It sets mode 13h and writes the VGA sequencer at seven sites, possibly an unchained
-  layout. Step 7 settles which.
+  layout. S7 settles which.
 - New to this port: a texture-mapped first-person renderer. None of the donors had one.
 
 ## Where the siblings' calendar time went
@@ -106,7 +106,7 @@ Each of the rules below answers one of these.
     - B: the import and the translator;
     - C: the release tooling;
     - D: audio.
-11. **Find statically what traces miss.** Step 7 reads data tables, far pointers, VROOMM
+11. **Find statically what traces miss.** S7 reads data tables, far pointers, VROOMM
     stub targets and driver entry tables, so untranslated code is not found at run time.
 12. **The release matrix before the first release:**
     - CPUs up to the 68060, including the mouse rate at high frame rates;
@@ -139,10 +139,48 @@ Budgets are in working days. They come from the siblings' measured durations and
 timeboxes: a step at 1.5× its budget stops, the blocker goes into open work, and the
 approach is reviewed (with the owner if it touches a decision) instead of ground through.
 
-The critical path to a playable alpha runs through steps 1, 2, 3, 5, 7, 8, 9, 10 and 12,
-about 13–14 working days. Step 4 runs beside steps 2–3, step 6 inside step 5, step 11
-beside step 10, and track C from step 3 on. The speed phase (step 13) follows; its length
+The critical path to a playable alpha runs through S1, S2, S3, S5, S7, S8, S9, S10 and S12,
+about 13–14 working days. S4 runs beside S2–S3, S6 inside S5, S11
+beside S10, and track C from S3 on. The speed phase (S13) follows; its length
 depends on the bar from decision 2.
+
+### Step IDs
+
+Decisions are D, steps S, substeps take a letter. Open work names its items by these IDs.
+
+- **D1** approach, donor, scope, reference PC (done). **D2** Amiga CPU, chipset, memory,
+  sound, speed bar (after S6). **D3** copy-protection bypass (only if S5f finds a check).
+- **S1** inventory: a boot sectors, labels, file SHA-256; b LHA members by two decoders;
+  c MZ header and FBOV; d census against a control; e planted corrupt byte fails.
+- **S2** DOSBox-X (done): a patches; b game patch; c build scripts; d tree check with
+  plants; e `make dos-emulator`, `make dos-oracle`.
+- **S3** install and play: a scripted installer; b pinned tree, two installs identical;
+  c missing-disk control; d configure per sound card; e installed files against LHA
+  members; f `make dos-play`, `make dos-shell`.
+- **S4** P0 import: a commit per donor file set; b rename; c tables emptied, game modules
+  dropped, banners; d rules, phases, design marked kept or changed; e tiered runner and
+  `make status`; f donor tests pass, plants fail.
+- **S5** P1 reference: a milestones; b poll-site input; c captures reproduce; d image
+  proof; e pinned saves as seeds; f copy protection; g version from the screen;
+  h `make dos-run`, `dos-shot`, `dos-play FROM=`.
+- **S6** feasibility: a frame-time probe at N and 2N; b EMS/XMS rates; c renderer
+  instructions per frame; d CPU estimates for D2.
+- **S7** P2 map: a traced reach; b executed census; c DOS, BIOS, port, video surface;
+  d overlay model; e sound driver interface; f static tables and far pointers; g code
+  writes; h video layout; i debug switches; j renderer hot loops.
+- **S8** P3+P4: a missing 80186 forms; b whole-program generation; c instruction and block
+  differentials; d final sync points.
+- **S9** P5 slice: a host lockstep to the 3D view; b Amiga replay under FS-UAE; c timer
+  interrupt proofs; d EMS paging; e six-workload profile; f cost-meter baseline.
+- **S10** P6 whole game: a milestone chain from saves; b remaining services; c unreached-path
+  review; d resume checks.
+- **S11** P6b platform: a display; b mouse and keyboard; c music FM→Paula; d prerendered
+  effects; e digital speech; f `make amiga-play`.
+- **S12** 0.1 alpha: a native installer (FAT12, LHA); b configuration; c WHDLoad slave;
+  d Installer 43 script; e release audit; f release matrix.
+- **S13** P7 speed rounds: a profile; b price; c implement; d measure and targeted checks;
+  e round-end validation.
+- **S14** 1.0.
 
 ### Decision 1 (owner, 2026-11-19)
 
@@ -158,25 +196,27 @@ The machine:
 - 640 KiB plus EMS, with XMS off unless the game needs it;
 - Sound Blaster FM and digital, and a mouse.
 
-### Step 1. Inventory as a make target (track A, ½ day; open work 1)
+### S1. Inventory as a make target (track A, ½ day)
 
 Make today's one-off reading reproducible as `make inspect`:
 - boot sectors and labels;
 - per-disk files with SHA-256;
 - every LHA member with method and CRC, decoded by two independent decoders (7-Zip and
-  LHa for UNIX) that must agree byte for byte. That pair is the oracle for step 12's
+  LHa for UNIX) that must agree byte for byte. That pair is the oracle for S12's
   native decoder;
 - the MZ header (`amigaxdev.dos.mz_info`) and the FBOV block (WC2 `tools/bc_exe.py`);
 - the census against a random control.
 
-### Step 2. The pinned DOSBox-X (track A, ½ day; open work 2)
+### S2. The pinned DOSBox-X (track A, ½ day)
 
-Copy X-Wing's build scripts, tree check and patches, renamed `UW_`, plus WC2's `idle-irq`
-patch. Pin tag `dosbox-x-v2026.08.31` at `4f19017c`. Build outside the repo path. The game
-patch starts as a skeleton: the entry from the MZ header, VROOMM overlay events from WC2's
-trace patch, and no SWOTL PLINK probe.
+Done: X-Wing's build scripts, tree check and patches, renamed `UW_`, plus WC2's `idle-irq`
+patch, on tag `dosbox-x-v2026.08.31` at `4f19017c`, built under `~/.local/src/`. The game
+patch is a skeleton: the root module from the MZ header, the overlay file mapped as data, and
+no SWOTL PLINK probe. VROOMM overlay events wait for S5, which measures the overlay
+manager's addresses. `make test-dos` checks the tree and plants an edit to a patched file, a
+stale binary and a stray edit.
 
-### Step 3. Install, configure, play (track A, 1 day; open work 3)
+### S3. Install, configure, play (track A, 1 day)
 
 - Script Origin's installer across four disk swaps. The volume labels differ, so swaps are
   scripted, not a union directory. Install every `INSTALL.DAT` group.
@@ -186,7 +226,7 @@ trace patch, and no SWOTL PLINK probe.
   installer is a FAT12 reader, an lh5 decoder and a pinned configuration.
 - Deliver the commands in [Running the original](#running-the-original).
 
-### Step 4. P0, the import (track B, 1 day, beside steps 2–3; open work 4)
+### S4. P0, the import (track B, 1 day, beside S2–S3)
 
 The siblings' import, unchanged in method:
 - one commit per donor file set at its pinned commit, then one mechanical rename commit
@@ -204,7 +244,7 @@ Exit:
 - empty host and Amiga builds boot and quit;
 - a planted input change marks its stored result stale.
 
-### Step 5. P1, the reference loop (track A, 2 days; open work 5)
+### S5. P1, the reference loop (track A, 2 days)
 
 - Milestones from the MZ entry through:
   - the intro and the main menu;
@@ -220,14 +260,14 @@ Exit:
 - Captures: RAM, VRAM and DAC, reproduced in a second invocation, with the image proof
   covering the root, VROOMM overlays and loaded drivers.
 - The reference writes saves at chosen milestones; they are pinned and seed later ones.
-- Synced host references wait for step 8's final sync set. Step 5's milestones are
+- Synced host references wait for S8's final sync set. S5's milestones are
   state-based and cheap.
 - If a copy-protection question appears: answer it by script with a wrong-answer control,
   bring the bypass to the owner, and record every later reference with the bypass applied
   from the start.
 - Read the release version from the screen.
 
-### Step 6. Feasibility and decision 2 (½ day, as soon as step 5 reaches the 3D view)
+### S6. Feasibility and decision 2 (½ day, as soon as S5 reaches the 3D view)
 
 - Run WC2's frame-limiter probe (`tools/frame_time.py`) on the heaviest early scenes at N
   and 2N cycles.
@@ -237,7 +277,7 @@ Exit:
   model is the donors' 68030/50 AGA, with the 68040 and 68060 priced too. Nothing waits on
   this decision.
 
-### Step 7. P2, the map (track B, 1 day)
+### S7. P2, the map (track B, 1 day)
 
 - Recursive descent over the root, every VROOMM segment and every loaded driver.
 - The census from executed code:
@@ -257,9 +297,9 @@ Exit:
 
 Exit: gate 2 (static and live agree; no executed byte unclassified).
 
-### Step 8. P3 and P4, semantics and backend (track B, 1 day)
+### S8. P3 and P4, semantics and backend (track B, 1 day)
 
-- The donor's decoder, semantics and lowering. Add any forms step 7 found missing; X-Wing's
+- The donor's decoder, semantics and lowering. Add any forms S7 found missing; X-Wing's
   decoder rejects `pusha`/`popa`, `bound` and `ins`/`outs`. Each new form gets boundary
   cases and plants.
 - Generate the whole program, then run the regeneration check, the 68020 differential and
@@ -268,7 +308,7 @@ Exit: gate 2 (static and live agree; no executed byte unclassified).
 
 Exit: gates 3 and 4.
 
-### Step 9. P5, the vertical slice (2 days)
+### S9. P5, the vertical slice (2 days)
 
 - Host lockstep from the entry to the 3D view; the synced host references recorded once.
 - The Amiga replay to the 3D view drawn by generated code.
@@ -286,7 +326,7 @@ Exit: gates 3 and 4.
 
 Exit: gate 5.
 
-### Step 10. P6, the whole game in lockstep (4 days)
+### S10. P6, the whole game in lockstep (4 days)
 
 - The milestone chain to the end of the game, each link under 30 minutes and seeded from
   pinned saves.
@@ -300,13 +340,13 @@ Exit: gate 5.
 
 Exit: gate 6 (every milestone in lockstep; the plants fail).
 
-### Step 11. P6b, the Amiga platform (tracks B and D, 3 days, from step 9, beside step 10)
+### S11. P6b, the Amiga platform (tracks B and D, 3 days, from S9, beside S10)
 
 **Display:**
 - AGA through c2p;
 - dirty rows from guest stores inside the driver-call brackets;
 - presentation at the game's last per-frame call;
-- an unchained layout in the c2p input, if step 7 found one.
+- an unchained layout in the c2p input, if S7 found one.
 
 **Input:**
 - the mouse at the reference's mickey ratio;
@@ -321,10 +361,10 @@ Exit: gate 6 (every milestone in lockstep; the plants fail).
 
 Exit: the display, input and audio contracts of playbook §11 on the target.
 
-### Step 12. The 0.1 alpha (track C, 1–2 days; prepared from step 3 on)
+### S12. The 0.1 alpha (track C, 1–2 days; prepared from S3 on)
 
 - The native installer helper: X-Wing's FAT12 reader plus an lh5/lh0 decoder. It must
-  match step 1's two host decoders and the pinned installed tree, and refuse a bad CRC-16.
+  match S1's two host decoders and the pinned installed tree, and refuse a bad CRC-16.
 - The configuration written from the documented choice.
 - WC2's KickEmu slave, with memory measured.
 - An Installer 43 script.
@@ -333,7 +373,7 @@ Exit: the display, input and audio contracts of playbook §11 on the target.
 
 Exit: playbook §14's release list without the speed bar, labelled alpha.
 
-### Step 13. P7, speed (rounds of at most 2 days until decision 2's bar)
+### S13. P7, speed (rounds of at most 2 days until decision 2's bar)
 
 Read SWOTL's measured dead ends first. Each round:
 1. Profile matched workloads.
@@ -347,13 +387,13 @@ Read SWOTL's measured dead ends first. Each round:
    run it.
 5. Run tier 2 when the round ends.
 
-### Step 14. 1.0 (1–2 days after the bar is met)
+### S14. 1.0 (1–2 days after the bar is met)
 
 Exit: playbook §14 in full.
 
 ## Running the original
 
-The siblings' developer surface, delivered in step 3 (play) and step 5 (runs). Play uses the
+The siblings' developer surface, delivered in S3 (play) and S5 (runs). Play uses the
 same pinned, tree-checked DOSBox-X binary with its patches disarmed, so what a person plays
 is the reference machine.
 
@@ -373,17 +413,17 @@ is the reference machine.
 
 | Question | Known now | Settled in |
 |---|---|---|
-| CPU mode | no 386 or x87 code above chance in a linear sweep; 80186 forms present (INFERRED) | step 7: executed code, and any CPU probe |
-| Installer | Origin's installer with a text `INSTALL.DAT` (name, disk, group) listing all 53 disk files; LHA archives; `LHA.EXE` on disk 1 (MEASURED) | step 3: what it writes besides the members, and which groups are optional |
-| Overlays | Borland VROOMM: an `FBOV` block of 141,088 bytes after the load image (MEASURED) | step 7: WC2's model replayed over the traces |
-| Drivers | AIL-style `.ADV` sound drivers loaded at run time (INFERRED from names and strings) | step 7: map by ports and callers |
-| Memory | EMS (`INT 67h`, `EMMXXXX0`) and an XMS probe (`AX=4300h`, `4310h`) in the code (byte patterns) | step 5: which the game uses with which machine; then the machine shape |
-| Video | mode 13h set at two sites; sequencer writes at seven | step 7: VGA aggregates |
-| Input | `INT 33h`; keyboard port 60h read at three sites | step 7 |
-| Timer | PIT writes in the game, the drivers, or both | step 9: footprint proofs |
-| Sound | the device list and `data/uw.cfg` (MEASURED strings) | steps 3 and 11 |
-| Copy protection | no evidence in `UW.EXE`'s strings; `STRINGS.PAK` is compressed, so that proves nothing | step 5 |
-| Cost | a texture-mapped renderer, unmeasured | steps 6 and 9 |
+| CPU mode | no 386 or x87 code above chance in a linear sweep; 80186 forms present (INFERRED) | S7: executed code, and any CPU probe |
+| Installer | Origin's installer with a text `INSTALL.DAT` (name, disk, group) listing all 53 disk files; LHA archives; `LHA.EXE` on disk 1 (MEASURED) | S3: what it writes besides the members, and which groups are optional |
+| Overlays | Borland VROOMM: an `FBOV` block of 141,088 bytes after the load image (MEASURED) | S7: WC2's model replayed over the traces |
+| Drivers | AIL-style `.ADV` sound drivers loaded at run time (INFERRED from names and strings) | S7: map by ports and callers |
+| Memory | EMS (`INT 67h`, `EMMXXXX0`) and an XMS probe (`AX=4300h`, `4310h`) in the code (byte patterns) | S5: which the game uses with which machine; then the machine shape |
+| Video | mode 13h set at two sites; sequencer writes at seven | S7: VGA aggregates |
+| Input | `INT 33h`; keyboard port 60h read at three sites | S7 |
+| Timer | PIT writes in the game, the drivers, or both | S9: footprint proofs |
+| Sound | the device list and `data/uw.cfg` (MEASURED strings) | S3 and 11 |
+| Copy protection | no evidence in `UW.EXE`'s strings; `STRINGS.PAK` is compressed, so that proves nothing | S5 |
+| Cost | a texture-mapped renderer, unmeasured | S6 and 9 |
 
 ## Day-one choices
 
