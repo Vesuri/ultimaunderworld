@@ -226,6 +226,8 @@ S5 in progress; MEASURED unless marked):
   AX=5000h calls (map multiple pages) from `UW.EXE+1BB82`, and handle allocation and
   mapping calls besides. XMS is off on the reference machine, and no INT 2Fh call was
   made in that window.
+- **Memory and frame cost.** [Feasibility](feasibility.md): 530 KiB conventional, 1,072 KiB
+  of EMS, no XMS call; about 560 k x86 instructions a frame while turning in the 3D view.
 - **Overlays.** VROOMM keeps overlays in EMS and moves them in its buffer, so the
   residency of a DOS read goes stale (S5d needs WC2's move tracking at UW's manager
   addresses).
@@ -234,7 +236,6 @@ S5 in progress; MEASURED unless marked):
 
 - the release version;
 - the executed instruction set;
-- EMS and XMS use;
 - the sound driver ABI;
 - copy protection.
 

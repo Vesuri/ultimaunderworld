@@ -33,6 +33,7 @@ make dos-play       # play in a window; saves persist in tmp/dos/play (FRESH=1, 
 make dos-shell      # a DOS prompt in that play copy
 make dos-reference  # every reference milestone, headless, against its pins; MILESTONES PASS
 make dos-run M=m05-level1    # one milestone; dos-shot also writes each snapshot as PNG
+make dos-frame-time # the 3D view's frame cost at 12000 and 24000 cycles (docs/feasibility.md)
 make test-dos       # the tree check, the inventory and install controls, with their plants
 ```
 

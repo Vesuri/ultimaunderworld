@@ -53,16 +53,12 @@ and can run in parallel sessions. S7–S14 become items here from the donor's
   - the image proof holds over the root, the VROOMM overlays and the loaded drivers;
   - every service call has its return;
   - `make dos-run`, `make dos-shot` and `make dos-play FROM=` work.
-- **S6.** Feasibility and decision 2.
-  Measured so far: the front end's visit-count inputs hold only at the reference speed. At
-  24,000 cycles the m05 input chain leaves the game in the introduction (MEASURED). So
-  the N and 2N runs start from the S5 save taken in the 3D view, not from the input
-  chain. The frame marker is still to be found: the CRTC page flip at `UW.EXE+3C50` fires
-  only every 160–200 ms in the 3D view, and the mouse poll at `+20A8A` runs several times
-  a frame.
-  - Run the frame-limiter probe at N and 2N cycles on the first level's heaviest scene.
-  - Measure EMS and XMS call rates and the renderer's x86 instructions per frame.
-  - Estimate the 68030, 68040 and 68060 from the donors' ratios, labelled DERIVED.
-
-  Acceptance: the numbers in `docs/feasibility.md` with their commands; CPU, chipset,
-  memory, sound and the speed bar put to the owner and recorded in `docs/design.md`.
+- **S6.** Decision 2. The measurements are in [feasibility](feasibility.md)
+  (`make dos-frame-time`): the turning 3D view is CPU-bound at about 560 k x86
+  instructions a frame, 53 ms on the reference machine; DERIVED estimates of 550 ms on a
+  50 MHz 68030, 180–325 ms on a 68040 and about 110 ms on a 50 MHz 68060; 1.6 MiB of
+  program and data memory, EMS only. Next:
+  - put CPU, chipset, memory, sound and the speed bar to the owner and record the answers
+    in `docs/design.md`;
+  - measure a heavier scene (creatures in view) once a milestone reaches one
+    (`tools/frame_time.py --start` that milestone).

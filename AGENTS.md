@@ -76,6 +76,7 @@ The donor's translator rules and phase gates are copied into this file and
 | `docs/design.md` | choosing an approach, donor or target; the owner decisions |
 | `docs/port-plan.md` | before any step: the steps with their tracks, budgets and exits, the donors, the rules that save calendar time, the commands for running the original, and what to settle about this game |
 | `docs/source-inventory.md` | anything about the supplied archive, disks and their contents |
+| `docs/feasibility.md` | the original's measured frame cost and memory, and the target estimates (decision 2) |
 
 ## Shared guidance
 

@@ -4,7 +4,7 @@ ENV := . amiga/env.sh &&
 
 .PHONY: help verify-input dos-disks check inspect dos-emulator dos-oracle dos-install dos-configure dos-compare \
 	dos-play dos-shell dos-reference dos-run dos-shot test-dos t-dosbox-tree t-sab-dosbox-tree t-sab-inspect t-sab-dos-install \
-	t-sab-reference t-sab-seeds
+	t-sab-reference t-sab-seeds t-sab-frame-time dos-frame-time
 
 help:
 	@echo 'make verify-input   verify the staged floppy archive (manifest/originals.sha256)'
@@ -23,6 +23,7 @@ help:
 	@echo 'make dos-reference  every milestone (reference/milestones.csv) against its pins'
 	@echo 'make dos-run M=..   one milestone run (several: M="m02-menu m05-level1")'
 	@echo 'make dos-shot M=..  the same, with a PNG of each snapshot'
+	@echo 'make dos-frame-time the 3D view'"'"'s frame cost at 12000 and 24000 cycles (docs/feasibility.md)'
 	@echo 'make test-dos       the reference tooling checks and their plants'
 
 verify-input:
@@ -67,6 +68,9 @@ dos-run:
 	@test -n "$(M)" || { echo 'usage: make dos-run M=<milestone>'; exit 2; }
 	@python3 tools/reference.py $(M)
 
+dos-frame-time:
+	@python3 tools/frame_time.py
+
 dos-shot:
 	@test -n "$(M)" || { echo 'usage: make dos-shot M=<milestone>'; exit 2; }
 	@python3 tools/reference.py --shots $(M)
@@ -78,7 +82,8 @@ dos-oracle:
 # to tmp/test/<name>.log and prints one status line.
 RUN = @mkdir -p tmp/test; if $(ENV) $(2) > tmp/test/$(1).log 2>&1; then echo "ok    $(1)"; \
 	else echo "FAIL  $(1) (tmp/test/$(1).log)"; tail -n 15 tmp/test/$(1).log; exit 1; fi
-DOS_TESTS = t-dosbox-tree t-sab-dosbox-tree t-sab-inspect t-sab-dos-install t-sab-reference t-sab-seeds
+DOS_TESTS = t-dosbox-tree t-sab-dosbox-tree t-sab-inspect t-sab-dos-install t-sab-reference t-sab-seeds \
+	t-sab-frame-time
 
 test-dos:
 	@$(MAKE) -s -k $(DOS_TESTS)
@@ -97,3 +102,6 @@ t-sab-reference:
 
 t-sab-seeds:
 	$(call RUN,sabotage-seeds,python3 tests/test_seeds.py)
+
+t-sab-frame-time:
+	$(call RUN,sabotage-frame-time,python3 tests/test_frame_time.py)
