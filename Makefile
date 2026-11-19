@@ -2,14 +2,22 @@ SHELL := /bin/bash
 .DEFAULT_GOAL := help
 ENV := . amiga/env.sh &&
 
-.PHONY: help verify-input dos-disks check dos-emulator dos-oracle test-dos t-dosbox-tree t-sab-dosbox-tree
+.PHONY: help verify-input dos-disks check inspect dos-emulator dos-oracle dos-install dos-configure dos-compare \
+	dos-play dos-shell test-dos t-dosbox-tree t-sab-dosbox-tree t-sab-inspect t-sab-dos-install
 
 help:
 	@echo 'make verify-input   verify the staged floppy archive (manifest/originals.sha256)'
 	@echo 'make dos-disks      extract the four 1.44 MB images into tmp/dos/disks and verify them'
 	@echo 'make check          verify the inputs and the shared toolchain'
+	@echo 'make inspect        the disk inventory: labels, files, LHA members by two decoders, UW.EXE, census'
 	@echo 'make dos-emulator   build the patched reference DOSBox-X (tools/patches/ORDER)'
 	@echo 'make dos-oracle     build the unpatched heavy-debug DOSBox-X (single-step tie-breaker)'
+	@echo 'make dos-install    run Origin'"'"'s installer by script into tmp/dos/installed/UW, pinned'
+	@echo 'make dos-configure  reconfigure a copy for the AdLib: tmp/dos/configured/adlib/UW, pinned'
+	@echo 'make dos-compare    which installed files equal an LHA member byte for byte'
+	@echo 'make dos-play       play in a window on the persistent tmp/dos/play copy'
+	@echo '                    (FRESH=1 starts over, SOUND=sb|adlib, CYCLES=n per ms)'
+	@echo 'make dos-shell      a DOS prompt in the same play copy'
 	@echo 'make test-dos       the reference tooling checks and their plants'
 
 verify-input:
@@ -24,8 +32,28 @@ check: verify-input
 	@python3 -I tools/dosbox_x.py
 	@command -v 7zz >/dev/null && echo '7zz: ok'
 
+inspect: dos-disks
+	@python3 tools/dos_inspect.py
+
 dos-emulator:
 	@tools/build_dosbox_x.sh
+
+dos-install: dos-disks
+	@python3 tools/dos_reference.py install
+
+dos-configure:
+	@python3 tools/dos_reference.py configure
+
+dos-compare:
+	@python3 tools/dos_reference.py compare
+
+SOUND ?= sb
+PLAY_ARGS = --sound $(SOUND) $(if $(FRESH),--fresh) $(if $(CYCLES),--cycles $(CYCLES))
+dos-play:
+	@python3 tools/dos_reference.py play $(PLAY_ARGS)
+
+dos-shell:
+	@python3 tools/dos_reference.py shell $(PLAY_ARGS)
 
 dos-oracle:
 	@tools/build_dosbox_x_debug.sh
@@ -34,7 +62,7 @@ dos-oracle:
 # to tmp/test/<name>.log and prints one status line.
 RUN = @mkdir -p tmp/test; if $(ENV) $(2) > tmp/test/$(1).log 2>&1; then echo "ok    $(1)"; \
 	else echo "FAIL  $(1) (tmp/test/$(1).log)"; tail -n 15 tmp/test/$(1).log; exit 1; fi
-DOS_TESTS = t-dosbox-tree t-sab-dosbox-tree
+DOS_TESTS = t-dosbox-tree t-sab-dosbox-tree t-sab-inspect t-sab-dos-install
 
 test-dos:
 	@$(MAKE) -s -k $(DOS_TESTS)
@@ -44,3 +72,7 @@ t-dosbox-tree:
 # Plants edit this project's DOSBox-X tree and restore it, so never in parallel with a run.
 t-sab-dosbox-tree:
 	$(call RUN,sabotage-dosbox-tree,python3 -I tests/test_dosbox_tree.py --sabotage)
+t-sab-inspect:
+	$(call RUN,sabotage-inspect,python3 tests/test_dos_inspect.py)
+t-sab-dos-install:
+	$(call RUN,sabotage-dos-install,python3 tests/test_dos_install.py)

@@ -20,10 +20,13 @@ their SHA-256 and `make verify-input` / `make dos-disks` check them before use.
 
 ## What the disks hold
 
-A read-only inventory taken on 2026-11-19 with 7-Zip 26.05 and a one-off Python reading of
-the boot sectors and the executable, plus a capstone 5.0.7 sweep. Nothing was installed or
-run. `make inspect` (open work S1) turns this into a reproducible target. Until then the
-numbers below are what that reading printed.
+`make inspect` (`tools/dos_inspect.py`) reproduces every number in this section from the
+images, read-only: its own FAT12 reader, its own LHA header parser, both 7-Zip 26.05 and LHa
+for UNIX decoding every member, each decoding checked against the other and the header's
+CRC-16, `tools/bc_exe.py` for the overlays, and a capstone 5.0.7 sweep. It prints INSPECT
+PASS only when `manifest/dos-disk-files.sha256` (53 files) and `manifest/dos-lha-members.sha256`
+(326 members) match; `make test-dos` flips a byte in a member and in a plain file and sees
+each named.
 
 ### Disks
 
@@ -65,8 +68,9 @@ been found yet.
     | 4 | 2 | cutscene archives |
     | 5 | 6 | cutscene archives |
 
-  - Which groups the installer asks about is open (INFERRED: speech and cutscenes are
-    optional).
+  - Groups 1 and 5 are the animating cut scenes, group 4 (`cuts6.lzh`, `cuts51.lzh`) the
+    static ones, group 2 speech, group 3 sound (MEASURED, `make dos-compare` and the
+    installer's menus). Animating and static exclude each other.
 - **The archives.** The 46 `.LZH` files are ordinary LHA archives (MEASURED, 7-Zip):
   - 326 members, 315 `-lh5-` and 11 `-lh0-`;
   - stored with `DATA/`, `SOUND/`, `CUTS/` and `CRIT/` paths.
@@ -163,10 +167,33 @@ These are INFERRED: a byte pattern can also occur in data.
 - **Copy protection.** No string in `UW.EXE` points to it. The game's text is in the
   compressed `STRINGS.PAK`, so that is no evidence either way.
 
+## The installed tree
+
+`make dos-install` runs Origin's installer by script (`tools/dos/install.script`) on the
+reference machine, choosing Sound Blaster music, Sound Blaster speech, animating cut scenes
+and `C:\UW`. It finishes at 298 s emulated. Two independent installs give the same 297 files
+(`manifest/dos-installed.sha256`, MEASURED):
+- 290 equal an LHA member of the same path byte for byte (`make dos-compare`). That is
+  every member path once; the 36 paths that also occur in the static archives come from
+  the animating ones;
+- six are disk 1's files copied unchanged (`INSTALL.EXE`, `.OLB`, `.DAT`, `LHA.EXE`,
+  `LHA.DOC`, `UWSOUND.EXE`);
+- one is written: `DATA\UW.CFG`, three CR-LF lines `<card> <irq> <io> <dma> sound`,
+  `... speech` and `<n> cuts`, with -1 for the defaults. Sound Blaster is card 3, AdLib 2,
+  speech none 0, Sound Blaster speech 1, animating cut scenes 0.
+
+`make dos-configure` runs the installed `INSTALL.EXE` (`tools/dos/configure-adlib.script`)
+to select the AdLib with no speech, leaving the voice files. Only `DATA\UW.CFG` changes
+(`manifest/dos-configured-adlib.sha256`). With disk 4 in place of disk 3 the installer
+asks for disk 3 again and never finishes (`make test-dos`).
+
+So a native installer (S12a) needs a FAT12 reader, an lh5 decoder, the install table and
+a `UW.CFG` writer.
+
+`UW.EXE` boots on the installed tree and sets mode 13h at 220 ms emulated (a smoke run).
+
 ## Not yet known
 
-The installed tree and what the installer writes besides the archive members. Also not
-yet known:
 - the release version;
 - the executed instruction set;
 - EMS and XMS use;
@@ -174,5 +201,5 @@ yet known:
 - the sound driver ABI;
 - copy protection.
 
-Open work S1, S3 and S5 settle these, and the [port plan](port-plan.md#settle-these-about-this-game)
+Open work S5 and S7 settle these, and the [port plan](port-plan.md#settle-these-about-this-game)
 lists where each one is settled.

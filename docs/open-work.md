@@ -2,45 +2,10 @@
 
 In the order of the [port plan](port-plan.md#the-steps), which gives each step's track,
 budget and reason; items carry its [step IDs](port-plan.md#step-ids). Decision D1 is made
-([design](design.md)) and S2 is done. S3 (track A) and S4 (track B) touch disjoint files
+([design](design.md)); S1–S3 are done. S4 (track B) and S5 (track A) touch disjoint files
 and can run in parallel sessions. S7–S14 become items here from the donor's
 `docs/phases.md` in S4.
 
-- **S1.** Inventory as a make target.
-  Reproduce the read-only inventory in [source inventory](source-inventory.md) from the
-  local images, nothing written outside `tmp/`:
-  - FAT12 boot sectors and volume labels;
-  - per-disk file lists with SHA-256 (`manifest/dos-disk-files.sha256`);
-  - every LHA member with its method, CRC-16 and SHA-256, decoded by 7-Zip and by LHa for
-    UNIX (`manifest/dos-lha-members.sha256`);
-  - the MZ header and the FBOV block;
-  - the census of `UW.EXE`'s root image and overlay area against a random control of
-    the same length.
-
-  Acceptance:
-  - `make inspect` prints the labels, the lists, the headers and the census, and prints
-    INSPECT PASS only when both manifests match;
-  - the two LHA decoders agree on every member;
-  - a copy of an image with one flipped byte in a member fails, naming the member;
-  - `docs/source-inventory.md` cites the target for each number.
-- **S3.** Install, configure and play.
-  - Script Origin's installer as X-Wing's `tools/dos/install.script` does: waits on
-    emulated time and the text screen, keys, four disk swaps. Run it from fresh read-only
-    copies of the images, installing every `INSTALL.DAT` group.
-  - A separate configure step writes `data/uw.cfg` for the Sound Blaster and for the
-    AdLib.
-
-  Acceptance:
-  - `make dos-install` prints INSTALL PASS only from the script's DONE line;
-  - the installed tree equals `manifest/dos-installed.sha256`, and two independent
-    installs are identical;
-  - a missing disk 3 fails;
-  - `make dos-configure` pins each variant in `manifest/dos-configured-*.sha256`;
-  - a report lists which installed files equal LHA members byte for byte and which do
-    not;
-  - `make dos-play` opens a window on the persistent play copy with sound, and
-    `FRESH=1` moves the old copy to `.replaced/`;
-  - `make dos-shell` opens a DOS prompt there.
 - **S4.** P0, the import.
   - Import as WC2 and X-Wing did: one commit per donor file set at its pinned commit,
     then one rename commit to `UW_`.

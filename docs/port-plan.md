@@ -150,11 +150,11 @@ Decisions are D, steps S, substeps take a letter. Open work names its items by t
 
 - **D1** approach, donor, scope, reference PC (done). **D2** Amiga CPU, chipset, memory,
   sound, speed bar (after S6). **D3** copy-protection bypass (only if S5f finds a check).
-- **S1** inventory: a boot sectors, labels, file SHA-256; b LHA members by two decoders;
+- **S1** inventory (done): a boot sectors, labels, file SHA-256; b LHA members by two decoders;
   c MZ header and FBOV; d census against a control; e planted corrupt byte fails.
 - **S2** DOSBox-X (done): a patches; b game patch; c build scripts; d tree check with
   plants; e `make dos-emulator`, `make dos-oracle`.
-- **S3** install and play: a scripted installer; b pinned tree, two installs identical;
+- **S3** install and play (done): a scripted installer; b pinned tree, two installs identical;
   c missing-disk control; d configure per sound card; e installed files against LHA
   members; f `make dos-play`, `make dos-shell`.
 - **S4** P0 import: a commit per donor file set; b rename; c tables emptied, game modules
@@ -198,14 +198,12 @@ The machine:
 
 ### S1. Inventory as a make target (track A, ½ day)
 
-Make today's one-off reading reproducible as `make inspect`:
-- boot sectors and labels;
-- per-disk files with SHA-256;
-- every LHA member with method and CRC, decoded by two independent decoders (7-Zip and
-  LHa for UNIX) that must agree byte for byte. That pair is the oracle for S12's
-  native decoder;
-- the MZ header (`amigaxdev.dos.mz_info`) and the FBOV block (WC2 `tools/bc_exe.py`);
-- the census against a random control.
+Done: `make inspect` (`tools/dos_inspect.py`) reads the boot sectors, labels and files with
+its own FAT12 reader, and decodes every LHA member with 7-Zip and LHa for UNIX. Both
+decodings must be equal and match the header's CRC-16. That pair is the oracle for S12's
+native decoder. It also reads the MZ header and FBOV block (WC2 `tools/bc_exe.py`) and runs
+the census against a random control. It pins `manifest/dos-disk-files.sha256` and
+`manifest/dos-lha-members.sha256`; the plants are in `make test-dos`.
 
 ### S2. The pinned DOSBox-X (track A, ½ day)
 
@@ -218,13 +216,17 @@ stale binary and a stray edit.
 
 ### S3. Install, configure, play (track A, 1 day)
 
-- Script Origin's installer across four disk swaps. The volume labels differ, so swaps are
-  scripted, not a union directory. Install every `INSTALL.DAT` group.
-- Run a separate configure step that writes `data/uw.cfg`, pinned per sound variant
-  (Sound Blaster, AdLib).
-- Compare the installed files with the LHA members. If they are equal, the native
-  installer is a FAT12 reader, an lh5 decoder and a pinned configuration.
-- Deliver the commands in [Running the original](#running-the-original).
+Done ([source inventory](source-inventory.md#the-installed-tree)):
+- `make dos-install` scripts Origin's installer across three disk swaps, choosing Sound
+  Blaster music and speech and animating cut scenes. That is every `INSTALL.DAT` group but
+  the static cut scenes, which exclude the animating ones. Two installs are identical, and
+  a missing disk 3 fails.
+- `make dos-configure` reconfigures a copy for the AdLib; only `DATA\UW.CFG` changes. The
+  Sound Blaster variant is the installed tree.
+- `make dos-compare`: 290 of 297 installed files are LHA members, six are disk 1's files,
+  and `UW.CFG` is written. The native installer is a FAT12 reader, an lh5 decoder, the
+  install table and a `UW.CFG` writer.
+- `make dos-play` and `make dos-shell` ([Running the original](#running-the-original)).
 
 ### S4. P0, the import (track B, 1 day, beside S2–S3)
 
@@ -414,7 +416,7 @@ is the reference machine.
 | Question | Known now | Settled in |
 |---|---|---|
 | CPU mode | no 386 or x87 code above chance in a linear sweep; 80186 forms present (INFERRED) | S7: executed code, and any CPU probe |
-| Installer | Origin's installer with a text `INSTALL.DAT` (name, disk, group) listing all 53 disk files; LHA archives; `LHA.EXE` on disk 1 (MEASURED) | S3: what it writes besides the members, and which groups are optional |
+| Installer | settled (MEASURED, S3): Origin's installer extracts the LHA members, copies six disk 1 files and writes `DATA\UW.CFG`; static and animating cut scenes exclude each other | — |
 | Overlays | Borland VROOMM: an `FBOV` block of 141,088 bytes after the load image (MEASURED) | S7: WC2's model replayed over the traces |
 | Drivers | AIL-style `.ADV` sound drivers loaded at run time (INFERRED from names and strings) | S7: map by ports and callers |
 | Memory | EMS (`INT 67h`, `EMMXXXX0`) and an XMS probe (`AX=4300h`, `4310h`) in the code (byte patterns) | S5: which the game uses with which machine; then the machine shape |

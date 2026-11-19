@@ -1,9 +1,9 @@
 # Ultima Underworld
 
 An Amiga port of Ultima Underworld: The Stygian Abyss (Blue Sky Productions / Origin
-Systems, 1992), from the DOS release. The project setup, a read-only inventory of the
-floppies, the port plan and the pinned reference DOSBox-X exist. Nothing has been installed
-or run, and there is no port code yet.
+Systems, 1992), from the DOS release. The project setup, the disk inventory, the port plan,
+the pinned reference DOSBox-X and a scripted install of the original exist, and the original
+can be played (`make dos-play`). There is no port code yet.
 
 ## Inputs
 
@@ -23,7 +23,13 @@ make dos-disks      # disk1-4.img into tmp/dos/disks, checked; prints DISKS PASS
 make check          # the inputs, the m68k toolchain, amigaxdev, the DOSBox-X tree and 7zz
 make dos-emulator   # the patched reference DOSBox-X under ~/.local/src/uw-dosbox-x; BUILD PASS
 make dos-oracle     # the unpatched heavy-debug DOSBox-X beside it, for single-step checks
-make test-dos       # the tree check and its three plants
+make inspect        # the disk inventory against the manifests; prints INSPECT PASS
+make dos-install    # Origin's installer by script into tmp/dos/installed/UW; INSTALL PASS
+make dos-configure  # an AdLib copy in tmp/dos/configured/adlib/UW; CONFIGURE PASS
+make dos-compare    # which installed files are LHA members
+make dos-play       # play in a window; saves persist in tmp/dos/play (FRESH=1, SOUND=adlib, CYCLES=n)
+make dos-shell      # a DOS prompt in that play copy
+make test-dos       # the tree check, the inventory and install controls, with their plants
 ```
 
 See the [source inventory](docs/source-inventory.md), [design](docs/design.md),

@@ -1,0 +1,44 @@
+# Origin's INSTALL.EXE from disk 1 into C:\UW, driven by the text screen. Every choice is
+# the most complete one: Sound Blaster music, Sound Blaster speech, animating cut scenes,
+# the default C:\UW. Steps are documented in src/misc/uw_script.cpp of the patched DOSBox-X.
+text Sound System Installation
+delay 1000
+# None, PC Speaker, Adlib Music Card, Sound Blaster, ...
+key down down down
+delay 500
+key enter
+text Speech Selection
+delay 1000
+# None, Sound Blaster, Sound Blaster Pro
+key down
+delay 500
+key enter
+text Animating Cut Scenes
+delay 1000
+# Animating (the default), Static
+key enter
+text Hard Disk Installation
+delay 1000
+# accept drive C, then the directory \UW
+key enter
+delay 1000
+key enter
+text Confirm Selections
+delay 1000
+# Yes
+key enter
+text Please insert Disk 2
+swap 2
+delay 1000
+key enter
+text Please insert Disk 3
+swap 3
+delay 1000
+key enter
+text Please insert Disk 4
+swap 4
+delay 1000
+key enter
+text Installation finished.
+delay 1000
+done
