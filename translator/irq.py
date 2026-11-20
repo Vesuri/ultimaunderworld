@@ -1,8 +1,8 @@
 # Copied from Wing Commander 2 translator/irq.py at bd4f356 (manifest/references.tsv).
 """IRQ handler footprint proof (docs/irq-plan.md I2): gen time, generated code unchanged.
 
-Handlers: every one WC2 installs (HANDLERS: INT 08h at WC2.EXE+0FD10 and its temporary
-+148E0, INT 0Fh at +06F3F), each an abstract interpretation of the lifted IR
+Handlers: every one the game installs (HANDLERS: INT 08h at UW.EXE+2182A, INT 09h at
++209CE; WC2's were INT 08h twice and INT 0Fh), each an abstract interpretation of the lifted IR
 (translator/sem.py) over its CFG; one footprint for the set (merge). Values: constants,
 unsigned and signed ranges, byte pairs (`b`: a known byte under another), the
 interrupted registers (whole or halves), entry SP plus a displacement, segment
@@ -85,21 +85,21 @@ NULL_CLASS = "abs:0000"   # EMS resolver's failure result 0000:0000 (WC2.EXE+158
 BIOS_TICK = ("abs:0040", 0x6C, 0x70)  # rt_bios_int08: tick dword, midnight byte (0040:006C)
 BIOS_ENTRY = ("-", 0xFFEA5)          # indirect.csv target of the chain (F000:FEA5)
 BIOS_INT15 = ("-", 0xFCBA0)          # the keyboard hook's chain (F000:CBA0, rt_bios_int15)
-# The interrupt handlers the game installs -> vector (WC2's: INT 08h twice, 0Fh and the
-# INT 15h keyboard intercept, MEASURED there from the vectors set through INT 21h AH=25h and
-# the handlers the traces entered; UW's are measured in S7c and proved in S9c). INT 15h's is
-# the keyboard intercept the BIOS INT 09h handler calls for each scan code
-# (input.c, DOSBox-X CB_IRQ1: `in al,60h; mov ah,4Fh; stc; int 15h`): AH = 4Fh, AL
-# the scan code, CF set at entry (ENTRY).
-HANDLERS: dict[tuple[str, int], int] = {}
+# The hardware interrupt handlers the game installs -> vector (MEASURED, S7c: the vectors
+# set through INT 21h AH=25h, at UW.EXE+2196F and +20954, and the handlers the reference
+# traces entered: INT 08h at UW.EXE+2182A, INT 09h, its own keyboard handler reading port
+# 60h, at +209CE; docs/external-surface.md). Proved in S9c. WC2 also hooked INT 15h, the
+# keyboard intercept (ENTRY's form); UW does not.
+HANDLERS = {("UW.EXE", 0x2182A): 0x08, ("UW.EXE", 0x209CE): 0x09}
 # Entry state of a handler beyond its vector's (WC2's INT 15h intercept: AX = 4Fh in AH and
 # the scan code in AL, CF set): {handler: ({register: class}, {flag: class})}
 ENTRY: dict = {}
 EMS_HANDLER = {0x44: "map a page", 0x47: "save the page map", 0x48: "restore the page map"}
 # INT 16h in a handler (the keyboard hook drains the BIOS buffer): rt_int16
 KEY_HANDLER = {0x00: "read a key", 0x01: "check for a key"}
-# entries.csv "interrupt handler" rows no hardware interrupt enters
-NOT_HARDWARE: dict = {}
+# entries.csv "interrupt handler" rows no hardware interrupt enters (MEASURED, S7c)
+NOT_HARDWARE = {("UW.EXE", 0x39EE4): "INT 3Fh, the VROOMM trap (docs/vroomm.md)",
+                ("UW.EXE", 0x57DB0): "INT 00h, the divide-error thunk 578E:04D0 (docs/map.md)"}
 SIGNATURES = 64                      # signatures per context and instruction before joining
 WIDEN = 6                            # joins that change a loop head's state before widening (4x elsewhere)
 STATES = 400_000                     # handler states (context, instruction, signature) at most

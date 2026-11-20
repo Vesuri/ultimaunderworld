@@ -56,6 +56,7 @@ TABLE = REPO / 'reference/milestones.csv'
 PINS = REPO / 'manifest/milestones.sha256'
 SITES = {'menu': 'UW.EXE+20a8a'}
 PENDING_MAX = 4
+COUNTS = False       # --counts: pc_run.py --counts for every run
 
 
 def site(token: str) -> str:
@@ -117,6 +118,8 @@ def run(base: str, rows: dict[str, dict], name: str,
            '--exit-after', names[-1], '--keys', ','.join(keys(rows, name))]
     for path in saved:
         cmd += ['--seed', str(path)]
+    if COUNTS:
+        cmd.append('--counts')
     status = subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT).returncode
     if status != 0:
         return [f'run status {status}'], {}, trace
@@ -159,7 +162,11 @@ def main() -> int:
     ap.add_argument('--print-manifest', action='store_true')
     ap.add_argument('--pins', type=Path, default=PINS, help='pin manifest (a plant passes a changed copy)')
     ap.add_argument('--shots', action='store_true', help='also write each snapshot as PNG')
+    ap.add_argument('--counts', action='store_true',
+                    help='also write per-byte execution counts (trace/counts-<module>.bin; S7j)')
     args = ap.parse_args()
+    global COUNTS
+    COUNTS = args.counts
     with TABLE.open() as f:
         rows = {r['name']: r for r in csv.DictReader(f)}
     names = args.only or list(rows)

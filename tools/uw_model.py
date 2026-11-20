@@ -30,9 +30,16 @@ ROOT = "UW.EXE"
 X86_SCOPE: list[str] = []   # decode and IR: S8
 SCOPE: list[str] = []       # 68020 generation: S8
 OUT_OF_SCOPE: list[str] = []
-DRIVERS: tuple[str, ...] = ()  # the sound drivers' entries: S7e
-# Root code: the segment records with flags 1 below the stubs end at 3AC47h (DERIVED from
-# the records; WC2's rule that flag 1 marks code is INFERRED here). The overlay stubs:
+# The sound drivers the reference machine loads (S7e): every trace's modules.csv names
+# UW.EXE and SBFM.ADV only (MEASURED, the reference set); SOUND\SBDIG.ADV, configured for
+# speech, is never loaded there. A driver is read whole to a paragraph and called at
+# load:offset with IP = file offset (MEASURED, edges.csv: UW.EXE+21828 to SBFM.ADV+287A,
+# its function 64h), so its code range is the file at CS = its load paragraph.
+DRIVERS: tuple[str, ...] = ("SBFM.ADV",)
+# Root code: the segment records 0..49 end at 3AC47h, where the data records start (DERIVED
+# from the records). Every record below holds code whatever its flags: 90h and 6E7h have
+# flags 0 and run (MEASURED, executed starts in both), so WC2's rule that flag 1 marks code
+# does not hold here. The overlay stubs:
 # the first stub at 5AB90h to the last one's 20h + 5 bytes an entry (DERIVED, bc_exe).
 # S7d checks both against the traces.
 ROOT_CODE_END = 0x3AC47
@@ -46,6 +53,44 @@ SEG_TABLE = 0x5A660
 # store and load `rep movsb`. The trace carries ownership through them, so in a traced
 # snapshot they are never a byte's last writer; one that is means stale residency.
 COPY_SITES = ("UW.EXE+3A0FD", "UW.EXE+3A41D", "UW.EXE+3A488")
+# --- VROOMM, the overlay manager (S7d; docs/vroomm.md, tools/vroomm_check.py) ---
+# Code: segment record 39A0h, 1247h bytes (MEASURED, the records and its disassembly).
+# Data: segment 5A4Ch, the word at code+9 (`mov ds,cs:[9]` throughout, MEASURED); its
+# fields are WC2's 70h higher from WC2's [A0] on, the hooks 10h higher (MEASURED, read).
+MGR_CODE = 0x39A00
+MGR_DATA = 0x5A4C0
+TRAP_IRET = MGR_CODE + 0x549   # the INT 3Fh handler's IRET (MEASURED, read; edges.csv)
+# _ovrbuffer (5C0F:123E, read at 39A0:0D32, MEASURED; 300h paragraphs in the image): the
+# buffer is it, or 2 x (the largest need + 2) if that is not smaller (39A0:0D24-0D42).
+OVRBUFFER = 0x5D32E
+FILE_LOADER = 0x04B6    # stub word 18h after init (39A0:02D5): the file reader (MEASURED)
+EMS_LOADER = 0x0A3B     # the EMS cache's loader, descriptor word 0Ch (39A0:0992, MEASURED)
+RET_HOOK = 0x0D17       # data [20h] in the image: the eviction hook is a RET (MEASURED)
+EMS_HOOK = 0x0D01       # [20h] after _OvrInitEms (39A0:09AF): stores to the cache (MEASURED)
+# The EMS cache descriptor at data+140h: dword start, end, allocation point; word loader;
+# word the cached stubs' list head (linked through stub word 0Eh). The game calls
+# _OvrInitEms(0, 0, 0) (UW.EXE+37308, MEASURED): its own handle, from page 0, as many
+# pages as the FBOV data needs if the EMM has them free (39A0:0908-0942, read). FBOV: the
+# header's image offset (DERIVED, bc_exe; the trace's 16-byte read); dword 4 its size.
+EMS_DESC = 0x140
+FBOV = 0x63930
+
+
+def ems_cache_bytes(image: bytes) -> int:
+    """The EMS cache's size: the FBOV data's size in whole 16 KiB pages (DERIVED)."""
+    size = struct.unpack_from("<I", image, FBOV + 4)[0]
+    return (size + 0x3FFF) // 0x4000 * 0x4000
+
+
+def paras(o: Overlay) -> int:
+    """Paragraphs an overlay takes in the buffer: its code and the next one's back
+    pointer (39A0:0791, MEASURED)."""
+    return (o.size + 0x11) >> 4
+
+
+def need(o: Overlay) -> int:
+    """Paragraphs free for a load: the code and its relocation records (39A0:079D)."""
+    return paras(o) + ((2 * len(o.relocs) + 0x0F) >> 4)
 
 
 @dataclass
@@ -183,9 +228,9 @@ def records(image: bytes) -> list[tuple[int, int, int]]:
 
 
 def root_code_segs(image: bytes) -> list[int]:
-    """Link segments of the root's code (records with flags 1 below the root code's end); a
-    root instruction runs with the highest one at or below it."""
-    return sorted({s for s, _, fl in records(image) if fl == 1 and s * 16 < ROOT_CODE_END})
+    """Link segments of the root's code (the records that end at or below the root code's
+    end); a root instruction runs with the highest one at or below it."""
+    return sorted({s for s, n, _ in records(image) if s * 16 + n <= ROOT_CODE_END})
 
 
 def program_image(ref: Path = REF, ovls: list[Overlay] | None = None) -> bytes:
@@ -222,6 +267,22 @@ def code_ranges(ref: Path = REF, ovls: list[Overlay] | None = None) -> list[Code
     for o in ovls:
         assert o.code % 16 == 0, f"overlay {o.stub:05X} code not paragraph-aligned"
         out.append(CodeRange(f"O{o.stub // 16:04X}", ROOT, o.code, o.code + o.size, o.code >> 4))
+    for f in DRIVERS:
+        out.append(CodeRange(f, f, 0, len(module_file(ref, f).read_bytes()), 0))
+    return out
+
+
+def driver_table(data: bytes) -> list[tuple[int, int]]:
+    """An AIL driver's function table: (function, offset) word pairs from the offset in its
+    first word (20h, after the copyright text), ending at FFFFh (DERIVED, SBFM.ADV; that
+    the numbers are AIL's functions is INFERRED from the copyright line)."""
+    out, a = [], struct.unpack_from("<H", data, 0)[0]
+    while a + 4 <= len(data):
+        fn, off = struct.unpack_from("<HH", data, a)
+        if fn == 0xFFFF:
+            break
+        out.append((fn, off))
+        a += 4
     return out
 
 
@@ -231,11 +292,14 @@ def module_path(name: str, ref: Path = REF) -> Path:
 
 def load_modules(ref: Path = REF) -> dict[str, Module]:
     """UW.EXE: the root and its overlays in one image, the overlays relocated at load
-    segment 0 (link address = image offset). The drivers join in S7e."""
+    segment 0 (link address = image offset); each driver whole, unrelocated, at link 0."""
     ovls = overlays(ref)
     _, rels, _ = mz(ref / ROOT)
-    return {ROOT: Module(ROOT, program_image(ref, ovls), 0, 0,
-                         sorted({s * 16 + o for o, s in rels} | {o.code + f for o in ovls for f in o.relocs}))}
+    out = {ROOT: Module(ROOT, program_image(ref, ovls), 0, 0,
+                        sorted({s * 16 + o for o, s in rels} | {o.code + f for o in ovls for f in o.relocs}))}
+    for f in DRIVERS:
+        out[f] = Module(f, module_file(ref, f).read_bytes(), 0, 0)
+    return out
 
 
 def entry(ref: Path = REF) -> int:
@@ -253,14 +317,41 @@ def link_owners(mods: dict[str, Module], linear: int) -> list[str]:
     return [m.name for m in mods.values() if m.link_lo <= linear < m.link_hi]
 
 
-# The trace corpus: the milestone runs (tools/reference.py, ref/dosbox/runs/ms-*) and,
-# from S9, the host references.
-CORPUS = "ms-* host-*"
+# The trace corpus: the reference set (the newest `make dos-reference` base with every
+# milestone of reference/milestones.csv passed; other ms-* runs are single milestones,
+# the reference checks' plants among them) and, from S9, the host references.
+CORPUS = "reference host-*"
+
+
+def reference_set() -> list[Path]:
+    """The run directories of the newest base whose runs cover every milestone, each
+    passed (result.txt `0 snapshot ...`)."""
+    with (REPO / "reference/milestones.csv").open() as f:
+        names = [r["name"] for r in csv.DictReader(f)]
+    bases: dict[str, dict[str, Path]] = {}
+    for p in RUNS.glob("ms-*"):
+        for n in names:
+            if p.name.endswith("-" + n):
+                bases.setdefault(p.name[:-len(n) - 1], {})[n] = p
+    for base in sorted(bases, reverse=True):
+        got = bases[base]
+        if len(got) == len(names) and all(
+                (p / "result.txt").exists() and (p / "result.txt").read_text().startswith("0 ")
+                for p in got.values()):
+            return [got[n] for n in names]
+    return []
 
 
 def runs(patterns: str = CORPUS) -> list[Path]:
-    """Traces of the runs matching any of the space-separated globs."""
-    found = {p for g in patterns.split() for p in RUNS.glob(g)}
+    """Traces of the runs matching any of the space-separated globs (`reference`: the
+    reference set; `reference:NAME`: its run of milestone NAME)."""
+    def one(g: str):
+        if g == "reference":
+            return reference_set()
+        if g.startswith("reference:"):
+            return [p for p in reference_set() if p.name.endswith("-" + g.split(":", 1)[1])]
+        return RUNS.glob(g)
+    found = {p for g in patterns.split() for p in one(g)}
     return sorted(p / "trace" for p in found if (p / "trace/summary.txt").exists())
 
 

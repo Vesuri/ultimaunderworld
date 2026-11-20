@@ -3,33 +3,26 @@
 In the order of the [port plan](port-plan.md#the-steps), which gives each step's track,
 budget and reason; items carry its [step IDs](port-plan.md#step-ids) and close at the
 donor's phase gates ([phases](phases.md)). Decisions D1 and D2 are made ([design](design.md));
-S1–S6 are done (the reference milestones, `make dos-reference`; the frame cost,
-[feasibility](feasibility.md); the import, [upstream](upstream.md)). The current scope ends
+S1–S7 are done (the reference milestones, `make dos-reference`; the frame cost,
+[feasibility](feasibility.md); the import, [upstream](upstream.md); the map, [map](map.md),
+`make test-map`). The current scope ends
 at S12, the 0.1 alpha; S13 and S14 wait for the owner after it. `make status` shows which
 checks are green for the current inputs.
 
-- **S7.** P2, the map (track B).
-  - Recursive descent over the root, every VROOMM overlay and every loaded sound driver;
-    the sweep (`tools/sweep.py`), code writes (`tools/code_writes.py`) and the surface
-    (`tools/surface.py`) adapted to UW.EXE's traces.
-  - The executed census: no 386 forms; the 80186 forms the decoder lacks; any CPU probe
-    and its path.
-  - The external surface (INT 21h, 67h, 2Fh, 33h, 10h, 16h, 1Ah; VGA, PIT, PIC, keyboard,
-    Sound Blaster and OPL ports), the driver ABI from ports and callers, the game's
-    interrupt handlers (`translator/irq.py` `HANDLERS`), the module tags and driver
-    segments (`translator/emit.py`, `tools/uw_model.py` `DRIVERS`).
-  - The VROOMM model over every trace with its plants (`tools/vroomm_check.py`): the root
-    code end, the stub range and the segment records in `tools/uw_model.py` checked.
-  - Static tables and far pointers (X-Wing `423b2dd`, `62eee0b` if needed); mode 13h or
-    unchained from the VGA aggregates, the frame's writer sites; spin-waits; the debug
-    switches; the renderer's hot loops by executed counts.
+- **Reference machine: no working Sound Blaster** (owner decision). Every reference run
+  reads FFh from the OPL at 228h and SBFM.ADV's detection fails, so no FM music plays;
+  `sblaster oplmode=opl2` gives the driver its chip, the game then loads SBDIG.ADV, and its
+  DSP reset still reads FFh in every shape tried ([drivers](drivers.md#the-reference-machine-has-no-working-sound-blaster)).
+  D1 names FM music and digitized sound. Fixing the machine re-records m00–m40 and the
+  counted runs, and re-runs gate 2 over them; it must come before S9's host references.
 
-  Acceptance: gate 2: static and live agree, no executed byte unclassified; the map's
-  plants fail.
+  Acceptance: SBFM.ADV past detection and SBDIG.ADV's DSP answering in the reference set,
+  the milestones re-recorded against their pins, `make test-map` green over them.
 
 - **S8.** P3 and P4, semantics and backend (track B).
-  - UW.EXE in `X86_SCOPE` and `SCOPE`; any form S7 found missing, with boundary cases
-    and plants.
+  - UW.EXE in `X86_SCOPE` and `SCOPE`; what S7 found missing ([map](map.md#what-s8-must-add):
+    `outsb`, the self-modifying forms and the scaler's cell walk, overlapping
+    instructions, the INT 0 thunk), with boundary cases and plants.
   - The whole program generated; the `forms` and `blocks` corpora and the `program` and
     `walk` plants (now deferred) in `make test`; `test_undefined_flags` with UW's rows.
   - The sync set with its loop heads fixed and its fingerprint recorded.

@@ -420,13 +420,13 @@ is the reference machine.
 
 | Question | Known now | Settled in |
 |---|---|---|
-| CPU mode | no 386 or x87 code above chance in a linear sweep; 80186 forms present (INFERRED) | S7: executed code, and any CPU probe |
+| CPU mode | settled (MEASURED, S7): a CPU probe finds a 386 and takes its path, but no executed instruction is a 386 or x87 form; 80186 forms executed (push imm, shifts by imm, `leave`, `outsb`) ([map](map.md#the-cpu-measured-the-executed-census)) | — |
 | Installer | settled (MEASURED, S3): Origin's installer extracts the LHA members, copies six disk 1 files and writes `DATA\UW.CFG`; static and animating cut scenes exclude each other | — |
-| Overlays | Borland VROOMM: an `FBOV` block of 141,088 bytes after the load image (MEASURED) | S7: WC2's model replayed over the traces |
-| Drivers | AIL-style `.ADV` sound drivers loaded at run time (INFERRED from names and strings) | S7: map by ports and callers |
+| Overlays | settled (MEASURED, S7): Borland VROOMM with its EMS cache, WC2's model replayed over every trace with 0 violations ([vroomm](vroomm.md)) | — |
+| Drivers | AIL `.ADV` drivers through the game's dispatcher (MEASURED, S7, [drivers](drivers.md)); the reference machine's Sound Blaster does not answer, so only SBFM.ADV's detection is mapped | the reference-machine item in [open work](open-work.md) |
 | Memory | EMS (`INT 67h`, `EMMXXXX0`) and an XMS probe (`AX=4300h`, `4310h`) in the code (byte patterns) | S5: which the game uses with which machine; then the machine shape |
-| Video | mode 13h set at two sites; sequencer writes at seven | S7: VGA aggregates |
-| Input | `INT 33h`; keyboard port 60h read at three sites | S7 |
+| Video | settled (MEASURED, S7): mode 13h unchained, two pages flipped by CRTC start, per-plane map-mask writes, DAC by `rep outsb` after the retrace wait ([map](map.md#surface-highlights-measured-the-tables-are-in-the-surface)) | — |
+| Input | the game's own IRQ1 handler (60h), INT 33h, and a game-port poll at start-up (MEASURED, S7) | S10: the reference's INT 33h and keyboard |
 | Timer | PIT writes in the game, the drivers, or both | S9: footprint proofs |
 | Sound | the device list and `data/uw.cfg` (MEASURED strings) | S3 and 11 |
 | Copy protection | no evidence in `UW.EXE`'s strings; `STRINGS.PAK` is compressed, so that proves nothing | S5 |

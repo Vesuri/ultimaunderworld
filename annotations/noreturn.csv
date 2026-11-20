@@ -1,1 +1,2 @@
 module,offset,name,evidence
+UW.EXE,0x0ed83,__terminate,"Borland exit: INT 21h AH=4Ch at UW.EXE+EDB0, no return; the abort at +EE89 calls it with push cs (MEASURED by reading)"

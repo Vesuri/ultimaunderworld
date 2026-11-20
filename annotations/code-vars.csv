@@ -1,1 +1,2 @@
 module,variable,targets,writers,evidence
+UW.EXE,0x004d5,06E7:03F8 06E7:09E5 06E7:28EB 06E7:28ED 06E7:3FF7 06E7:5BD1 06E7:692C,,"The INT 0 thunk's offset word (578E:04D5; the thunk 578E:04D0 is jmp far cs:[4D5h], segment word 06E7h in the image): 16 stores mov [4D5h],imm in the root, each value a divide-error recovery routine in segment 06E7h (by reading; 06E7:5BD1 traced, MEASURED)"

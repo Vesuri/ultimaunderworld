@@ -11,7 +11,8 @@ export UW_JOBS ?= $(JOBS)
 
 .PHONY: help verify-input dos-disks check inspect dos-emulator dos-oracle dos-install dos-configure dos-compare \
 	dos-play dos-shell dos-reference dos-run dos-shot test-dos t-dosbox-tree t-sab-dosbox-tree t-sab-inspect t-sab-dos-install \
-	t-sab-reference t-sab-seeds t-sab-frame-time dos-frame-time t-sab-image-proof
+	t-sab-reference t-sab-seeds t-sab-frame-time dos-frame-time t-sab-image-proof \
+	dos-counts map test-map t-map t-sab-map
 
 help:
 	@echo 'make verify-input   verify the staged floppy archive (manifest/originals.sha256)'
@@ -32,6 +33,9 @@ help:
 	@echo 'make dos-shot M=..  the same, with a PNG of each snapshot'
 	@echo 'make dos-frame-time the 3D view'"'"'s frame cost at 12000 and 24000 cycles (docs/feasibility.md)'
 	@echo 'make test-dos       the reference tooling checks and their plants'
+	@echo 'make dos-counts     turning, walking and combat runs with execution counts (the hot loops)'
+	@echo 'make map            gate 2: regenerate the map (annotations, docs/external-surface.md, hot-loops.md)'
+	@echo 'make test-map       gate 2 over the reference set, then its plants (t-map, t-sab-map)'
 	@echo 'make gen            translate the in-scope modules into build/gen (none before S8)'
 	@echo 'make gen-check      generated headers, digests and byte-identical regeneration'
 	@echo 'make lint           no guest-address names in hand-written code'
@@ -87,6 +91,25 @@ dos-run:
 
 dos-frame-time:
 	@$(NICE) python3 tools/frame_time.py
+
+# S7j: the counted runs tools/hot_loops.py reads (the newest hot-<time> set).
+dos-counts:
+	@$(NICE) python3 tools/reference.py m09-turn m11-walk m20-rat --counts \
+		--name hot-$$(date +%Y%m%d-%H%M)
+
+# Gate 2, the map (S7; tests/test_map.py): the VROOMM model, the sweep, the code writes, the
+# surface and the hot loops over the reference set; `map` rewrites the generated files.
+map:
+	@$(NICE) python3 tests/test_map.py --write
+
+test-map:
+	@$(MAKE) -s t-map t-sab-map
+
+t-map:
+	$(call RUN,map,python3 tests/test_map.py)
+# The plants write tmp/sweep-plant only, but read tmp/sweep: after t-map, never beside it.
+t-sab-map:
+	$(call RUN,sabotage-map,python3 tests/test_map.py --sabotage)
 
 dos-shot:
 	@test -n "$(M)" || { echo 'usage: make dos-shot M=<milestone>'; exit 2; }
@@ -254,4 +277,4 @@ check-audit: gen-check build/host/uw.elf
 	@$(NICE) $(PYTHON) tools/checks.py audit --sample $(or $(SAMPLE),3)
 # Every check target the Makefile runs (tests/test_checks.py holds the registry to it).
 print-checks:
-	@echo $(TESTS) $(SAB_TESTS) $(DOS_TESTS)
+	@echo $(TESTS) $(SAB_TESTS) $(DOS_TESTS) t-map t-sab-map

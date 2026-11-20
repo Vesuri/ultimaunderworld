@@ -1,1 +1,251 @@
 module,offset,reason
+SBFM.ADV,0x019ba,SBFM.ADV function 65h
+SBFM.ADV,0x01b53,SBFM.ADV function 9Dh
+SBFM.ADV,0x01b99,SBFM.ADV function 9Eh
+SBFM.ADV,0x01bdf,SBFM.ADV function 9Fh
+SBFM.ADV,0x01c02,SBFM.ADV function 99h
+SBFM.ADV,0x01c19,SBFM.ADV function 9Ah
+SBFM.ADV,0x01c5f,SBFM.ADV function 9Bh
+SBFM.ADV,0x01dc5,SBFM.ADV function 9Ch
+SBFM.ADV,0x0287a,SBFM.ADV function 64h
+SBFM.ADV,0x02898,SBFM.ADV function BAh
+SBFM.ADV,0x028bc,SBFM.ADV function BBh
+SBFM.ADV,0x028c1,SBFM.ADV function BCh
+SBFM.ADV,0x03388,SBFM.ADV function 67h
+SBFM.ADV,0x03646,SBFM.ADV function 66h
+SBFM.ADV,0x03770,SBFM.ADV function 68h
+SBFM.ADV,0x037eb,SBFM.ADV function 96h
+SBFM.ADV,0x03802,SBFM.ADV function BDh
+SBFM.ADV,0x03828,SBFM.ADV function BEh
+SBFM.ADV,0x0384a,SBFM.ADV function 97h
+SBFM.ADV,0x03990,SBFM.ADV function 98h
+SBFM.ADV,0x039d4,SBFM.ADV function AAh
+SBFM.ADV,0x03a69,SBFM.ADV function ABh
+SBFM.ADV,0x03aaf,SBFM.ADV function ADh
+SBFM.ADV,0x03af2,SBFM.ADV function AEh
+SBFM.ADV,0x03b18,SBFM.ADV function B3h
+SBFM.ADV,0x03b3e,SBFM.ADV function B4h
+SBFM.ADV,0x03b64,SBFM.ADV function C0h
+SBFM.ADV,0x03b90,SBFM.ADV function C2h
+SBFM.ADV,0x03bbd,SBFM.ADV function B5h
+SBFM.ADV,0x03c6f,SBFM.ADV function B0h
+SBFM.ADV,0x03c95,SBFM.ADV function AFh
+SBFM.ADV,0x03cbb,SBFM.ADV function B2h
+SBFM.ADV,0x03d2f,SBFM.ADV function B1h
+SBFM.ADV,0x03dac,SBFM.ADV function B6h
+SBFM.ADV,0x03def,SBFM.ADV function B7h
+SBFM.ADV,0x03e24,SBFM.ADV function B9h
+SBFM.ADV,0x03e5e,SBFM.ADV function BFh
+SBFM.ADV,0x03ee1,SBFM.ADV function C1h
+UW.EXE,0x00073,after retf UW.EXE+72
+UW.EXE,0x001c2,after retf UW.EXE+1C1
+UW.EXE,0x007b1,after retf UW.EXE+7B0
+UW.EXE,0x0086a,far pointer in data 5A66E
+UW.EXE,0x0565c,after retf UW.EXE+565B
+UW.EXE,0x0573a,after retf UW.EXE+5739
+UW.EXE,0x057e5,after retf UW.EXE+57E4
+UW.EXE,0x058a2,after retf UW.EXE+58A1
+UW.EXE,0x05920,after retf UW.EXE+591F
+UW.EXE,0x05962,after retf UW.EXE+5961
+UW.EXE,0x059a4,after retf UW.EXE+59A3
+UW.EXE,0x059e6,after retf UW.EXE+59E5
+UW.EXE,0x05a2d,after retf UW.EXE+5A2C
+UW.EXE,0x05aef,after retf UW.EXE+5AEE
+UW.EXE,0x05b74,after retf UW.EXE+5B73
+UW.EXE,0x05c8c,after retf UW.EXE+5C8B
+UW.EXE,0x05cd3,after retf UW.EXE+5CD2
+UW.EXE,0x05d5d,after retf UW.EXE+5D5C
+UW.EXE,0x05da4,after retf UW.EXE+5DA3
+UW.EXE,0x05e35,after retf UW.EXE+5E34
+UW.EXE,0x05f05,after retf UW.EXE+5F04
+UW.EXE,0x05f4f,after retf UW.EXE+5F4E
+UW.EXE,0x05fa9,after retf UW.EXE+5FA8
+UW.EXE,0x05ff3,after retf UW.EXE+5FF2
+UW.EXE,0x06032,after retf UW.EXE+6031
+UW.EXE,0x06071,after retf UW.EXE+6070
+UW.EXE,0x061e0,after retf UW.EXE+61DF
+UW.EXE,0x06215,after retf UW.EXE+6214
+UW.EXE,0x0eec7,after retf UW.EXE+EEC6
+UW.EXE,0x0f458,after retf UW.EXE+F457
+UW.EXE,0x0f47c,after retf UW.EXE+F47B
+UW.EXE,0x0f8c2,after retf UW.EXE+F8C1
+UW.EXE,0x0fa49,after retf UW.EXE+FA48
+UW.EXE,0x0fa67,startup table 5AB68
+UW.EXE,0x0fbb0,after retf UW.EXE+FBAF
+UW.EXE,0x0fbf9,after retf UW.EXE+FBF8
+UW.EXE,0x0fc16,after retf UW.EXE+FC15
+UW.EXE,0x0fe0d,after retf UW.EXE+FE0C
+UW.EXE,0x10265,after retf UW.EXE+10264
+UW.EXE,0x10764,after retf UW.EXE+10763
+UW.EXE,0x1089c,after retf UW.EXE+1089B
+UW.EXE,0x11457,after retf UW.EXE+11456
+UW.EXE,0x1146a,after retf UW.EXE+11469
+UW.EXE,0x126e3,startup table 5AB6E
+UW.EXE,0x127f6,startup table 5AB74
+UW.EXE,0x12d24,after retf UW.EXE+12D23
+UW.EXE,0x12f12,after retf UW.EXE+12F11
+UW.EXE,0x12f26,after retf UW.EXE+12F25
+UW.EXE,0x12f93,after retf UW.EXE+12F92
+UW.EXE,0x1a347,after retf UW.EXE+1A346
+UW.EXE,0x1ad8a,after retf UW.EXE+1AD89
+UW.EXE,0x1b470,after retf UW.EXE+1B46F
+UW.EXE,0x1cc29,after retf UW.EXE+1CC28
+UW.EXE,0x1d2b0,after retf UW.EXE+1D2AF
+UW.EXE,0x1d43c,after retf UW.EXE+1D43B
+UW.EXE,0x1d488,after retf UW.EXE+1D487
+UW.EXE,0x1d4d6,after retf UW.EXE+1D4D5
+UW.EXE,0x1d9bd,after retf UW.EXE+1D9BC
+UW.EXE,0x1ee30,after retf UW.EXE+1EE2F
+UW.EXE,0x1f1d9,after retf UW.EXE+1F1D8
+UW.EXE,0x1f62c,far pointer in data 5C537
+UW.EXE,0x1f714,far pointer in data 5C533
+UW.EXE,0x1f7f7,far pointer in data 5C53B
+UW.EXE,0x1f8df,far pointer in data 5C52F
+UW.EXE,0x1fab0,far pointer in data 5C53F
+UW.EXE,0x20328,after retf UW.EXE+20327
+UW.EXE,0x209ce,interrupt handler
+UW.EXE,0x20b6d,after retf UW.EXE+20B6C
+UW.EXE,0x20ba9,after retf UW.EXE+20BA8
+UW.EXE,0x20be5,after retf UW.EXE+20BE4
+UW.EXE,0x20c21,after retf UW.EXE+20C20
+UW.EXE,0x20c5d,after retf UW.EXE+20C5C
+UW.EXE,0x20c99,after retf UW.EXE+20C98
+UW.EXE,0x20cd5,after retf UW.EXE+20CD4
+UW.EXE,0x21057,after retf UW.EXE+21056
+UW.EXE,0x2108a,after retf UW.EXE+21089
+UW.EXE,0x2182a,interrupt handler
+UW.EXE,0x21dae,after retf UW.EXE+21DAD
+UW.EXE,0x21e88,after retf UW.EXE+21E87
+UW.EXE,0x220d5,far pointer in data 5A71E
+UW.EXE,0x2398f,after retf UW.EXE+2398E
+UW.EXE,0x23f77,after retf UW.EXE+23F76
+UW.EXE,0x23fa2,after retf UW.EXE+23FA1
+UW.EXE,0x2407f,after retf UW.EXE+2407E
+UW.EXE,0x24319,far pointer in data 5D292
+UW.EXE,0x24476,far pointer in data 5C89D
+UW.EXE,0x24871,after retf UW.EXE+24870
+UW.EXE,0x24a4f,far pointer in data 5C397
+UW.EXE,0x24cb2,far pointer in data 5C39B
+UW.EXE,0x24ce4,far pointer in data 5C393
+UW.EXE,0x24e11,far pointer in data 5C38B
+UW.EXE,0x24e89,far pointer in data 5C38F
+UW.EXE,0x24ece,after retf UW.EXE+24ECD
+UW.EXE,0x2518c,after retf UW.EXE+2518B
+UW.EXE,0x25199,after retf UW.EXE+25198
+UW.EXE,0x251d8,after retf UW.EXE+251D7
+UW.EXE,0x253b7,after retf UW.EXE+253B6
+UW.EXE,0x28587,after retf UW.EXE+28586
+UW.EXE,0x2a32e,far pointer in data 5A766
+UW.EXE,0x2ada3,after retf UW.EXE+2ADA2
+UW.EXE,0x2bb2b,after retf UW.EXE+2BB2A
+UW.EXE,0x2bc3e,far pointer in data 5A76E
+UW.EXE,0x2bdbd,after retf UW.EXE+2BDBC
+UW.EXE,0x2bdc7,after retf UW.EXE+2BDC6
+UW.EXE,0x2bee3,after retf UW.EXE+2BEE2
+UW.EXE,0x2eb7c,after retf UW.EXE+2EB7B
+UW.EXE,0x2ef7a,far pointer in data 5D28E
+UW.EXE,0x2fa7c,far pointer in data 5A78E
+UW.EXE,0x301be,far pointer in data 5D296
+UW.EXE,0x30302,far pointer in data 5C8C1
+UW.EXE,0x3062d,far pointer in data 5C8D1
+UW.EXE,0x30c97,far pointer in data 5C8C5
+UW.EXE,0x30d24,far pointer in data 5C8C9
+UW.EXE,0x30dc4,far pointer in data 5C8D5
+UW.EXE,0x30e1a,far pointer in data 5C8D9
+UW.EXE,0x30ed9,after retf UW.EXE+30ED8
+UW.EXE,0x30f32,after retf UW.EXE+30F31
+UW.EXE,0x31166,far pointer in data 5C8DD
+UW.EXE,0x32a7e,far pointer in data 5C989
+UW.EXE,0x32b36,far pointer in data 5C98D
+UW.EXE,0x32bc3,far pointer in data 5C995
+UW.EXE,0x32cb2,far pointer in data 5C99D
+UW.EXE,0x32cff,far pointer in data 5C9A5
+UW.EXE,0x32dc8,far pointer in data 5C9A1
+UW.EXE,0x32e4e,far pointer in data 5C991
+UW.EXE,0x32e6c,far pointer in data 5C999
+UW.EXE,0x32e8a,far pointer in data 5C9A9
+UW.EXE,0x33714,after retf UW.EXE+33713
+UW.EXE,0x33a76,after retf UW.EXE+33A75
+UW.EXE,0x342ea,after retf UW.EXE+342E9
+UW.EXE,0x34c5d,after retf UW.EXE+34C5C
+UW.EXE,0x34cf9,after retf UW.EXE+34CF8
+UW.EXE,0x34e4e,after retf UW.EXE+34E4D
+UW.EXE,0x34f10,after retf UW.EXE+34F0F
+UW.EXE,0x3507a,after retf UW.EXE+35079
+UW.EXE,0x350c5,after retf UW.EXE+350C4
+UW.EXE,0x351e7,after retf UW.EXE+351E6
+UW.EXE,0x35308,after retf UW.EXE+35307
+UW.EXE,0x36e45,after retf UW.EXE+36E44
+UW.EXE,0x37dca,after retf UW.EXE+37DC9
+UW.EXE,0x389d2,after retf UW.EXE+389D1
+UW.EXE,0x3924d,after retf UW.EXE+3924C
+UW.EXE,0x39750,after retf UW.EXE+3974F
+UW.EXE,0x398b9,after retf UW.EXE+398B8
+UW.EXE,0x398d8,after retf UW.EXE+398D7
+UW.EXE,0x399ca,after retf UW.EXE+399C9
+UW.EXE,0x39b8a,startup table 5AB80
+UW.EXE,0x39ee4,far pointer in data 5A4C2
+UW.EXE,0x3a719,startup table 5AB7A
+UW.EXE,0x3a894,after retf UW.EXE+3A891
+UW.EXE,0x3a8be,after retf UW.EXE+3A8BD
+UW.EXE,0x3aa6e,after retf UW.EXE+3AA6D
+UW.EXE,0x3ab46,after retf UW.EXE+3AB43
+UW.EXE,0x57db0,interrupt handler
+UW.EXE,0x63940,far pointer in data 5D906
+UW.EXE,0x63962,far pointer in data 5D926
+UW.EXE,0x64340,far pointer in data 5D2A6
+UW.EXE,0x644b2,far pointer in data 5D2DE
+UW.EXE,0x65594,far pointer in data 5D2D2
+UW.EXE,0x6619d,after retf UW.EXE+6619C
+UW.EXE,0x66235,after retf UW.EXE+66234
+UW.EXE,0x662a1,after retf UW.EXE+662A0
+UW.EXE,0x663bc,after retf UW.EXE+663BB
+UW.EXE,0x66631,after retf UW.EXE+66630
+UW.EXE,0x66652,after retf UW.EXE+66651
+UW.EXE,0x6d2d9,far pointer in data 5D2E2
+UW.EXE,0x6d709,far pointer in data 5D31E
+UW.EXE,0x6eed0,far pointer in data 5D8EE
+UW.EXE,0x6ef14,far pointer in data 5D90E
+UW.EXE,0x70fcf,far pointer in data 5D1B0
+UW.EXE,0x711df,far pointer in data 5D1B4
+UW.EXE,0x711fb,far pointer in data 5D1B8
+UW.EXE,0x71210,far pointer in data 5D1BC
+UW.EXE,0x71250,far pointer in data 5D1E8
+UW.EXE,0x712ad,far pointer in data 5D1C0
+UW.EXE,0x71304,far pointer in data 5D1C4
+UW.EXE,0x71320,far pointer in data 5D1C8
+UW.EXE,0x71341,far pointer in data 5D1CC
+UW.EXE,0x71378,far pointer in data 5D1D0
+UW.EXE,0x713de,far pointer in data 5D1E4
+UW.EXE,0x71462,far pointer in data 5D1D4
+UW.EXE,0x71491,far pointer in data 5D1D8
+UW.EXE,0x714c0,far pointer in data 5D1DC
+UW.EXE,0x7150a,far pointer in data 5D1E0
+UW.EXE,0x71535,far pointer in data 5D1EC
+UW.EXE,0x745d8,far pointer in data 5D262
+UW.EXE,0x7468d,far pointer in data 5D29E
+UW.EXE,0x7485c,far pointer in data 5D266
+UW.EXE,0x748c8,far pointer in data 5D26E
+UW.EXE,0x76490,far pointer in data 5D8EA
+UW.EXE,0x764d5,far pointer in data 5D90A
+UW.EXE,0x78111,far pointer in data 5C8A1
+UW.EXE,0x7c5a0,far pointer in data 5D8F2
+UW.EXE,0x7c5e5,far pointer in data 5D912
+UW.EXE,0x7ca61,far pointer in data 5D96D
+UW.EXE,0x7ca88,far pointer in data 5D959
+UW.EXE,0x7cae9,far pointer in data 5D969
+UW.EXE,0x7cb10,far pointer in data 5D961
+UW.EXE,0x7cbc5,far pointer in data 5D965
+UW.EXE,0x7cc30,far pointer in data 5D979
+UW.EXE,0x7cc9b,far pointer in data 5D97D
+UW.EXE,0x7cd06,far pointer in data 5D981
+UW.EXE,0x7cdc3,far pointer in data 5D989
+UW.EXE,0x7ce44,far pointer in data 5D975
+UW.EXE,0x7cef7,far pointer in data 5D985
+UW.EXE,0x80340,far pointer in data 5D91E
+UW.EXE,0x824fc,far pointer in data 5D28A
+UW.EXE,0x83110,far pointer in data 5D91A
+UW.EXE,0x834c9,far pointer in data 5C8A5
+UW.EXE,0x83710,far pointer in data 5D916
+UW.EXE,0x83e30,far pointer in data 5D902
+UW.EXE,0x83e52,far pointer in data 5D922

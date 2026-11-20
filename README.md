@@ -37,6 +37,9 @@ make dos-reference  # every reference milestone, headless, against its pins; MIL
 make dos-run M=m05-level1    # one milestone; dos-shot also writes each snapshot as PNG
 make dos-frame-time # the 3D view's frame cost at 12000 and 24000 cycles (docs/feasibility.md)
 make test-dos       # the tree check, the inventory and install controls, with their plants
+make dos-counts     # turning, walking and combat runs with execution counts (the hot loops)
+make map            # gate 2: regenerate the annotations, docs/external-surface.md and hot-loops.md
+make test-map       # gate 2 over the reference set, then its plants
 make gen            # translate the in-scope modules into build/gen (none yet)
 make gen-check      # generated headers, digests and byte-identical regeneration
 make test           # lint, decoder, the x86 and 68020 differentials, guards, unit tests, the host smoke

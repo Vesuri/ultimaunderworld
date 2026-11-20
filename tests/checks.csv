@@ -56,3 +56,5 @@ sab-reference,1,tests/test_reference.py @reference,,
 sab-seeds,1,tests/test_seeds.py @reference,,
 sab-frame-time,1,tests/test_frame_time.py tools/frame_time.py @reference,,
 sab-image-proof,1,tests/test_image_proof.py @reference,,
+map,1,@map,,1
+sab-map,1,@map,,1

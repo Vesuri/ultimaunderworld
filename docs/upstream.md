@@ -64,7 +64,7 @@ S4: every one fails before it, for the reason given). Each enters `make test` an
 | `test_profile_tools` | generated guest call targets | S9e |
 | `test_audio`, `test_fm_effect_asm` | Their Finest Hour's samples and SWOTL's effect capture | S11d |
 | `test_display_palette` | its C++ extract does not compile (`Pointer` undeclared; so in SWOTL `658fc60` too): an upstream fix | S11a |
-| `test_joystick_cli`, `test_joystick_recorder` | WC2's joystick recorder in its `pc_run.py` and SWOTL's trace patch source; this game's input is the mouse and keyboard | S7c, if the game reads a joystick |
+| `test_joystick_cli`, `test_joystick_recorder` | WC2's joystick recorder in its `pc_run.py` and SWOTL's trace patch source; this game's input is the mouse and keyboard; it polls the game port once at start-up (S7, [map](map.md)) and the reference fits no joystick | S10, if a reference fits one |
 | `m68k_sabotage` plants on the `program` and `walk` corpora | generated blocks (they print `deferred` and count neither way) | S8 |
 
 The differential corpora `forms` and `blocks` come from the game's code and are empty until
@@ -91,6 +91,13 @@ upstream (`up`), is this port's only (`uw`) or is a rename (`ren`).
 | Log strings and interrupt names say `UW` | `src/platform/amiga/{Uw.cpp,amiga_platform.c}` | uw |
 | The launchers copy the pinned install (`tmp/dos/installed/UW`) | `amiga/debug.sh`, `amiga/run.sh` | uw |
 | The sabotage pools take `UW_JOBS` (a third of the cores, AGENTS.md) | `tests/x86_sabotage.py`, `tests/m68k_sabotage.py` | uw |
+| VROOMM on UW (S7d): UW's addresses; the EMS cache modelled (stores on eviction, the ring, loads from it) with `cache` and `store` plants; UW's trace (no stub writes or entered addresses): stub state at snapshots, a trap only on a trapped stub, entries by `edges.csv`, residency of the buffer; the manager description re-derived | `tools/vroomm_check.py`, `docs/vroomm.md` | uw |
+| The sweep on UW (S7a): UW's startup ranges, units and root code segments by size; the INT 0 thunk; two-form cells (hidden IRET, TEST skip) and the cell walk (class 8); form cells with `@offset+length` templates; far code variables (`SSSS:IP` targets); `--check-annotations` and five plants | `tools/sweep.py` | uw (the plants and two-form cells up) |
+| Code writes on UW (S7a): the manager's offsets moved by 2A8DEh plus UW's EMS and stub-word writes; the load segment from `summary.txt`; `vroomm.csv` columns fixed; `smc` and `manager` plants | `tools/code_writes.py` | uw (the column fix up) |
+| The surface on UW (S7c): gzipped events, CPU-exception rows, PIT divisor pairing, the AIL driver table, the OPL ports classed before the DSP range, video-memory sites, `--check` and two plants | `tools/surface.py` | uw (the plants and `--check` up) |
+| SBFM.ADV in the model (S7e): `DRIVERS`, `driver_table`, root code segments by size, the reference-set corpus tokens, the overlay manager's constants | `tools/uw_model.py` | uw |
+| UW's module tags (`SB` for SBFM.ADV) and its driver segment; UW's interrupt handlers and the two non-hardware vectors (S7c) | `translator/emit.py`, `translator/irq.py` | uw |
+| `--counts`: execution counts per instruction start, for the hot loops (S7j) | `tools/reference.py` | up |
 
 Still WC2's facts in the imported code, re-derived in their step: the launch environment,
 BIOS data area and memory chain of `src/runtime/machine.c` and the game directory

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Copied from Wing Commander 2 tools/surface.py at bd4f356 (manifest/references.tsv).
-"""External surface of the original (port-plan P2.5): writes docs/external-surface.md.
+"""External surface of the original (S7b, S7c, S7e): writes docs/external-surface.md.
 
 Adapted from Secret Weapons of Luftwaffe's tools/surface.py, with sections of X-Wing's
 tools/census.py (docs/upstream.md). Static: every `int`/`in`/`out` among the sweep's
@@ -28,7 +28,7 @@ import capstone
 from capstone import x86
 
 import uw_model as M
-from sweep import DRIVER_TABLE, Program
+from sweep import DRIVERS, Program
 
 sys.path.insert(0, str(M.REPO))
 from translator.decode import DecodeError, decode  # noqa: E402
@@ -44,8 +44,8 @@ PORT_CLASSES = [
     ("PIT", lambda p: 0x40 <= p <= 0x43),
     ("keyboard controller, speaker", lambda p: p in (0x60, 0x61, 0x64)),
     ("game port", lambda p: p == 0x201),
-    ("Sound Blaster DSP and mixer", lambda p: 0x222 <= p <= 0x22F),
     ("OPL at the Sound Blaster (220h/221h, 228h/229h)", lambda p: p in (0x220, 0x221, 0x228, 0x229)),
+    ("Sound Blaster DSP and mixer", lambda p: 0x222 <= p <= 0x22F),
     ("OPL at 388h/389h", lambda p: p in (0x388, 0x389)),
     ("MPU-401", lambda p: p in (0x330, 0x331)),
     ("VGA", lambda p: 0x3C0 <= p <= 0x3DF),
@@ -62,8 +62,15 @@ def regs(text: str) -> dict[str, int]:
     return out
 
 
+def open_events(trace: Path):
+    """events.csv, or the gzipped events.csv.gz the reference runs keep."""
+    import gzip
+    p = trace / "events.csv"
+    return p.open() if p.exists() else gzip.open(trace / "events.csv.gz", "rt")
+
+
 def events(trace: Path):
-    with (trace / "events.csv").open() as f:
+    with open_events(trace) as f:
         next(f)
         for line in f:
             p = line.rstrip("\n").split(",", 4)
@@ -226,9 +233,13 @@ def interrupts(corpus: Corpus, ints, out: list[str], bad: list[str]) -> None:
     sw = defaultdict(Counter)
     hw = defaultdict(Counter)
     hooked = defaultdict(Counter)
+    faults = defaultdict(Counter)
     for r in M.csv_rows(corpus.traces, "interrupts.csv"):
         vec, src, off = int(r["vector"], 16), r["source_module"], int(r["source_offset"], 16)
         n = int(r["count"])
+        if r["type"] == "2":   # a CPU exception: the source is the faulting instruction
+            faults[(vec, f"{src}+{off:05X}")][f"{r['target_module']}+{int(r['target_offset'], 16):05X}"] += n
+            continue
         if r["type"] == "0":
             hw[vec][f"{r['target_module']}+{int(r['target_offset'], 16):05X}"] += n
             continue
@@ -269,6 +280,9 @@ def interrupts(corpus: Corpus, ints, out: list[str], bad: list[str]) -> None:
                    f"{', '.join(f'{k}×{n}' for k, n in sorted(targets.items()))} |")
     for vec, targets in sorted(hw.items()):
         out.append(f"| {vec:02X}h | hardware | {', '.join(f'{k}×{n}' for k, n in sorted(targets.items()))} |")
+    for (vec, site), targets in sorted(faults.items()):
+        out.append(f"| {vec:02X}h | CPU exception at {site} | "
+                   f"{', '.join(f'{k}×{n}' for k, n in sorted(targets.items()))} |")
     out.append("\nVectors set (INT 21h AH=25h, MEASURED):\n")
     out.append("| Vector | Set by (×count) |\n|---|---|")
     by = defaultdict(list)
@@ -326,14 +340,24 @@ def pit(corpus: Corpus, out: list[str]) -> None:
     out.append("| Port | Writer | Values (×count) |\n|---|---|---|")
     for (p, m), vals in sorted(outs.items()):
         out.append(f"| {p:02X}h | {m} | {', '.join(f'{v:02X}h×{n}' for v, n in sorted(vals.items())[:8])} |")
-    lo = [v for v in outs.get((0x40, M.ROOT), {}) if v not in (0,)]
-    run = next((r for r in corpus.ticks if r.startswith("ref-m6")), None)
+    # counter 0 is written low byte then high byte (mode 36h) from two sites: pair the
+    # values by their counts (DERIVED)
+    sites = defaultdict(Counter)
+    for r in M.csv_rows(corpus.traces, "ports.csv"):
+        if r["direction"] == "out" and int(r["port"], 16) == 0x40 and r["source_module"] != "-":
+            sites[(r["source_module"], int(r["source_offset"], 16))][int(r["value"], 16)] += int(r["count"])
     out.append("")
+    if len(sites) == 2:
+        (lo_site, lo), (hi_site, hi) = sorted(sites.items())
+        divs = sorted({(h << 8 | l) for l, nl in lo.items() for h, nh in hi.items()
+                       if nl == nh and (l == 0) == (h == 0)})
+        out.append(f"Counter 0 divisors (DERIVED: low byte at {lo_site[0]}+{lo_site[1]:05X}, high byte "
+                   f"at +{hi_site[1]:05X}, paired by count): " +
+                   ", ".join(f"{d:04X}h ({PIT_HZ / (d or 0x10000):.2f} Hz)" for d in divs) + ".")
+    run = next((r for r in corpus.ticks if r.endswith("m09-turn")), None)
     if run:
-        out.append(f"IRQ 0 taken in {run}: {corpus.ticks[run]}. ")
-    out.append(f"The game's divisor (DERIVED from the counter 0 writes and the handler's tick count, "
-               f"docs/pc-reference-loop.md): 4DAEh, {PIT_HZ / 0x4DAE:.2f} Hz.\n")
-    del lo
+        out.append(f"IRQ 0 taken in {run}: {corpus.ticks[run]}.")
+    out.append("")
 
 
 def vga(corpus: Corpus, out: list[str]) -> None:
@@ -365,13 +389,25 @@ def vga(corpus: Corpus, out: list[str]) -> None:
                ", ".join(f"{k}×{n}" for k, n in status.most_common(8)) +
                (f" (+{len(status) - 8} sites)" if len(status) > 8 else "") + ".\n")
     pages = defaultdict(lambda: [0, 0, set()])
+    sites = defaultdict(lambda: [0, set(), set()])
     for r in M.csv_rows(corpus.traces, "vga.csv"):
         v = pages[r["source_module"]]
         v[0 if r["direction"] == "read" else 1] += int(r["count"])
         v[2].add(int(r["page"], 16))
+        s = sites[(r["direction"], r["source_module"], r["source_offset"])]
+        s[0] += int(r["count"])
+        s[1].add(int(r["width"]))
+        s[2].add(int(r["page"], 16))
     out.append("| Module | Reads | Writes | A000h pages (256 B) | Highest |\n|---|---|---|---|---|")
     for m, (rd, wr, ps) in sorted(pages.items()):
         out.append(f"| {m} | {rd} | {wr} | {len(ps)} | {max(ps):05X}h |")
+    out.append("")
+    top = sorted(sites.items(), key=lambda kv: -kv[1][0])
+    out.append(f"Video memory sites ({len(top)}; the {min(len(top), 16)} busiest, all traces):\n")
+    out.append("| Dir | Site | Width | Accesses | Pages | Lowest..highest |\n|---|---|---|---|---|---|")
+    for (d, m, o), (n, ws, ps) in top[:16]:
+        out.append(f"| {d} | {m}+{int(o, 16):05X} | {'/'.join(map(str, sorted(ws)))} | {n} | "
+                   f"{len(ps)} | {min(ps):05X}h..{max(ps):05X}h |")
     out.append("")
 
 
@@ -416,9 +452,9 @@ def drivers(corpus: Corpus, prog: Program, out: list[str]) -> None:
     out.append("## Driver interface (MEASURED; docs/drivers.md)\n")
     loads = defaultdict(Counter)
     for t in corpus.traces:
-        with (t / "events.csv").open() as f:
+        with open_events(t) as f:
             for line in f:
-                if ",read," not in line or ".DRV " not in line:
+                if ",read," not in line or not any(f",{d} " in line for d in DRIVERS):
                     continue
                 p = line.rstrip("\n").split(",", 4)[4].split()
                 kv = dict(x.split("=", 1) for x in p[1:] if "=" in x)
@@ -427,13 +463,10 @@ def drivers(corpus: Corpus, prog: Program, out: list[str]) -> None:
     hw = {(r["target_module"], int(r["target_offset"], 16))
           for r in M.csv_rows(corpus.traces, "interrupts.csv") if r["type"] == "0"}
     edges = M.edges(corpus.traces)
-    out.append("| Driver | Loads (linear, file offset, bytes ×traces) | Entries called (callers) | "
+    out.append("| Driver | Loads (linear, file offset, bytes ×traces) | Functions called (callers) | "
                "Callbacks |\n|---|---|---|---|")
-    for f, n in DRIVER_TABLE.items():
-        u = prog.units[f]
-        d = prog.data[f]
-        table = {u.lo + struct.unpack_from("<H", d, u.lo + 2 * k)[0]: k for k in range(1, n)
-                 if struct.unpack_from("<H", d, u.lo + 2 * k)[0]}
+    for f in DRIVERS:
+        table = {off: f"{fn:X}h" for fn, off in M.driver_table(prog.data[f])}
         called = defaultdict(set)
         for fm, fo, tm, to in edges:
             if tm == f and fm != f and to in table and (tm, to) not in hw:
@@ -446,18 +479,24 @@ def drivers(corpus: Corpus, prog: Program, out: list[str]) -> None:
                         if not t.endswith("(isr)") and not t.startswith(f):
                             back[f"{t} ({r['instruction']})"] += 1
         ld = ", ".join(f"{lin:05X}h, +{pos:X}, {got} ×{c}" for (lin, pos, got), c in sorted(loads[f].items()))
-        ent = ", ".join(f"{k} ({len(called[k])})" for k in sorted(called))
+        ent = ", ".join(f"{k} ({' '.join(sorted(called[k]))})" for k in sorted(called))
         out.append(f"| {f} | {ld} | {ent} | {', '.join(sorted(back)) or 'none'} |")
-    out.append("\nEntries are the entry-table indices whose address a far call from outside the "
-               "driver reached; callbacks are the driver's indirect far calls and their traced "
-               "targets (tools/sweep.py), apart from the timer interrupt.\n")
+    out.append("\nFunctions are the AIL function-table numbers (uw_model.driver_table) whose address "
+               "a far call from outside the driver reached; callbacks are the driver's indirect far "
+               "calls and their traced targets (tools/sweep.py), apart from the timer interrupt.\n")
 
 
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--runs", default=M.CORPUS, help="tmp/pc-runs globs for the trace corpus (uw_model.CORPUS)")
     ap.add_argument("--write", type=Path, help="write the markdown there (docs/external-surface.md)")
+    ap.add_argument("--plant", choices=("int-sites", "port-sites"),
+                    help="drop the static INT 21h sites or the static in/out sites; exit 0 only if "
+                    "the traced sites then mismatch; nothing written")
+    ap.add_argument("--check", type=Path, help="exit 1 unless that file holds this output")
     args = ap.parse_args()
+    if args.plant:
+        args.write = None
     prog = Program()
     for f in prog.data:
         if not (SWEEP / f"{f}.cls").exists():
@@ -469,15 +508,20 @@ def main() -> int:
         return 1
     corpus = Corpus(traces)
     ints, prts = static_sites(prog)
+    if args.plant == "int-sites":
+        ints = {k: v for k, v in ints.items() if v != 0x21}
+    elif args.plant == "port-sites":
+        prts = {}
     bad: list[str] = []
     out = ["# External surface",
            "",
-           "Generated by `tools/surface.py` (port-plan P2.5) from the sweep (`tools/sweep.py`) and "
-           f"the milestone traces ({len(traces)} traces, `{args.runs}`; reference config "
-           "`reference/dosbox-x.conf`). Module offsets are `WC2.EXE` image offsets and driver "
-           "file offsets ([pc-reference-loop.md](pc-reference-loop.md)). MEASURED rows are "
+           "Generated by `tools/surface.py` (`make map`, S7) from the sweep (`tools/sweep.py`) and "
+           f"the reference set ({len(traces)} traces, `{args.runs}`: `make dos-reference`, "
+           "`reference/milestones.csv`). Module offsets are `UW.EXE` image offsets (the FBOV "
+           "overlays continue after the load image) and driver file offsets. MEASURED rows are "
            "traced; DERIVED rows come from the static code or from measured values. Overlay "
-           "manager: [vroomm.md](vroomm.md); drivers: [drivers.md](drivers.md).",
+           "manager: [vroomm.md](vroomm.md); drivers: [drivers.md](drivers.md); the map's "
+           "findings: [map.md](map.md).",
            ""]
     interrupts(corpus, ints, out, bad)
     ports(corpus, prts, out, bad)
@@ -488,7 +532,13 @@ def main() -> int:
     drivers(corpus, prog, out)
     opcodes(prog, out)
     text = "\n".join(out).rstrip() + "\n"
-    if args.write:
+    if args.plant:
+        print(f"PLANT {args.plant}: {'caught' if bad else 'NOT CAUGHT'} ({len(set(bad))} mismatches)")
+        return 0 if bad else 1
+    if args.check:
+        if not args.check.exists() or args.check.read_text() != text:
+            bad.append(f"{args.check} is not current: make map")
+    elif args.write:
         args.write.write_text(text)
     else:
         print(text, end="")

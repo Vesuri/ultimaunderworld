@@ -41,10 +41,11 @@ from .flags import ALL, plan, transfer
 from .lower import GREG, LOADSEG, MIRROR, Ctx, LowerError, hx
 
 M = image.M
-TAG = {"UW.EXE": "R"}   # the drivers get theirs in S7e
-# Each driver's run-time paragraph above the load segment (WC2: MEASURED in every trace;
-# a driver elsewhere matches no row and stops). UW's drivers: S7e.
-DRIVER_SEG: dict[str, int] = {}
+TAG = {"UW.EXE": "R", "SBFM.ADV": "SB"}
+# Each driver's run-time paragraph above the load segment (MEASURED, docs/drivers.md: every
+# reference trace loads SBFM.ADV at 8861h with the load segment at 822h; a driver
+# elsewhere matches no row and stops)
+DRIVER_SEG = {"SBFM.ADV": 0x803F}
 RET, UNKNOWN, SMC = "ret", "unknown", "smc"
 TERMINAL = {"jmp", "jmpf", "ret", "retf", "iret", "hlt"}
 RUNTIME = ("rt_int", "rt_irq", "rt_fault", "rt_halt", "rt_trap", "rt_in8", "rt_in16", "rt_out8", "rt_out16",
@@ -72,8 +73,9 @@ def pointer_guest() -> list[int]:
     return [int(r["offset"], 16) for r in rows]
 
 
-# D9: modules whose stores to A000h mark rows (WC2: its two graphics drivers). UW's writer
-# sites and its frame boundary: S7c and S7h.
+# D9: modules whose stores to A000h mark rows (WC2: its two graphics drivers). UW has no
+# graphics driver: the root writes A000h itself (docs/map.md, the frame's writer sites), so
+# the brackets are chosen for the root in S11a; until then none.
 VRAM_MODULES: tuple[str, ...] = ()
 
 
