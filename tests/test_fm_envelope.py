@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Copied from Wing Commander 2 tests/test_fm_envelope.py at bd4f356 (manifest/references.tsv).
+# Copied from Secret Weapons of Luftwaffe tests/test_fm_envelope.py at b6fbf17 (manifest/references.tsv).
 """Timbre envelope resolution under four simultaneously changing voices.
 
 Inject operator attenuation at the voice boundary to isolate quantization
@@ -36,7 +36,8 @@ void envelope_frame(unsigned raw, unsigned restart, unsigned *effective) {
         struct fm_voice v = {0};
         v.restart = restart;
         ops[2*c].rout = raw << 8;
-        voice_cmd(&v, i, test_opl, c, 0);
+        static const uint16_t fm_levels[2];    /* FM patches: unused */
+        voice_cmd(&v, i, test_opl, c, 0, fm_levels);
         effective[i] = v.loop ? ((memo[i].key >> 16) & 511) : 0xffff;
     }
 }

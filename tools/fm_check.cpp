@@ -1,4 +1,4 @@
-/* Copied from Wing Commander 2 tools/fm_check.cpp at bd4f356 (manifest/references.tsv). */
+/* Copied from Secret Weapons of Luftwaffe tools/fm_check.cpp at b6fbf17 (manifest/references.tsv). */
 // FM re-hoster check (docs/sound-plan.md step 1): an OPL log (trace/opl.csv
 // "ms,reg,value") through src/platform/amiga/fm_paula.c, its commanded Paula
 // voices played (zero-order hold, 8-bit x volume) and compared per field with
@@ -6,7 +6,16 @@
 //   level: voice RMS vs the channel's within 3 dB at the field or a neighbour;
 //   pitch: the channel periodic at the commanded loop period within 10 cents
 //   (autocorrelation peak >= 0.9 over three periods: periodic patches
-//   without vibrato or tremolo, registers and level steady).
+//   without deep vibrato or tremolo, keyed on, registers and level steady):
+//   - shallow vibrato and tremolo (BD bits 6, 7 clear) do not exclude a
+//     channel: shallow vibrato moves the F-number by at most
+//     (fnum >> 7 & 7) >> 2, 1/256 of it or 6.8 cents (Nuked's OPL3_PhaseGenerate);
+//   - steady takes in the measured field: a register change within it put the
+//     field's first command beside its last registers (a trill between
+//     F-numbers 8Eh and 8Fh failed so);
+//   - a released note is not steady: its operators decay at their own release
+//     rates, so its waveform changes within the window (MEASURED: a failing
+//     patch held keyed on is periodic at the commanded period, r 0.9995).
 // Writes the Paula mix as mono 16-bit WAV at the OPL rate (pairs with
 // opl_render's). --sabotage pitch|level plants a fault the check must catch.
 // Build: make build/tools/fm_check. Usage: fm_check opl.csv out.wav [--sabotage X]
@@ -138,7 +147,8 @@ int main(int argc, char **argv)
                     int c = cur[i].ch;
                     if (c < 0 || fields.size() < pitch_due[i] || lv[c] < FLOOR_DB ||
                         ((shadow[0xc0 + c] >> 1) & 7) >= 6 ||                            // noise
-                        ((shadow[0x20 + op_off[c]] | shadow[0x23 + op_off[c]]) & 0xc0))  // AM/VIB
+                        ((shadow[0x20 + op_off[c]] | shadow[0x23 + op_off[c]]) & shadow[0xbd] & 0xc0) ||  // deep AM/VIB
+                        moved[c] || !(shadow[0xb0 + c] & 0x20))                           // changed now, released
                         continue;
                     double tc = RATE / cur[i].freq;
                     int len = (int)(3 * tc) + 64;

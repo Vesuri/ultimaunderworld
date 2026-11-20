@@ -1,10 +1,10 @@
-/* Copied from Wing Commander 2 src/platform/amiga/fm_paula.h at bd4f356 (manifest/references.tsv). */
+/* Copied from Secret Weapons of Luftwaffe src/platform/amiga/fm_paula.h at b6fbf17 (manifest/references.tsv). */
 /* FM re-hoster (docs/sound-plan.md): the AdLib register file as the game
  * wrote it (runtime.h rt_opl) -> commands for the four Paula voices, once
  * per field (PAL, or NTSC with fm_ntsc). Plain C, no Amiga headers:
  * tools/fm_check.cpp runs it on the host against Nuked OPL. */
-#ifndef WC2_FM_PAULA_H
-#define WC2_FM_PAULA_H
+#ifndef SWOTL_FM_PAULA_H
+#define SWOTL_FM_PAULA_H
 
 #include <stdint.h>
 
