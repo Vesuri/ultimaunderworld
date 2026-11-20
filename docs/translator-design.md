@@ -8,6 +8,29 @@
 > and methods apply here; its addresses, measurements, step history and decisions are
 > SWOTL's, kept for reference until a WC2 phase re-derives them.
 
+## Ultima Underworld: each decision kept or changed (S4)
+
+Every decision below is WC2's as it stands at `bd4f356`, taken here unchanged: UW.EXE has the
+same program shape (Borland C, the same VROOMM manager byte for byte at a fixed distance,
+MEASURED in [source inventory](source-inventory.md); EMS; run-time loaded sound drivers; 16-bit
+code, INFERRED from the census until S7b). What S4 changed is facts, not decisions: the
+module tags, driver segments, interrupt handlers and annotation rows are empty until S7 and
+S9 measure UW's ([upstream](upstream.md)).
+
+| Decision | Status here | Settled for UW in |
+|---|---|---|
+| D1 memory and calls: byte-exact guest stack, `jsr` per guest call, return checks | kept | S8 |
+| D2 overlays: VROOMM by dynamic CS, stub cells, frames rewritten along the BP chain (WC2's, replacing SWOTL's PLINK) | kept: the same manager | S7d (the model over the traces) |
+| D4 registers: the port plan's day-one contract (byte-reversed RAM, biased segment bases in a1–a3, AX–BP in d0–d5 with SP/BP mirrored, SI/DI in a4/a5, upper words undefined) | kept | S8 |
+| D6 flags: virtual, fused with the next reader's CCR | kept | S8 |
+| D7 indirect transfers: compare chains over proved targets, the runtime's dispatch for the rest | kept | S7f |
+| D8 interrupts: asynchronous IRQ0 from a CIA-B timer, footprint proof, host monitor, "in service" guard | kept (a day-one choice) | S9c (UW's handlers) |
+| D9 display: present at the game's own last per-frame call, dirty rows from guest stores in driver-call brackets | kept (a day-one choice) | S7h (UW's writer sites and frame boundary) |
+| D10 sound: FM effects prerendered from the driver's OPL writes, live FM for music (SWOTL `b6fbf17`'s re-hoster) | kept (a day-one choice) | S7e, S11c, S11d |
+| D11 strings: per-element loops, one body per DF | kept | S8 |
+| D15 memory: lazy EMS frame pages, ES-guarded store accesses | kept (a day-one choice) | S9d |
+| D16 self-modified code: cells and walks per region | kept | S7g (UW's code writes) |
+
 The translator, runtime and test contract as built. Decisions D1–D16 are
 settled where this file states them (D1 memory and calls, D2 overlays, D4
 registers, D6 flags, D7 indirect transfers, D8 interrupts, D9 display, D11

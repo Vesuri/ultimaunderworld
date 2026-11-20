@@ -450,14 +450,14 @@ static int timer_open(void)
         return 0;
     }
     cia_interrupt.is_Node.ln_Type = NT_INTERRUPT;
-    cia_interrupt.is_Node.ln_Name = (char *)"WC2 PIT";
+    cia_interrupt.is_Node.ln_Name = (char *)"UW PIT";
     cia_interrupt.is_Code = (void (*)(void))cia_tick;
     for (WORD bit = CIAICRB_TA; bit <= CIAICRB_TB; ++bit) {
         if (!AddICRVector(cia_base, bit, &cia_interrupt)) {
             cia_bit = bit;
             cia_load(0x10000);
             sb_interrupt.is_Node.ln_Type = NT_INTERRUPT;
-            sb_interrupt.is_Node.ln_Name = (char *)"WC2 DSP block";
+            sb_interrupt.is_Node.ln_Name = (char *)"UW DSP block";
             sb_interrupt.is_Code = (void (*)(void))sb_timer;
             WORD other = bit == CIAICRB_TA ? CIAICRB_TB : CIAICRB_TA;
             if (!AddICRVector(cia_base, other, &sb_interrupt)) {
@@ -743,7 +743,7 @@ static void key_script_check(void)
             ++p;
         }
         if (!known(name, (int)(p - name))) {
-            plat_log("WC2 KEYS: unknown key");
+            plat_log("UW KEYS: unknown key");
         }
         p += *p == ',';
     }
@@ -950,7 +950,7 @@ static int wb_options(void)
                 }
                 key_script = wb_keys;
             } else {
-                plat_log("WC2 not enough memory");
+                plat_log("UW not enough memory");
                 ok = 0;
             }
         }
@@ -983,7 +983,7 @@ static int shell_options(void)
     shell_args = ReadArgs((CONST_STRPTR)SHELL_TEMPLATE, values, 0);
     if (!shell_args) {
         amiga_io_begin();
-        PrintFault(IoErr(), (CONST_STRPTR)"WC2");
+        PrintFault(IoErr(), (CONST_STRPTR)"UW");
         amiga_io_end();
         return 0;
     }
@@ -997,7 +997,9 @@ static int shell_options(void)
 }
 
 /* The empty image (no translated program yet): fields the takeover stays live. */
-#define EMPTY_FIELDS 200
+#ifndef EMPTY_FIELDS
+#define EMPTY_FIELDS 200     /* tests/test_amiga_smoke.py plants 50 */
+#endif
 static int empty_image = 0;
 
 int amiga_guest_open(void)
@@ -1014,15 +1016,15 @@ int amiga_guest_open(void)
     }
     key_script_check();
     if (!dispatch_count) {
-        /* WC2 before port-plan P1.4: no translated program. The takeover runs
+        /* Before S8 puts a module in scope: no translated program. The takeover runs
          * EMPTY_FIELDS fields and hands back (make smoke). */
         empty_image = 1;
-        plat_log("WC2 empty image: no translated program");
+        plat_log("UW empty image: no translated program");
         return 1;
     }
 #ifndef UW_SYNC
     if (rt_bench) {         /* production takes no tick at a poll point (irq-plan I8) */
-        plat_log("WC2 frame bench needs the sync image (make amiga-sync)");
+        plat_log("UW frame bench needs the sync image (make amiga-sync)");
         return 0;
     }
     rt_frame_cap = 1;       /* one game frame per field (runtime.h) */
@@ -1034,19 +1036,19 @@ int amiga_guest_open(void)
     guest_block = (uint8_t *)AllocMem(RT_STATE_BYTES + RT_GUEST_BYTES + RT_EMS_BYTES, MEMF_ANY | MEMF_CLEAR);
     guest_stack = (uint8_t *)AllocMem(GUEST_STACK_BYTES, MEMF_ANY);
     if (!guest_block || !guest_stack) {
-        plat_log("WC2 not enough memory");
+        plat_log("UW not enough memory");
         return 0;
     }
-    plat_log("WC2 guest start");
+    plat_log("UW guest start");
     rt_start(guest_block);
 #ifdef UW_REPLAY
     (void)timer_open;
-    plat_log("WC2 diagnostic reference replay");
+    plat_log("UW diagnostic reference replay");
 #else
     if (rt_bench) {
-        plat_log("WC2 frame bench");
+        plat_log("UW frame bench");
     } else if (!timer_open()) {
-        plat_log("WC2 no CIA-B timer");
+        plat_log("UW no CIA-B timer");
     }
 #endif
     return 1;

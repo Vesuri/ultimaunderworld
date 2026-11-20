@@ -1,4 +1,4 @@
-; Copied from Wing Commander 2 src/platform/amiga/version.s at bd4f356 (manifest/references.tsv).
+| Copied from Wing Commander 2 src/platform/amiga/version.s at bd4f356 (manifest/references.tsv).
 | AmigaOS version string for Wing Commander 2.
 |
 | AmigaDOS Version finds this by scanning the load image for the "$VER: "

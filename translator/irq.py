@@ -85,14 +85,16 @@ NULL_CLASS = "abs:0000"   # EMS resolver's failure result 0000:0000 (WC2.EXE+158
 BIOS_TICK = ("abs:0040", 0x6C, 0x70)  # rt_bios_int08: tick dword, midnight byte (0040:006C)
 BIOS_ENTRY = ("-", 0xFFEA5)          # indirect.csv target of the chain (F000:FEA5)
 BIOS_INT15 = ("-", 0xFCBA0)          # the keyboard hook's chain (F000:CBA0, rt_bios_int15)
-# The interrupt handlers WC2 installs (external-surface.md, MEASURED: the vectors set
-# through INT 21h AH=25h and the handlers the traces entered) -> vector. INT 15h's is
+# The interrupt handlers the game installs -> vector (WC2's: INT 08h twice, 0Fh and the
+# INT 15h keyboard intercept, MEASURED there from the vectors set through INT 21h AH=25h and
+# the handlers the traces entered; UW's are measured in S7c and proved in S9c). INT 15h's is
 # the keyboard intercept the BIOS INT 09h handler calls for each scan code
 # (input.c, DOSBox-X CB_IRQ1: `in al,60h; mov ah,4Fh; stc; int 15h`): AH = 4Fh, AL
 # the scan code, CF set at entry (ENTRY).
-HANDLERS = {("WC2.EXE", 0x0FD10): 0x08, ("WC2.EXE", 0x148E0): 0x08, ("WC2.EXE", 0x06F3F): 0x0F,
-            ("WC2.EXE", 0x0FD93): 0x15}
-ENTRY = {("WC2.EXE", 0x0FD93): ({"ax": ("p", ("r", 0, 0xFF), ("c", 0x4F))}, {"CF": ("c", 1)})}
+HANDLERS: dict[tuple[str, int], int] = {}
+# Entry state of a handler beyond its vector's (WC2's INT 15h intercept: AX = 4Fh in AH and
+# the scan code in AL, CF set): {handler: ({register: class}, {flag: class})}
+ENTRY: dict = {}
 EMS_HANDLER = {0x44: "map a page", 0x47: "save the page map", 0x48: "restore the page map"}
 # INT 16h in a handler (the keyboard hook drains the BIOS buffer): rt_int16
 KEY_HANDLER = {0x00: "read a key", 0x01: "check for a key"}

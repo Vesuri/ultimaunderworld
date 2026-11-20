@@ -8,6 +8,9 @@
 > and methods apply here; its addresses, measurements, step history and decisions are
 > SWOTL's, kept for reference until a WC2 phase re-derives them.
 
+In this port the phases are the plan's steps ([port plan](port-plan.md#step-ids)): P0 is S4,
+P1 S5, P2 S7, P3 and P4 S8, P5 S9, P6 S10, P6b S11, P7 S13, and P8 S12 and S14.
+
 Each gate must pass before work of the next phase is committed. Exit
 criteria name generated-code coverage, not pictures. Subsequent changes rerun
 only affected gates under AGENTS.md; completed phases do not require blanket

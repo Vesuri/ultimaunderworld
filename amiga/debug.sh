@@ -49,9 +49,9 @@ fi
 cp -f "$SETPATCH" "$DH0/c/SetPatch"
 cp -f "${3:-out/Uw.exe}" "$GAME/Uw" || exit 1
 # The game's own data files next to the executable (local only, never committed):
-# the installed game directory C:\WING2, the runtime's file root (dos.c),
-# writable (ref/ is read-only; MODE_OLDFILE opens read-write).
-rsync -a --exclude '*.pdf' ../ref/WING2/ "$GAME/" && chmod -R u+w "$GAME"
+# the pinned install (tmp/dos/installed/UW, make dos-install), the runtime's file root
+# (dos.c), writable (MODE_OLDFILE opens read-write).
+rsync -a ../tmp/dos/installed/UW/ "$GAME/" && chmod -R u+w "$GAME"
 rm -f "$RUN"/state/*.uss
 
 fsuae_claim_port || exit 1

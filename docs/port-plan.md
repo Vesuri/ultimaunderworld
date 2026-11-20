@@ -122,12 +122,12 @@ Each of the rules below answers one of these.
 
 The base donor and the file sets, as the owner chose them in decision 1:
 
-| What | From | Why |
-|---|---|---|
-| **Base**: the translator, with SWOTL's lineage, X-Wing's 80186 decoding, semantics and lowering, and VROOMM dynamic CS. The runtime: DOS, BIOS, lazy EMS pages, PIC/PIT, INT 33h, Sound Blaster DSP/DMA/IRQ, the INT 15h intercept. Host lockstep with C memory hooks and the watchdog; the Amiga replay; `cost_meter.py`, `frame_time.py`, `bc_exe.py`, `vroomm_check.py`, `indirect_review.py`; the WHDLoad slave and the release audits | Wing Commander 2 `bd4f356` | The closest program shape: Borland VROOMM, Origin installer, EMS, runtime-loaded drivers, Sound Blaster. VROOMM support sits deep in the translator, so it is the part that is hardest to move. Merging the base into X-Wing's translator would be the bigger job |
-| The DOS reference tooling: `build_dosbox_x.sh`, `build_dosbox_x_debug.sh`, `dosbox_x.py` (tree check), the generic patches plus `script`, `key-wait`, `retrace` and `watch`, `dos_reference.py`, `pc_run.py`, `reference.py`, the milestone and seed tables, `dos-play`. Also resume from a save, the native installer's FAT12 reader, the 0.1 release pipeline, and the translator fixes made after WC2's import (diffed and logged) | X-Wing `4094375` | Self-contained files that move easily. WC2 pinned only a tag and has no script patch |
-| `fm_paula.c`, `fm_check.cpp` (Nuked OPL oracle), prerendered effects, the speed method (`docs/perf-method.md`) and its measured dead ends (`docs/speed-plan.md` §10), the native-replacement table (`docs/native-plan.md`), the release matrix | Secret Weapons of the Luftwaffe `b6fbf17` | The only released sibling, and the only one that did a speed phase |
-| The framework, install-data, kalms-c2p, `amigaxdev.release`, the playbook and DOS references | AmigaXDev `b6d666f` | Shared. Switch to its DOSBox-X build, OPL re-hoster, FAT12 reader and Unicorn binding when they land (its open work 1–5) |
+| What | From | Why | Imported |
+|---|---|---|---|
+| **Base**: the translator, with SWOTL's lineage, X-Wing's 80186 decoding, semantics and lowering, and VROOMM dynamic CS. The runtime: DOS, BIOS, lazy EMS pages, PIC/PIT, INT 33h, Sound Blaster DSP/DMA/IRQ, the INT 15h intercept. Host lockstep with C memory hooks and the watchdog; the Amiga replay; `cost_meter.py`, `frame_time.py`, `bc_exe.py`, `vroomm_check.py`, `indirect_review.py`; the WHDLoad slave and the release audits | Wing Commander 2 `bd4f356` | The closest program shape: Borland VROOMM, Origin installer, EMS, runtime-loaded drivers, Sound Blaster. VROOMM support sits deep in the translator, so it is the part that is hardest to move. Merging the base into X-Wing's translator would be the bigger job | S4: `3115328` (code), `a2a85ea` (docs); `bc_exe.py` and the loader model in S5; `frame_time.py` adapted in S6. The WHDLoad slave and the release audits wait for S12 |
+| The DOS reference tooling: `build_dosbox_x.sh`, `build_dosbox_x_debug.sh`, `dosbox_x.py` (tree check), the generic patches plus `script`, `key-wait`, `retrace` and `watch`, `dos_reference.py`, `pc_run.py`, `reference.py`, the milestone and seed tables, `dos-play`. Also resume from a save, the native installer's FAT12 reader, the 0.1 release pipeline, and the translator fixes made after WC2's import (diffed and logged) | X-Wing `4094375` | Self-contained files that move easily. WC2 pinned only a tag and has no script patch | S2, S3 and S5 (each file's provenance line); the translator fixes in S4, `bfb6043`; resume from a save and the release pipeline wait for S9 and S12 |
+| `fm_paula.c`, `fm_check.cpp` (Nuked OPL oracle), prerendered effects, the speed method (`docs/perf-method.md`) and its measured dead ends (`docs/speed-plan.md` §10), the native-replacement table (`docs/native-plan.md`), the release matrix | Secret Weapons of the Luftwaffe `b6fbf17` | The only released sibling, and the only one that did a speed phase | S4: `14ac81f` (the re-hoster, `fm_check`, the speed and native docs); the prerendered effects and the release matrix wait for S11 and S12 |
+| The framework, install-data, kalms-c2p, `amigaxdev.release`, the playbook and DOS references | AmigaXDev `b6d666f` | Shared. Switch to its DOSBox-X build, OPL re-hoster, FAT12 reader and Unicorn binding when they land (its open work 1–5) | S4 uses WC2's vendored framework copy (`src/platform/amiga/framework/README.md`); the rest when its step needs it |
 
 The alternative is X-Wing as the base. It has the newest translator and reference tooling
 but no VROOMM support. WC2's VROOMM translation (stub cells, dynamic CS, frames rewritten
@@ -157,7 +157,7 @@ Decisions are D, steps S, substeps take a letter. Open work names its items by t
 - **S3** install and play (done): a scripted installer; b pinned tree, two installs identical;
   c missing-disk control; d configure per sound card; e installed files against LHA
   members; f `make dos-play`, `make dos-shell`.
-- **S4** P0 import: a commit per donor file set; b rename; c tables emptied, game modules
+- **S4** P0 import (done): a commit per donor file set; b rename; c tables emptied, game modules
   dropped, banners; d rules, phases, design marked kept or changed; e tiered runner and
   `make status`; f donor tests pass, plants fail.
 - **S5** P1 reference: a milestones; b poll-site input; c captures reproduce; d image
@@ -230,21 +230,26 @@ Done ([source inventory](source-inventory.md#the-installed-tree)):
 
 ### S4. P0, the import (track B, 1 day, beside S2–S3)
 
-The siblings' import, unchanged in method:
-- one commit per donor file set at its pinned commit, then one mechanical rename commit
-  (`WC2_`→`UW_`);
-- annotation tables emptied to their headers, the donor's game modules dropped;
-- banners on the copied docs, `docs/upstream.md` started;
-- the donor's translator rules into `AGENTS.md`, its `docs/phases.md`, and
-  `docs/translator-design.md` with each decision marked kept or changed.
+Done ([upstream](upstream.md)), unchanged in method from the siblings' imports:
+- one commit per donor file set at its pinned commit: WC2 `bd4f356`'s translator, runtime,
+  host and Amiga layers, tests, tools and launchers (`3115328`) and its contract docs
+  (`a2a85ea`); SWOTL `b6fbf17`'s FM re-hoster, `fm_check` and speed docs (`14ac81f`); X-Wing
+  `4094375`'s translator fixes after WC2's merge, diffed and logged (`bfb6043`); then the
+  mechanical rename to `UW_` (`52b4224`);
+- the annotation tables at their headers, WC2's game modules and facts left out or
+  emptied, banners on the copied docs;
+- the translator rules in `AGENTS.md`, `docs/phases.md` mapped to these steps, and
+  `docs/translator-design.md` with each decision marked kept (none changed);
+- the tiered check runner: `tools/checks.py` over `tests/checks.csv`, results stored by the
+  hash of each check's declared inputs, `make status`, `check-run` and `check-audit`.
 
-New here: the tiered check runner with stored results and `make status` (rule 6).
-
-Exit:
-- the donor's synthetic tests pass and their plants fail;
-- regeneration is byte-identical;
-- empty host and Amiga builds boot and quit;
-- a planted input change marks its stored result stale.
+The exit, met: `make test` and `make test-sabotage` pass with the empty scope and their
+plants fail; `make gen-check` regenerates byte-identically; the empty host build boots and
+quits on Unicorn (`tests/host_smoke.py`) and the empty Amiga build under FS-UAE (`make
+smoke`), each with plants; `make status` lists every check the Makefile runs; a changed
+declared input makes a stored result stale, and the stamp audit of a check with an
+undeclared input fails (`tests/test_checks.py`). The imported tests that need a module in
+scope wait for their step ([upstream](upstream.md#imported-tests-not-yet-in-make-test)).
 
 ### S5. P1, the reference loop (track A, 2 days)
 

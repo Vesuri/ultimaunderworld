@@ -36,8 +36,14 @@ def hex_literal(value):
     return f'"{value:x}"'
 
 
+# The debugger console is the unpatched heavy-debug DOSBox-X (make dos-oracle,
+# tools/build_dosbox_x_debug.sh); the reference build has no debugger.
+DEBUGGER = Path(os.environ.get('UW_DOSBOX_X_DEBUG_SRC') or Path.home() / '.local/src/uw-dosbox-x-debug') / 'src/dosbox-x'
+
 class Debugger:
     def __init__(self):
+        if not DEBUGGER.exists():
+            raise RuntimeError(f'{DEBUGGER} missing: make dos-oracle')
         self.tmp = tempfile.TemporaryDirectory(prefix='swotl-retf-')
         self.path = Path(self.tmp.name)
         self.log = self.path / 'debug.log'
@@ -52,7 +58,7 @@ class Debugger:
         env = dict(os.environ, SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy', TERM='xterm')
         try:
             self.proc = subprocess.Popen([
-                str(ROOT / 'tools/vendor/dosbox-x/src/dosbox-x'), '-conf', str(conf),
+                str(DEBUGGER), '-conf', str(conf),
                 '-nogui', '-nomenu', '-silent', '-fastlaunch', '-break-start'],
                 cwd=self.path, env=env, stdin=slave, stdout=slave, stderr=slave)
         finally:

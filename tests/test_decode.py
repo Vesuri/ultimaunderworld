@@ -213,6 +213,8 @@ def main() -> int:
     if bad:
         print(f"{len(bad)} mismatches")
     need = ("static", "sweep starts", "executed", "self-modified executed", "space")
+    if not image.X86_SCOPE:
+        need = ("space",)   # no module in scope before S8: the opcode space only
     return 1 if bad or not all(counts[k] for k in need) else 0
 
 

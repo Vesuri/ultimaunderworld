@@ -1,8 +1,11 @@
 """The loader model of Ultima Underworld: what the root, its VROOMM overlays and the drivers
 should hold in memory.
 
-Adapted from Wing Commander 2 tools/wc2_model.py at bd4f3566d8e5fe41f941f71039bbf4f322d27b55
-(its loader model; the trace-corpus helpers are left out until the map needs them). UW.EXE
+Adapted from Wing Commander 2 tools/wc2_model.py at bd4f3566d8e5fe41f941f71039bbf4f322d27b55:
+its loader model, and (S4) the translator's side: the module list, the two scopes, the code
+ranges and the trace-corpus helpers. Both scopes are empty until S7 and S8 put modules in
+them: X86_SCOPE, the modules the decoder and the IR are proved on, and SCOPE, the modules
+generated as 68020 code. UW.EXE
 is built with the same Borland overlay manager (VROOMM) as WC2.EXE: the move, the read and
 the relocation routines match byte for byte at a fixed distance (UW.EXE = WC2.EXE + 2A8DEh
 over the manager code, MEASURED), so WC2's model of a loaded overlay holds; the addresses
@@ -15,11 +18,26 @@ MZ header (the trace patch attributes overlay reads so).
 
 from __future__ import annotations
 
+import csv
 import struct
 from dataclasses import dataclass, field
 from pathlib import Path
 
+REPO = Path(__file__).resolve().parent.parent
+REF = REPO / "tmp/dos/installed/UW"   # the pinned install (make dos-install)
+RUNS = REPO / "ref/dosbox/runs"        # milestone runs (make dos-reference)
 ROOT = "UW.EXE"
+X86_SCOPE: list[str] = []   # decode and IR: S8
+SCOPE: list[str] = []       # 68020 generation: S8
+OUT_OF_SCOPE: list[str] = []
+DRIVERS: tuple[str, ...] = ()  # the sound drivers' entries: S7e
+# Root code: the segment records with flags 1 below the stubs end at 3AC47h (DERIVED from
+# the records; WC2's rule that flag 1 marks code is INFERRED here). The overlay stubs:
+# the first stub at 5AB90h to the last one's 20h + 5 bytes an entry (DERIVED, bc_exe).
+# S7d checks both against the traces.
+ROOT_CODE_END = 0x3AC47
+STUBS = (0x5AB90, 0x5C0E4)
+SEG_TABLE_END = 0x5AB58     # 159 records (DERIVED: the link segments ascend to here)
 # The relocation loop (UW.EXE+39E32) looks a segment word w up in the record at
 # 5A66h:(w & FFF8h) (`mov ax,5A66h; mov ds,ax` at +39E39, MEASURED): 8-byte records,
 # word 0 the link segment (the MZ relocations make it absolute in memory).
@@ -54,7 +72,7 @@ def mz(path: Path) -> tuple[bytes, list[tuple[int, int]], tuple[int, int]]:
     return data[hdr * 16: hdr * 16 + size], rels, (cs, ip)
 
 
-def overlays(ref: Path) -> list[Overlay]:
+def overlays(ref: Path = REF) -> list[Overlay]:
     """The VROOMM overlays (tools/bc_exe.py), at image offsets."""
     import bc_exe
     x = bc_exe.load(str(ref / ROOT))
@@ -69,13 +87,13 @@ def overlays(ref: Path) -> list[Overlay]:
     return sorted(out, key=lambda o: o.code)
 
 
-def image_file(ref: Path) -> bytes:
+def image_file(ref: Path = REF) -> bytes:
     """UW.EXE from the load image on: image offset k is byte k."""
     data = (ref / ROOT).read_bytes()
     return data[struct.unpack_from("<H", data, 8)[0] * 16:]
 
 
-def root_image(load: int, ref: Path) -> bytearray:
+def root_image(load: int, ref: Path = REF) -> bytearray:
     """The MZ load image relocated at load segment `load`, with the entry frame of the
     DOS EXEC: DOSBox-X pushes the entry CS and IP on the initial stack and enters with
     RETF (src/dos/dos_execute.cpp, LOADNGO), so the 4 bytes below the initial SS:SP hold
@@ -128,3 +146,166 @@ def module_file(ref: Path, name: str) -> Path:
     if len(hits) != 1:
         raise FileNotFoundError(f"{name}: {len(hits)} files in {ref}")
     return hits[0]
+
+
+# --- The translator's side (S4, from WC2's model) ---
+
+@dataclass
+class Module:
+    name: str
+    data: bytes                 # file bytes (root: load image), unrelocated
+    code_start: int             # module offset of the first code byte
+    link_seg: int               # link segment of code_start
+    fixups: list[int] = field(default_factory=list)  # module offsets of segment words
+    index: int = -1             # overlay index
+    end_seg: int = 0
+    flags: int = 0
+    paras: int = 0
+
+    @property
+    def link_lo(self) -> int:
+        return self.link_seg * 16
+
+    @property
+    def link_hi(self) -> int:
+        return self.link_lo + len(self.data) - self.code_start
+
+    def to_link(self, off: int) -> int:
+        return self.link_lo + off - self.code_start
+
+    def from_link(self, linear: int) -> int:
+        return linear - self.link_lo + self.code_start
+
+
+def records(image: bytes) -> list[tuple[int, int, int]]:
+    """(link segment, size, flags) of every root segment record."""
+    return [struct.unpack_from("<HHH", image, a) for a in range(SEG_TABLE, SEG_TABLE_END, 8)]
+
+
+def root_code_segs(image: bytes) -> list[int]:
+    """Link segments of the root's code (records with flags 1 below the root code's end); a
+    root instruction runs with the highest one at or below it."""
+    return sorted({s for s, _, fl in records(image) if fl == 1 and s * 16 < ROOT_CODE_END})
+
+
+def program_image(ref: Path = REF, ovls: list[Overlay] | None = None) -> bytes:
+    """UW.EXE's image with every overlay's code relocated at load segment 0: segment words
+    are link segments (the sweep's and the translator's bytes)."""
+    image = image_file(ref)
+    ovls = ovls if ovls is not None else overlays(ref)
+    stubs = {o.stub: o for o in ovls}
+    data = bytearray(image)
+    for o in ovls:
+        data[o.code:o.code + o.size] = overlay_code(o, 0, image, stubs)
+    return bytes(data)
+
+
+@dataclass
+class CodeRange:
+    """Bytes that run with one CS rule: the root (CS = the highest root code segment at or
+    below), an overlay (CS = `base`, IP 0 at `lo`)."""
+    name: str                   # UW.EXE, O5AB9 (the overlay's stub segment)
+    module: str
+    lo: int
+    hi: int
+    base: int | None            # CS link paragraph; None for the root's segment rule
+
+    def has(self, off: int) -> bool:
+        return self.lo <= off < self.hi
+
+
+def code_ranges(ref: Path = REF, ovls: list[Overlay] | None = None) -> list[CodeRange]:
+    """The root and the overlays; an overlay runs at a run-time buffer segment, its CS here
+    is the paragraph of its image offset, so IP 0 is its first byte."""
+    ovls = ovls if ovls is not None else overlays(ref)
+    out = [CodeRange(ROOT, ROOT, 0, ROOT_CODE_END, None)]
+    for o in ovls:
+        assert o.code % 16 == 0, f"overlay {o.stub:05X} code not paragraph-aligned"
+        out.append(CodeRange(f"O{o.stub // 16:04X}", ROOT, o.code, o.code + o.size, o.code >> 4))
+    return out
+
+
+def module_path(name: str, ref: Path = REF) -> Path:
+    return ref / name if name == ROOT else module_file(ref, name)
+
+
+def load_modules(ref: Path = REF) -> dict[str, Module]:
+    """UW.EXE: the root and its overlays in one image, the overlays relocated at load
+    segment 0 (link address = image offset). The drivers join in S7e."""
+    ovls = overlays(ref)
+    _, rels, _ = mz(ref / ROOT)
+    return {ROOT: Module(ROOT, program_image(ref, ovls), 0, 0,
+                         sorted({s * 16 + o for o, s in rels} | {o.code + f for o in ovls for f in o.relocs}))}
+
+
+def entry(ref: Path = REF) -> int:
+    _, _, (cs, ip) = mz(ref / ROOT)
+    return cs * 16 + ip
+
+
+def thunks(mods: dict[str, Module]) -> list[tuple[int, str, int]]:
+    """SWOTL's PLINK thunks; VROOMM has stubs instead (S7d)."""
+    return []
+
+
+def link_owners(mods: dict[str, Module], linear: int) -> list[str]:
+    """Modules whose link range contains a link linear address."""
+    return [m.name for m in mods.values() if m.link_lo <= linear < m.link_hi]
+
+
+# The trace corpus: the milestone runs (tools/reference.py, ref/dosbox/runs/ms-*) and,
+# from S9, the host references.
+CORPUS = "ms-* host-*"
+
+
+def runs(patterns: str = CORPUS) -> list[Path]:
+    """Traces of the runs matching any of the space-separated globs."""
+    found = {p for g in patterns.split() for p in RUNS.glob(g)}
+    return sorted(p / "trace" for p in found if (p / "trace/summary.txt").exists())
+
+
+def executed(traces: list[Path]) -> dict[str, set[int]]:
+    """Union of executed instruction starts per module."""
+    out: dict[str, set[int]] = {}
+    for t in traces:
+        for f in t.glob("executed-*.bin"):
+            name = f.name[len("executed-"):-len(".bin")]
+            s = out.setdefault(name, set())
+            s.update(i for i, b in enumerate(f.read_bytes()) if b)
+    return out
+
+
+def edges(traces: list[Path]) -> set[tuple[str, int, str, int]]:
+    out = set()
+    for t in traces:
+        with (t / "edges.csv").open() as f:
+            for r in csv.DictReader(f):
+                out.add((r["from_module"], int(r["from_offset"], 16),
+                         r["to_module"], int(r["to_offset"], 16)))
+    return out
+
+
+def csv_rows(traces: list[Path], name: str) -> list[dict]:
+    rows = []
+    for t in traces:
+        p = t / name
+        if p.exists():
+            with p.open() as f:
+                for r in csv.DictReader(f):
+                    r["_run"] = t.parent.name
+                    rows.append(r)
+    return rows
+
+
+def residency(path: Path) -> list[tuple[int, int, str, int]]:
+    """(first linear, end linear, module, module offset of first) rows."""
+    with path.open() as f:
+        return [(int(r["first_para"], 16) * 16, (int(r["last_para"], 16) + 1) * 16, r["module"],
+                 int(r["module_offset"], 16)) for r in csv.DictReader(f)]
+
+
+def locate(rows: list[tuple[int, int, str, int]], linear: int) -> tuple[str, int] | None:
+    for lo, hi, mod, off in rows:
+        if lo <= linear < hi:
+            return mod, off + linear - lo
+    return None

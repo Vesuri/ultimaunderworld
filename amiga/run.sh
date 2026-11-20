@@ -22,7 +22,7 @@ mkdir -p "$DH0/c" "$DH0/s" "$DH1" "$RUN/state"
 printf 'C:SetPatch QUIET\ncd dh1:\nUw %s\n' "${UW_ARGS:-}" > "$DH0/s/startup-sequence"
 cp -f "$SETPATCH" "$DH0/c/SetPatch"
 cp -f "$EXE" "$DH1/Uw"
-rsync -a --exclude '*.pdf' ../ref/WING2/ "$DH1/" && chmod -R u+w "$DH1"  # the game directory C:\WING2
+rsync -a ../tmp/dos/installed/UW/ "$DH1/" && chmod -R u+w "$DH1"  # the pinned install (make dos-install)
 # A resumed .uss saved by a halted GDB session makes any build look frozen.
 rm -f "$RUN"/state/*.uss
 

@@ -32,6 +32,16 @@ help:
 	@echo 'make dos-shot M=..  the same, with a PNG of each snapshot'
 	@echo 'make dos-frame-time the 3D view'"'"'s frame cost at 12000 and 24000 cycles (docs/feasibility.md)'
 	@echo 'make test-dos       the reference tooling checks and their plants'
+	@echo 'make gen            translate the in-scope modules into build/gen (none before S8)'
+	@echo 'make gen-check      generated headers, digests and byte-identical regeneration'
+	@echo 'make lint           no guest-address names in hand-written code'
+	@echo 'make test           lint, decoder, x86 and 68020 differentials, guards, unit tests, host smoke'
+	@echo 'make test-sabotage  the plants of the differentials and the smokes'
+	@echo 'make host           the host image for Unicorn 68020: build/host/uw.elf'
+	@echo 'make amiga          the Amiga image amiga/out/Uw.exe; make smoke boots and quits it'
+	@echo 'make status         every check (tests/checks.csv): green, red, stale or never'
+	@echo 'make check-run      run what is not green and store it (TIER=, NAMES=, FRESH=1)'
+	@echo 'make check-audit    re-run stamped green checks from scratch (SAMPLE=3)'
 
 verify-input:
 	@shasum -a 256 -c manifest/originals.sha256
@@ -115,3 +125,133 @@ t-sab-frame-time:
 
 t-sab-image-proof:
 	$(call RUN,sabotage-image-proof,python3 tests/test_image_proof.py)
+
+# --- The translator, its tests and the builds (Wing Commander 2 bd4f356, docs/upstream.md) ---
+.PHONY: gen gen-check lint test test-sabotage host amiga smoke size
+
+PYTHON ?= python3
+gen:
+	@$(NICE) $(PYTHON) -m translator.gen
+
+gen-check:
+	@$(NICE) $(PYTHON) -m translator.check gen --regen
+
+lint:
+	@$(NICE) $(PYTHON) -m translator.check lint
+
+# Unit tests (docs/upstream.md lists the imported ones not yet here and why).
+UNIT_TESTS = test_align test_align_convergence test_amiga_input test_block_boundary \
+	test_byteorder_entries test_carry_entries test_compact test_cost_meter \
+	test_display_queue test_fixture_inputs test_fm_allocation \
+	test_fm_cache test_fm_envelope test_fm_phase test_fm_quality test_fm_render \
+	test_gate_runner test_helper_branches test_hunk_size test_joystick_events \
+	test_joystick_link test_joystick_replay test_jump_fusion test_key_release \
+	test_m68k_assembly test_next_branch test_oracle_boundary test_oracle_exception_writes \
+	test_reglive test_rep_lowering test_rep_replay test_replay_chords test_replay_events \
+	test_replay_run_isolation test_smc_flow
+# The differential corpora: "forms" and "blocks" come from the game's code and are empty
+# until S8 puts modules in scope; "space" and "boundary" are synthetic.
+X86_SHARDS = space.0/1 boundary.0/1
+SHARDS = space.0/1 boundary.0/1
+BLOCK_SHARDS ?= 1   # the synthetic predecessor cases only, until S8 brings generated blocks
+BLOCK_TESTS = $(foreach k,$(shell seq 0 $$(($(BLOCK_SHARDS)-1))),t-blocks.$(k)-of-$(BLOCK_SHARDS))
+TESTS = t-lint t-decode t-guards t-checks t-host-smoke $(BLOCK_TESTS) $(subst /,-of-,$(X86_SHARDS:%=t-x86-%)) \
+	$(subst /,-of-,$(SHARDS:%=t-m68k-%)) $(UNIT_TESTS:%=t-unit-%)
+
+test: gen-check build/host/uw.elf
+	@$(MAKE) -s -k -j$(JOBS) $(TESTS)
+
+SAB_TESTS = t-sab-x86 t-sab-m68k t-sab-host-smoke t-sab-smoke
+# One at a time: the x86 and 68020 plants each run UW_JOBS processes themselves.
+test-sabotage: gen-check build/host/uw.elf
+	@$(MAKE) -s -k $(SAB_TESTS)
+
+t-lint:
+	$(call RUN,lint,$(PYTHON) -m translator.check lint)
+t-decode:
+	$(call RUN,decode,$(PYTHON) tests/test_decode.py)
+t-blocks.%:
+	$(call RUN,blocks.$*,$(PYTHON) tests/m68k_blocks.py --shard $(subst -of-,/,$*))
+t-guards:
+	$(call RUN,guards,$(PYTHON) tests/test_guards.py)
+CORPUS = $(word 1,$(subst ., ,$*))
+SHARD = $(subst -of-,/,$(word 2,$(subst ., ,$*)))
+t-x86-%:
+	$(call RUN,x86-$*,$(PYTHON) tests/x86_diff.py --only $(CORPUS) --shard $(SHARD))
+t-m68k-%:
+	$(call RUN,m68k-$*,$(PYTHON) tests/m68k_diff.py --only $(CORPUS) --shard $(SHARD))
+# its x86 side is reused by the sabotage plants (tests/m68k_sabotage.py)
+t-m68k-boundary.0-of-1:
+	$(call RUN,m68k-boundary.0-of-1,$(PYTHON) tests/m68k_diff.py --only boundary --shard 0/1 \
+		--record tmp/test/x86-side-boundary.pkl)
+t-unit-%:
+	$(call RUN,$*,$(PYTHON) tests/$*.py)
+t-sab-x86:
+	$(call RUN,sabotage-x86,$(PYTHON) tests/x86_sabotage.py)
+t-sab-m68k:
+	$(call RUN,sabotage-m68k,$(PYTHON) tests/m68k_sabotage.py)
+t-sab-irq:
+	$(call RUN,sabotage-irq,$(PYTHON) tests/test_irq_footprint.py --sabotage)
+
+# The host image: the generated program and the runtime for Unicorn 68020 (tests/host_run.py).
+AMIGA_TOOLCHAIN ?= $(HOME)/.local/opt
+VASM     ?= $(HOME)/.local/vasmm68k_mot
+CROSS    = $(AMIGA_TOOLCHAIN)/bin/m68k-amiga-elf-
+VASMELF  = $(VASM) -quiet -m68020 -Felf -x -nowarn=62
+RT_CFLAGS = -m68020 -O2 -ffreestanding -nostdlib -fomit-frame-pointer \
+	-fno-tree-loop-distribute-patterns -Wall -Wextra -Werror -Isrc/runtime -DUW_SYNC
+RUNTIME_C = $(wildcard src/runtime/*.c)
+HOST_OBJ = build/host/host_s.o build/host/host.o build/host/rt_entry.o \
+	$(patsubst src/runtime/%.c,build/host/%.o,$(RUNTIME_C)) build/host/program.o
+
+build/host/program.o: build/gen/program.s $(wildcard build/gen/*.s)
+	@mkdir -p $(dir $@)
+	cd build/gen && $(VASMELF) -DUW_SYNC=1 -o ../host/program.o program.s
+build/host/rt_entry.o: src/runtime/rt_entry.s
+	@mkdir -p $(dir $@)
+	$(VASMELF) -Isrc/runtime -o $@ $<
+build/host/host_s.o: src/platform/host/host.s
+	@mkdir -p $(dir $@)
+	$(VASMELF) -o $@ $<
+build/host/host.o: src/platform/host/host.c src/runtime/runtime.h src/runtime/platform.h
+	@mkdir -p $(dir $@)
+	$(CROSS)gcc $(RT_CFLAGS) -c -o $@ $<
+build/host/%.o: src/runtime/%.c src/runtime/runtime.h src/runtime/platform.h
+	@mkdir -p $(dir $@)
+	$(CROSS)gcc $(RT_CFLAGS) -c -o $@ $<
+build/host/uw.elf: $(HOST_OBJ)
+	$(CROSS)ld -Ttext=0x10000 -e _start -o $@ $(HOST_OBJ)
+
+host: gen-check build/host/uw.elf
+
+amiga: gen-check
+	@$(ENV) $(MAKE) -C amiga
+
+GATE_LAUNCH = $(PYTHON) "$(CURDIR)/tools/gate_launch.py"
+smoke: amiga
+	@$(ENV) $(NICE) $(GATE_LAUNCH) amiga/debug.sh "" "$(CURDIR)/amiga/diag_smoke.gdb" | grep '^UW_SMOKE_OK'
+
+size: amiga
+	@$(PYTHON) tools/hunk_size.py amiga/out/Uw.exe
+t-host-smoke: build/host/uw.elf
+	$(call RUN,host-smoke,$(PYTHON) tests/host_smoke.py)
+t-sab-host-smoke: build/host/uw.elf
+	$(call RUN,sabotage-host-smoke,$(PYTHON) tests/host_smoke.py --sabotage)
+t-sab-smoke:
+	$(call RUN,sabotage-smoke,$(PYTHON) tests/test_amiga_smoke.py)
+t-checks:
+	$(call RUN,checks,$(PYTHON) tests/test_checks.py)
+
+# The tiered check runner (tools/checks.py, tests/checks.csv; port plan rule 6): stored
+# results by input hash. TIER=0 or 1 limits a run; NAMES= picks checks; FRESH=1 ignores the
+# store. Tier 2 (phase gates, releases): make check-run FRESH=1, then make check-audit.
+.PHONY: status check-run check-audit print-checks
+status:
+	@$(PYTHON) tools/checks.py status $(if $(TIER),--tier $(TIER))
+check-run: gen-check build/host/uw.elf
+	@$(NICE) $(PYTHON) tools/checks.py run $(if $(TIER),--tier $(TIER)) $(if $(FRESH),--fresh) $(NAMES)
+check-audit: gen-check build/host/uw.elf
+	@$(NICE) $(PYTHON) tools/checks.py audit --sample $(or $(SAMPLE),3)
+# Every check target the Makefile runs (tests/test_checks.py holds the registry to it).
+print-checks:
+	@echo $(TESTS) $(SAB_TESTS) $(DOS_TESTS)

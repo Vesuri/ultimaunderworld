@@ -2,14 +2,14 @@
 
 Amiga port of Ultima Underworld: The Stygian Abyss, from the owner's four-floppy DOS
 release. Current state: project setup, the disk inventory (`make inspect`,
-`docs/source-inventory.md`), the port plan (`docs/port-plan.md`) with its step IDs, decision
-D1 (`docs/design.md`), the pinned reference DOSBox-X, and the scripted install, AdLib
-configuration and play copy of the original (`make dos-install`, `dos-configure`, `dos-play`;
-`make test-dos`), and reference milestones m00–m40 from the entry to a save, its reload, the
-first steps, inventory, the map, a cut scene, a swing, the fight with a rat, a key on a
-locked door, a conversation and the walk to the stairs down to level 2 (`make
-dos-reference`, `reference/milestones.csv`), and decision 2 from the measured frame cost
-(`docs/feasibility.md`). No port code yet. Read `docs/open-work.md` first.
+`docs/source-inventory.md`), the port plan (`docs/port-plan.md`) with its step IDs, decisions
+1 and 2 (`docs/design.md`, `docs/feasibility.md`), the pinned reference DOSBox-X, the scripted
+install, AdLib configuration and play copy of the original (`make dos-install`,
+`dos-configure`, `dos-play`; `make test-dos`), reference milestones m00–m40 from the entry to
+the walk down to level 2 (`make dos-reference`, `reference/milestones.csv`), and the import
+(S4): Wing Commander 2's translator, runtime, host and Amiga layers with an empty scope
+(`make gen`, `test`, `test-sabotage`, `host`, `amiga`, `smoke`; `docs/upstream.md`) and the
+tiered check runner (`make status`). No module is translated yet. Read `docs/open-work.md` first.
 
 ## Rules
 
@@ -62,8 +62,34 @@ dos-reference`, `reference/milestones.csv`), and decision 2 from the measured fr
 - Owner decisions live in `docs/design.md` and change only with owner authorization. Ask
   at genuine decision points; proceed on documented defaults otherwise.
 
-The donor's translator rules and phase gates are copied into this file and
-`docs/phases.md` in P0, once the owner has chosen the approach (open work).
+## Translator rules
+
+From Wing Commander 2 `bd4f356` (and SWOTL before it), unchanged:
+
+- Guest code reaches the Amiga only as translator output. Never hand-port a guest routine
+  to C or assembly, never edit generated files (`build/gen/`), never fix output by hand:
+  fix the translator or `annotations/` and regenerate (`make gen-check`: headers, digests
+  and byte-identical regeneration).
+- Hand-written code is the runtime and platform layer only, named by surface item, never
+  by guest address (`make lint`). A native replacement of a guest routine needs the
+  owner's per-routine authorization and an `annotations/hle.csv` row with its reason and
+  oracle.
+- Phase gates (`docs/phases.md`; the steps in `docs/port-plan.md`) are hard: no work of a
+  phase is committed before the previous gate passes. A milestone counts only if its
+  pixels come from generated code.
+- The original is the ground truth: the host and Amiga builds are never compared only with
+  each other or with themselves.
+- Verify the least that settles a change, as fast as it can be settled: checks stop at
+  their first failure (host lockstep stops at the first difference and on a stall); a
+  translator change whose generated bodies are unchanged (the sorted `; body` lines) runs
+  no lockstep; plants run when the check they test changes, at the shortest milestone
+  where they fire; a poll-point change finds every row in one `--stale-polls` pass, then
+  re-records once; every milestone runs only at a phase gate.
+- `make status` first: a green check for unchanged declared inputs stands (`tools/checks.py`,
+  `tests/checks.csv`). A new check gets its registry row, with every input it reads, in the
+  commit that adds it; the stamp audit (`make check-audit`) at each gate is the control.
+- Before building a runtime surface, harness feature or translator feature, check the
+  donors' newer commits (Wing Commander 2, X-Wing, SWOTL) and start from theirs.
 
 ## Validation scope
 
@@ -83,6 +109,10 @@ The donor's translator rules and phase gates are copied into this file and
 | `docs/port-plan.md` | before any step: the steps with their tracks, budgets and exits, the donors, the rules that save calendar time, the commands for running the original, and what to settle about this game |
 | `docs/source-inventory.md` | anything about the supplied archive, disks and their contents |
 | `docs/feasibility.md` | the original's measured frame cost and memory, and the target estimates (decision 2) |
+| `docs/upstream.md` | changing a file imported from a donor: its row, the deferred tests |
+| `docs/phases.md`, `docs/translator-design.md`, `docs/translation-lessons.md`, `docs/x86-notes.md`, `docs/vroomm.md` | translator work (the donors' contracts; facts theirs until re-derived) |
+| `docs/amiga-arch.md`, `docs/amiga-lessons.md`, `docs/headless-fsuae.md`, `docs/toolchain.md`, `src/platform/amiga/framework/README.md` | Amiga platform work |
+| `docs/irq-plan.md`, `docs/pointer-plan.md`, `docs/sound-plan.md`, `docs/speed-plan.md`, `docs/perf-method.md`, `docs/native-plan.md`, `docs/native-compute.md`, `docs/method-lessons.md` | interrupts, the pointer, sound, speed, native routines (the donors' methods) |
 
 ## Shared guidance
 

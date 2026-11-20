@@ -148,7 +148,7 @@ def plant(k: int) -> int:
 
 def main() -> int:
     missed = []
-    with ProcessPoolExecutor(min(len(SABOTAGE), os.cpu_count() or 1)) as pool:
+    with ProcessPoolExecutor(min(len(SABOTAGE), int(os.environ.get("UW_JOBS", 0)) or max(1, (os.cpu_count() or 3) // 3))) as pool:
         for (name, _t, _f, corpus), caught in zip(SABOTAGE, pool.map(plant, range(len(SABOTAGE)))):
             print(f"{name:28} {corpus:15} mismatches {caught}", flush=True)
             if not caught:

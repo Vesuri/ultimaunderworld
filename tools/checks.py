@@ -1,0 +1,197 @@
+#!/usr/bin/env python3
+"""The tiered check runner (port plan rule 6; make status, make check-run, make check-audit).
+
+Every check is a row of tests/checks.csv: its name (the Makefile target t-NAME, or the
+row's `command`), its tier, its declared inputs and `serial` (run alone, after the
+others). A run stores the result under the SHA-256 of those inputs in
+tmp/checks/NAME.json. A check is then
+
+  green   stored as passing for the current inputs,
+  red     stored as failing for the current inputs,
+  stale   stored for other inputs (a declared input changed since),
+  never   not run since the store was made.
+
+  checks.py status [--tier N]             every check with its state and input hash
+  checks.py run [--tier N] [--fresh] [NAME ...]
+                                          run what is not green (--fresh: everything named),
+                                          UW_JOBS at a time, and store each result
+  checks.py audit [--sample K] [--seed S] re-run K stamped green checks from scratch; any
+                                          that is not green again fails the audit (a missing
+                                          input declaration: the control of rule 6)
+
+Inputs are space-separated globs relative to the repository (`**` recurses), `~/...` paths
+outside it (tool binaries), and @group names from tests/check-groups.csv. A glob that
+matches nothing is an error, so a declaration cannot silently go empty. Tier 0 is the
+per-edit set, tier 1 the per-commit set; tier 2 is `run --fresh` of everything plus an
+audit.
+"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import hashlib
+import json
+import os
+import random
+import subprocess
+import sys
+import time
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parent.parent
+
+
+class Registry:
+    def __init__(self, root: Path = REPO, checks: Path | None = None, groups: Path | None = None,
+                 store: Path | None = None):
+        self.root = root
+        self.store = store or root / "tmp/checks"
+        with (groups or root / "tests/check-groups.csv").open() as f:
+            self.groups = {r["group"]: r["inputs"].split() for r in csv.DictReader(f)}
+        with (checks or root / "tests/checks.csv").open() as f:
+            self.rows = {r["name"]: r for r in csv.DictReader(f)}
+
+    def command(self, name: str) -> str:
+        return self.rows[name].get("command") or f"make -s t-{name}"
+
+    def patterns(self, name: str) -> list[str]:
+        out, todo, seen = [], list(self.rows[name]["inputs"].split()), set()
+        while todo:
+            p = todo.pop(0)
+            if p.startswith("@"):
+                if p in seen:
+                    continue
+                seen.add(p)
+                if p[1:] not in self.groups:
+                    raise SystemExit(f"CHECKS FAIL: {name}: unknown group {p}")
+                todo[:0] = self.groups[p[1:]]
+            else:
+                out.append(p)
+        return out
+
+    def files(self, name: str) -> list[Path]:
+        found: set[Path] = set()
+        for p in self.patterns(name):
+            if p.startswith("~/"):
+                hits = [Path(p).expanduser()] if Path(p).expanduser().exists() else []
+            else:
+                hits = [h for h in self.root.glob(p) if h.is_file() and "__pycache__" not in h.parts]
+            if not hits:
+                raise SystemExit(f"CHECKS FAIL: {name}: input {p} matches no file")
+            found.update(hits)
+        return sorted(found)
+
+    def digest(self, name: str) -> str:
+        h = hashlib.sha256(self.command(name).encode() + b"\0")
+        for f in self.files(name):
+            rel = str(f.relative_to(self.root)) if f.is_relative_to(self.root) else str(f)
+            h.update(rel.encode() + b"\0" + hashlib.sha256(f.read_bytes()).digest())
+        return h.hexdigest()
+
+    def stamp(self, name: str) -> dict | None:
+        p = self.store / f"{name}.json"
+        return json.loads(p.read_text()) if p.exists() else None
+
+    def state(self, name: str) -> tuple[str, str]:
+        d, s = self.digest(name), self.stamp(name)
+        if s is None:
+            return "never", d
+        if s["inputs"] != d:
+            return "stale", d
+        return ("green" if s["ok"] else "red"), d
+
+    def run(self, name: str) -> bool:
+        d = self.digest(name)
+        t = time.time()
+        r = subprocess.run(["/bin/bash", "-c", self.command(name)], cwd=self.root, text=True,
+                           capture_output=True)
+        ok = r.returncode == 0
+        self.store.mkdir(parents=True, exist_ok=True)
+        log = self.store / f"{name}.log"
+        log.write_text(r.stdout + r.stderr)
+        # Stamped under the inputs seen before the run: an input the check itself rewrites
+        # leaves it stale, never falsely green.
+        (self.store / f"{name}.json").write_text(json.dumps(
+            {"inputs": d, "ok": ok, "seconds": round(time.time() - t, 1), "when": int(t)}))
+        return ok
+
+    def select(self, names: list[str], tier: int | None) -> list[str]:
+        for n in names:
+            if n not in self.rows:
+                raise SystemExit(f"CHECKS FAIL: no check {n} in the registry")
+        out = names or list(self.rows)
+        return [n for n in out if tier is None or int(self.rows[n]["tier"]) <= tier]
+
+
+def jobs() -> int:
+    return max(1, int(os.environ.get("UW_JOBS") or (os.cpu_count() or 3) // 3))
+
+
+def main(argv: list[str] | None = None, reg: Registry | None = None) -> int:
+    ap = argparse.ArgumentParser()
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    s = sub.add_parser("status")
+    s.add_argument("--tier", type=int)
+    r = sub.add_parser("run")
+    r.add_argument("names", nargs="*")
+    r.add_argument("--tier", type=int)
+    r.add_argument("--fresh", action="store_true")
+    a = sub.add_parser("audit")
+    a.add_argument("--sample", type=int, default=3)
+    a.add_argument("--seed", type=int)
+    args = ap.parse_args(argv)
+    reg = reg or Registry()
+
+    if args.cmd == "status":
+        names = reg.select([], args.tier)
+        counts: dict[str, int] = {}
+        for n in names:
+            st, d = reg.state(n)
+            counts[st] = counts.get(st, 0) + 1
+            print(f"{st:6} {n:32} tier {reg.rows[n]['tier']}  {d[:12]}")
+        print("STATUS " + ", ".join(f"{k} {v}" for k, v in sorted(counts.items())) + f" of {len(names)}")
+        return 0
+
+    if args.cmd == "run":
+        names = reg.select(args.names, args.tier)
+        todo = [n for n in names if args.fresh or reg.state(n)[0] != "green"]
+        for n in names:
+            if n not in todo:
+                print(f"green  {n} (stored)")
+        # serial checks (the column `serial`: plants that edit shared state, such as the
+        # DOSBox-X tree) run alone after the others
+        alone = [n for n in todo if reg.rows[n].get("serial")]
+        together = [n for n in todo if n not in alone]
+        with ThreadPoolExecutor(jobs()) as pool:
+            results = dict(zip(together, pool.map(reg.run, together)))
+        results.update({n: reg.run(n) for n in alone})
+        for n in todo:
+            print(f"{'ok   ' if results[n] else 'FAIL '} {n}" + ("" if results[n] else f" ({reg.store / (n + '.log')})"))
+        bad = [n for n in todo if not results[n]]
+        print(f"CHECKS {'PASS' if not bad else 'FAIL'}: {len(todo)} run, {len(names) - len(todo)} stored green"
+              + (f", {len(bad)} failed" if bad else ""))
+        return 1 if bad else 0
+
+    green = [n for n in reg.rows if reg.state(n)[0] == "green"]
+    if not green:
+        print("AUDIT FAIL: no stamped green check to audit")
+        return 1
+    rng = random.Random(args.seed)
+    sample = rng.sample(green, min(args.sample, len(green)))
+    alone = [n for n in sample if reg.rows[n].get("serial")]
+    with ThreadPoolExecutor(jobs()) as pool:
+        again = dict(zip([n for n in sample if n not in alone],
+                         pool.map(reg.run, [n for n in sample if n not in alone])))
+    again.update({n: reg.run(n) for n in alone})
+    bad = [n for n in sample if not again[n]]
+    for n in sample:
+        print(f"{'agrees  ' if again[n] else 'DISAGREES'} {n}")
+    print(f"AUDIT {'PASS' if not bad else 'FAIL'}: {len(sample)} re-run"
+          + (f"; stamped green but now failing: {', '.join(bad)} (an undeclared input)" if bad else ""))
+    return 1 if bad else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

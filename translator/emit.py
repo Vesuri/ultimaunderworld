@@ -41,10 +41,10 @@ from .flags import ALL, plan, transfer
 from .lower import GREG, LOADSEG, MIRROR, Ctx, LowerError, hx
 
 M = image.M
-TAG = {"WC2.EXE": "R", "TM.DRV": "TM", "SUPERTM.DRV": "STM", "STRAX.DRV": "SX"}
-# Each driver's run-time paragraph above the load segment (MEASURED, docs/drivers.md:
-# every trace loads it there, once; a driver elsewhere matches no row and stops)
-DRIVER_SEG = {"TM.DRV": 0x3CE9, "SUPERTM.DRV": 0x3FCB, "STRAX.DRV": 0x4723}
+TAG = {"UW.EXE": "R"}   # the drivers get theirs in S7e
+# Each driver's run-time paragraph above the load segment (WC2: MEASURED in every trace;
+# a driver elsewhere matches no row and stops). UW's drivers: S7e.
+DRIVER_SEG: dict[str, int] = {}
 RET, UNKNOWN, SMC = "ret", "unknown", "smc"
 TERMINAL = {"jmp", "jmpf", "ret", "retf", "iret", "hlt"}
 RUNTIME = ("rt_int", "rt_irq", "rt_fault", "rt_halt", "rt_trap", "rt_in8", "rt_in16", "rt_out8", "rt_out16",
@@ -66,15 +66,15 @@ POINTER_NAMES = ("x", "y", "width", "height", "hot_x", "hot_y", "image", "x_min"
 def pointer_guest() -> list[int]:
     rows = image.rows("pointer.csv")
     if not rows:
-        return [0] * len(POINTER_NAMES)  # WC2: no pointer state annotated yet (P6); never read
+        return [0] * len(POINTER_NAMES)  # no pointer state annotated yet (S10); never read
     if tuple(r["name"] for r in rows) != POINTER_NAMES:
         raise LowerError(f"pointer.csv: names must be {', '.join(POINTER_NAMES)} in order")
     return [int(r["offset"], 16) for r in rows]
 
 
-# D9: modules whose stores to A000h mark rows. TM.DRV and SUPERTM.DRV draw; WC2.EXE's
-# own writer sites and the frame boundary are port-plan P6 (docs/external-surface.md, VGA).
-VRAM_MODULES = ("TM.DRV", "SUPERTM.DRV")
+# D9: modules whose stores to A000h mark rows (WC2: its two graphics drivers). UW's writer
+# sites and its frame boundary: S7c and S7h.
+VRAM_MODULES: tuple[str, ...] = ()
 
 
 def retried(i) -> bool:

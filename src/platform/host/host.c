@@ -13,6 +13,11 @@ void rt_run_guest(void);
 
 void host_main(void)
 {
+    if (!dispatch_count) {
+        /* No translated program yet (S4 until S8): boot and quit (tests/host_smoke.py). */
+        plat_log("UW_EMPTY no translated program");
+        plat_exit(0);
+    }
     rt_pointer_sprite = 1;      /* the harness models the sprites (tests/host_run.py) */
     rt_start(HOST_BLOCK);
     rt_run_guest();

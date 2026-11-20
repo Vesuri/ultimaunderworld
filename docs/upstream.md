@@ -1,0 +1,98 @@
+# Upstream
+
+Where the translator, runtime, host and Amiga layers, tests, tools and contract docs came
+from, and every local change since, so fixes can move between the ports (S4,
+[port plan](port-plan.md#donors)). The donors' commits are in `manifest/references.tsv`.
+Paths are the same in both repositories unless a row says otherwise. Each copied code file
+starts with a one-line provenance comment; each copied doc carries a banner.
+
+## Imported
+
+| Donor | Commit | Paths | Treatment |
+|---|---|---|---|
+| Wing Commander 2 | `3115328` here, from `bd4f356` | `translator/`, `src/main.cpp`, `src/runtime/`, `src/platform/host/`, `src/platform/amiga/` (with WC2's vendored `framework/`, its README says why), the generic `tests/` and `tools/`, the `amiga/` launchers, probes and `Makefile` | copied as is with a provenance line (none in `framework/README.md` and `tools/cost_model.json`, which take no comment) |
+| Wing Commander 2 | `3115328` | `annotations/*.csv` | header line only; every row is re-derived for this game |
+| Wing Commander 2 | `a2a85ea` | `docs/`: `translator-design`, `translation-lessons`, `x86-notes`, `vroomm`, `irq-plan`, `pointer-plan`, `sound-plan`, `native-compute`, `amiga-arch`, `amiga-lessons`, `headless-fsuae`, `toolchain`, `phases`, `method-lessons` | copied with a banner: the rules apply, the facts are WC2's (or SWOTL's) until re-derived |
+| Secret Weapons of the Luftwaffe | `14ac81f`, from `b6fbf17` | `src/platform/amiga/fm_paula.{c,h}`, `tools/fm_check.cpp`, `tests/test_fm_render.py`, `tests/test_fm_envelope.py` | over WC2's older copies (SWOTL's later re-hoster: additive loops at both operators' levels, aligned globals; fm_check's shallow vibrato and released channels) |
+| Secret Weapons of the Luftwaffe | `14ac81f` | `docs/speed-plan.md`, `perf-method.md`, `native-plan.md` | with a banner |
+| X-Wing | `bfb6043`, from `4094375` | `translator/gen.py` | `b949d7f`: `hle.csv`'s reason and oracle digested as presence only |
+
+Already here before S4, from the same donors (their rows are the files' own provenance
+lines): the DOS reference tooling (`tools/pc_run.py`, `reference.py`, `seeds.py`,
+`dos_reference.py`, `snap_png.py`, `build_dosbox_x*.sh`, `dosbox_x.py`, the patches; X-Wing
+`4094375`), `tools/bc_exe.py`, and the loader model and image proof (`tools/uw_model.py`,
+`load_image.py`; WC2 `bd4f356`).
+
+## X-Wing's translator after WC2's merge
+
+X-Wing's translator commits after `49b792b`, the last one WC2 merged, read against WC2
+`bd4f356`:
+
+| X-Wing | What | Here |
+|---|---|---|
+| `b949d7f` | `hle.csv` prose columns digested as presence only | taken |
+| `13b7086` | lazy EMS frame pages from WC2, with two fixes: `rt_ems_touch` for accesses that miss the frame; the divide lowering keeps a guard stub already in cold | WC2 has both |
+| `928cab5` | far targets two overlays share go to `rt_dispatch_far` | not needed: WC2 sends overlay targets to `rt_dispatch_far` through dynamic CS, so its compare chains have no shared keys |
+| `423b2dd`, `62eee0b` | data tables, far pointers and functions after a RETF found statically (`data-tables.csv`, `code-pointers.csv`) | S7f takes them if this game's indirect sites need them |
+| `5f720a2` | copy-free EMS: listed code guards its DS accesses (an owner decision there) | S9d, if this game's code runs with DS in the frame |
+| `6e1e46b` | a driver's far callback proved at interrupt level | S9c, if this game's driver calls back |
+| `b7c8a8c` | gate 6 bookkeeping | — |
+
+## Not imported
+
+| WC2 path | Why |
+|---|---|
+| `tools/wc2_model.py` | the game model: its generic parts are in `tools/uw_model.py` (below) |
+| `tools/wc_compare.py`, `origin_pak.py`, `extract_originals.sh`, `pc_install.sh`, `tests/test_load_image.py`, `tests/audit.csv` | WC2's game, data and installer |
+| `tools/pc_run.py`, `reference.py`, `snap_png.py`, `frame_time.py`, `load_image.py`, `bc_exe.py`, `_amigaxdev.py`, `build_dosbox_x.sh`, `tools/patches/`, `amiga/env.sh` | this repository's own, from X-Wing and WC2 before S4 |
+| `whdload/`, `release/`, `tools/package_release.py`, `check_release.py`, `test_release_installer.py`, `test_whdload.py`, `tool_icon.py`, `tools/install-data/` | the release set: S12 takes it from WC2 or X-Wing |
+| `docs/`: `external-surface`, `drivers`, `indirect-coverage`, `wc1-wc2-comparison`, `pc-reference-loop`, `release`, `whdload`, `design`, `port-plan`, `open-work`, `source-inventory`, `feasibility` | WC2's own findings, plan and state; links into them in the copied docs stay until those docs are adapted |
+
+## Imported tests not yet in `make test`
+
+Copied because their harness is generic; each needs what the named step brings (MEASURED in
+S4: every one fails before it, for the reason given). Each enters `make test` and
+`tests/checks.csv` in that step.
+
+| Tests | Need | Step |
+|---|---|---|
+| `test_cell_cache`, `test_dos_sda`, `test_dos_search`, `test_ems`, `test_far_return_protocol`, `test_file_dates`, `test_host_launch`, `test_irq_in_service`, `test_mouse_irq`, `test_interrupt_frame_mask`, `test_key_chords`, `test_keyboard_prefix` | `host_run.Host` runs generated guest code (its code range is the first guest label to `load_segment`): a module in scope | S8, S9a |
+| `test_pointer_model` | the same, and the pointer rows in `annotations/pointer.csv` | S10 |
+| `test_irq_footprint` and its plants (`t-sab-irq`) | the game's interrupt handlers (`translator/irq.py` `HANDLERS`, empty) | S9c |
+| `test_replay_hooks` | WC2's hook sites; the game's own | S9b |
+| `test_undefined_flags` | WC2's `undefined-flags.csv` row | S8 |
+| `test_profile_tools` | generated guest call targets | S9e |
+| `test_audio`, `test_fm_effect_asm` | Their Finest Hour's samples and SWOTL's effect capture | S11d |
+| `test_display_palette` | its C++ extract does not compile (`Pointer` undeclared; so in SWOTL `658fc60` too): an upstream fix | S11a |
+| `test_joystick_cli`, `test_joystick_recorder` | WC2's joystick recorder in its `pc_run.py` and SWOTL's trace patch source; this game's input is the mouse and keyboard | S7c, if the game reads a joystick |
+| `m68k_sabotage` plants on the `program` and `walk` corpora | generated blocks (they print `deferred` and count neither way) | S8 |
+
+The differential corpora `forms` and `blocks` come from the game's code and are empty until
+S8; `space` and `boundary` are synthetic and run now.
+
+## Local changes
+
+One line per change to an imported file, newest last: what, files, and whether it applies
+upstream (`up`), is this port's only (`uw`) or is a rename (`ren`).
+
+| Change | Files | Kind |
+|---|---|---|
+| Rename `WC2_` → `UW_`, `Wc2` → `Uw`, `wc2-gen` → `uw-gen`, `wc2_model` → `uw_model`, `wc2.elf` → `uw.elf`, `SWOTL_FM_PAULA_H`; `Wc2.{cpp,h}` → `Uw.{cpp,h}` (`52b4224`) | 65 imported files | ren |
+| Empty scope before S8: `tools/uw_model.py` takes WC2's generic model (the module list, two empty scopes, `Module`, the code ranges, `load_modules`, the trace-corpus helpers) on UW's loader model, with UW's root code end, stub range and segment records (DERIVED from UW.EXE); no drivers until S7e | `tools/uw_model.py` | uw |
+| WC2's facts emptied: the module tags (`R` for UW.EXE only), the driver segments, the VRAM-writing modules, the interrupt handlers and their entry states | `translator/emit.py`, `translator/irq.py` | uw |
+| `tests/audit.csv`: header only | `tests/audit.csv` | uw |
+| The unit tests' synthetic fixtures name the root `UW.EXE` (the only module tag) | `tests/{test_rep_replay,test_block_boundary,test_key_release}.py` | uw |
+| `test_decode` passes on the opcode space alone while `X86_SCOPE` is empty | `tests/test_decode.py` | up (WC2 had it at its P0) |
+| Guard plant: a planted module name uses the root's (`uwexe…`) | `tests/test_guards.py` | uw |
+| The x86 oracle's debugger console is the unpatched heavy-debug DOSBox-X (`make dos-oracle`, `UW_DOSBOX_X_DEBUG_SRC`); the reference build has no debugger here | `tests/dosbox_retf.py` | uw |
+| The host entry with no dispatch rows logs `UW_EMPTY` and calls `plat_exit(0)`: the empty host build boots and quits (`tests/host_smoke.py`, new, with plants) | `src/platform/host/host.c` | up |
+| The Amiga smoke: live at 100 fields (`UW_SMOKE_LIVE`), then `UW_SMOKE_OK` at the empty image's hand-back; `EMPTY_FIELDS` and the Makefile's `PLANT_CFLAGS` for the early-quit plant (`tests/test_amiga_smoke.py`, new) | `amiga/diag_smoke.gdb`, `src/platform/amiga/amiga_platform.c`, `amiga/Makefile` | up |
+| `version.s`'s provenance line in gas's comment syntax (`|`) | `src/platform/amiga/version.s` | uw |
+| Log strings and interrupt names say `UW` | `src/platform/amiga/{Uw.cpp,amiga_platform.c}` | uw |
+| The launchers copy the pinned install (`tmp/dos/installed/UW`) | `amiga/debug.sh`, `amiga/run.sh` | uw |
+| The sabotage pools take `UW_JOBS` (a third of the cores, AGENTS.md) | `tests/x86_sabotage.py`, `tests/m68k_sabotage.py` | uw |
+
+Still WC2's facts in the imported code, re-derived in their step: the launch environment,
+BIOS data area and memory chain of `src/runtime/machine.c` and the game directory
+`C:\WING2` and `WC2.EXE` in `machine.c` and `dos.c` (S9a, from the host references); the
+cost model's coefficients (`tools/cost_model.json`, S9f).

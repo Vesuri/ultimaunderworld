@@ -979,7 +979,7 @@ def main() -> int:
     replayed = cases = 0
     held = [k for k in range(len(SABOTAGE)) if deferred(k)]
     run = sorted(set(range(len(SABOTAGE))) - set(held), key=slow_first)
-    jobs = int(os.environ.get("SABOTAGE_JOBS", 0)) or os.cpu_count() or 1   # each holds a program
+    jobs = int(os.environ.get("SABOTAGE_JOBS", 0)) or int(os.environ.get("UW_JOBS", 0)) or max(1, (os.cpu_count() or 3) // 3)   # each holds a program; a third of the cores (AGENTS.md)
     with ProcessPoolExecutor(min(len(run), jobs)) as pool:
         futures = {k: pool.submit(plant, k) for k in run}
         for k, (name, _fn, corpus) in enumerate(SABOTAGE):

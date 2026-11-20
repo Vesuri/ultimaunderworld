@@ -62,6 +62,9 @@ ifneq ($(RELEASE),)
 CCFLAGS += -DUW_RELEASE
 endif
 
+# A plant (tests/test_amiga_smoke.py): extra C defines for a planted image.
+CCFLAGS += $(PLANT_CFLAGS)
+
 # Diagnostic image is built in a separate working directory by the replay test.
 ifneq ($(REPLAY),)
 CCFLAGS += -DUW_REPLAY -I"$(REPLAY)"
