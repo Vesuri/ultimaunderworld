@@ -36,18 +36,29 @@ sbtype=sb2`, base 220h, IRQ 7, DMA 1, no `oplmode`; `pc_run.py` adds `mixer noso
   OPL register is written past detection, so no reference run plays FM music.
 - SBDIG.ADV is never loaded.
 
-Controls (15 s runs from the entry, `pc_run.py --set`):
+The cause is `pc_run.py`'s `-silent` (DERIVED from the pinned DOSBox-X source, MEASURED
+below). The option removes the Sound Blaster whatever `sbtype` says (`sblaster.cpp`:
+`if (control->opt_silent) type = SBT_NONE`). It also forces `mixer nosound`, so `--set
+'mixer nosound=false'` cannot undo it, and turns off the PC speaker, the GUS and MIDI.
+With no card, `oplmode=auto` gives no OPL. `dos_reference.py`'s own runs (the install, the
+configuration, `make dos-play`) do not pass it.
 
-| Run | Settings over `MACHINE` | 228h | SBFM bytes executed | SBDIG.ADV | DSP (226h reset, 22Ah, 22Eh) |
+Controls (15 s runs from the entry; `pc_run.py --set`, the last one a scratch copy of
+`pc_run.py` without `-silent`):
+
+| Run | Change from the reference | 228h | SBFM bytes executed | SBDIG.ADV | DSP |
 |---|---|---|---|---|---|
 | `s7-opl-nosound` | none | FFh | 206 | not loaded | — |
 | `s7-opl-sound` | `mixer nosound=false` | FFh | 206 | not loaded | — |
-| `s7-opl-opl2` | `sblaster oplmode=opl2` | 06h, then the timer test | 2354 | loaded, 122 bytes | FFh: no DSP |
-| `s7-opl-dsp` | `oplmode=opl2`, `nosound=false` | as `opl2` | 2354 | loaded, 122 bytes | FFh: no DSP |
+| `s7-opl-opl2` | `sblaster oplmode=opl2` | 06h, then the timer test | 2354 | loaded, 122 bytes | FFh: no card |
+| `s7-opl-dsp` | `oplmode=opl2`, `nosound=false` | as `opl2` | 2354 | loaded, 122 bytes | FFh: no card |
+| `s7-sb-loud` | no `-silent` | 06h, C6h | 2354 | loaded, 672 bytes | answers: speaker on (D1h), 8-bit DMA output (14h), D3h |
 
-So `oplmode=opl2` gives the FM driver its chip, and the game then loads SBDIG.ADV, whose
-DSP reset fails in every shape tried. The machine D1 names (Sound Blaster FM music and
-digitized sound) needs both; why the emulated DSP does not answer is not settled. Fixing
-the machine changes every reference run (re-recording m00–m40 and the hot-loop counts),
-so it waits for the owner ([open work](open-work.md)). Until then the map of SBFM.ADV
-covers its detection only, and SBDIG.ADV is unmapped beyond its table.
+Taking `-silent` out restores the machine D1 names: Sound Blaster FM music and digitized
+sound. It changes every reference run (the card's interrupts and DMA, and the drivers'
+paths), so m00–m40 and the counted runs are re-recorded and gate 2 re-run over them; that
+waits for the owner ([open work](open-work.md)). Until then the map of SBFM.ADV covers its
+detection only, and SBDIG.ADV is unmapped beyond its table.
+
+GOG's release (the CD version, a different `UW.EXE`; identical drivers) is configured for
+MT-32 music and Sound Blaster Pro speech in DOSBox 0.74, so it says nothing about FM.

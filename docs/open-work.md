@@ -9,12 +9,13 @@ S1–S7 are done (the reference milestones, `make dos-reference`; the frame cost
 at S12, the 0.1 alpha; S13 and S14 wait for the owner after it. `make status` shows which
 checks are green for the current inputs.
 
-- **Reference machine: no working Sound Blaster** (owner decision). Every reference run
-  reads FFh from the OPL at 228h and SBFM.ADV's detection fails, so no FM music plays;
-  `sblaster oplmode=opl2` gives the driver its chip, the game then loads SBDIG.ADV, and its
-  DSP reset still reads FFh in every shape tried ([drivers](drivers.md#the-reference-machine-has-no-working-sound-blaster)).
-  D1 names FM music and digitized sound. Fixing the machine re-records m00–m40 and the
-  counted runs, and re-runs gate 2 over them; it must come before S9's host references.
+- **Reference machine: no working Sound Blaster** (owner decision). `pc_run.py` passes
+  DOSBox-X `-silent`, which removes the Sound Blaster and forces no sound whatever the
+  machine says. Every reference run reads FFh from the OPL, so no FM music plays, and the
+  game never loads SBDIG.ADV. Without `-silent` both drivers run and the DSP answers
+  ([drivers](drivers.md#the-reference-machine-has-no-working-sound-blaster)). D1 names FM
+  music and digitized sound. The fix re-records m00–m40 and the counted runs, and re-runs
+  gate 2 over them; it must come before S9's host references.
 
   Acceptance: SBFM.ADV past detection and SBDIG.ADV's DSP answering in the reference set,
   the milestones re-recorded against their pins, `make test-map` green over them.
