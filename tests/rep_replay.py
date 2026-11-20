@@ -126,7 +126,7 @@ def host_image(labels):
     link = hashlib.sha256(digest.digest())
     for p in objects:
         link.update(p.name.encode()); link.update(p.read_bytes())
-    elf = out / f'wc2-{link.hexdigest()[:12]}.elf'
+    elf = out / f'uw-{link.hexdigest()[:12]}.elf'
     if elf.exists():
         return elf
     out.mkdir(parents=True, exist_ok=True)
@@ -150,7 +150,7 @@ def _build(out, elf, labels, objects):
         if not set(hooks) <= program.loop_heads:
             raise ValueError('REP metadata outside the original poll set')
         gen.generate(out / 'gen', program=program)
-        subprocess.run([vasm, '-quiet', '-m68020', '-Felf', '-x', '-nowarn=62', '-DWC2_SYNC=1',
+        subprocess.run([vasm, '-quiet', '-m68020', '-Felf', '-x', '-nowarn=62', '-DUW_SYNC=1',
                         '-o', str(out / 'program.part'), 'program.s'], cwd=out / 'gen', check=True)
         (out / 'program.part').rename(out / 'program.o')
     # The host hook supplies the result in the argument slot; no guest work here.
@@ -158,7 +158,7 @@ def _build(out, elf, labels, objects):
     subprocess.run([vasm, '-quiet', '-m68020', '-Felf', '-o', str(out / 'rep.o'),
                     str(out / 'rep.s')], check=True)
     toolchain = Path(os.environ.get('AMIGA_TOOLCHAIN') or Path.home() / '.local/opt')
-    for old in out.glob('wc2-*.elf'):
+    for old in out.glob('uw-*.elf'):
         old.unlink()
     subprocess.run([str(toolchain / 'bin/m68k-amiga-elf-ld'), '-Ttext=0x10000', '-e', '_start',
                     '-o', str(elf), *(str(p) for p in objects), str(out / 'program.o'),

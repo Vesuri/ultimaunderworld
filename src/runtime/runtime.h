@@ -3,8 +3,8 @@
  * ports as the DOSBox-X reference presents them) and the rt_* entries of the
  * generated-code contract (docs/translator-design.md). Platform services
  * (files, log, exit) come from platform.h. */
-#ifndef WC2_RUNTIME_H
-#define WC2_RUNTIME_H
+#ifndef UW_RUNTIME_H
+#define UW_RUNTIME_H
 
 #include <stdint.h>
 
@@ -166,7 +166,7 @@ uint8_t rt_dac_in(void);
 extern volatile uint8_t rt_present_due;
 void rt_video_refresh(void);
 void rt_video_frame(void);      /* INT 33h AX=3: the game's frame boundary */
-void rt_video_flush(void);      /* diagnostic replay only (WC2_REPLAY): pending rows shown */
+void rt_video_flush(void);      /* diagnostic replay only (UW_REPLAY): pending rows shown */
 /* Production platforms with a vertical blank counter (rt_fields) set
  * rt_frame_cap: the frame boundary returns at most once per field, so each
  * frame takes at least one field of mouse motion (translator-design D9). Sync
@@ -249,7 +249,7 @@ extern uint8_t rt_bench;
 void rt_bench_watch(void);
 
 /* input.c: the platform appends keyboard events (PC set 1 scan code, bit 7
- * break, RT_KEY_E0 for E0-prefixed keys), in sync builds (WC2_SYNC: host,
+ * break, RT_KEY_E0 for E0-prefixed keys), in sync builds (UW_SYNC: host,
  * replay, bench) one per 09h interrupt it posts; production posts none and
  * rt_int_c drains them at service entry with IF set (docs/irq-plan.md I8) */
 #define RT_KEY_RING 16

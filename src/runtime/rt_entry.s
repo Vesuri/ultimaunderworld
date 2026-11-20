@@ -91,7 +91,7 @@ G_DS	equ	1
 	xref	rt_opl_pair
 	xref	rt_irq_interrupting
 
-	ifd WC2_REPLAY
+	ifd UW_REPLAY
 	xref rt_replay_enter,rt_replay_return,replay_idle
 	endif
 
@@ -143,7 +143,7 @@ seg_check:
 ; Software interrupt: d6 = CS << 16 | vector, d7 = next IP. A machine service
 ; runs in C; a vector the guest owns runs its handler on the frame C pushed.
 rt_int:
-	ifd WC2_REPLAY
+	ifd UW_REPLAY
 	jsr rt_replay_enter
 	endif
 	addq.b	#1,rt_irq_mask		; services hold the CIA tick (machine.c)
@@ -159,7 +159,7 @@ deliver_or_return:
 	move.l	(a7)+,d7
 	bne.s	deliver_int
 rt_exit:	; back to generated code (tests/host_run.py: service returns)
-	ifd WC2_REPLAY
+	ifd UW_REPLAY
 	jsr rt_replay_return
 	endif
 	rts
@@ -174,7 +174,7 @@ deliver_int:	; a software interrupt's guest handler: its IRET may return elsewhe
 	cmp.l	(a7)+,d7
 	beq	rt_exit_guest
 	addq.l	#4,a7			; the generated caller's return: the INT is done
-	ifd WC2_REPLAY
+	ifd UW_REPLAY
 	jsr rt_replay_return
 	endif
 	bra	rt_ret_far_mismatch
@@ -190,7 +190,7 @@ deliver_guest:	; d7 = CS << 16 | IP of the pushed frame; the handler's IRET pops
 	bne	rt_ret_far_stop		; a hardware interrupt comes back where it struck
 	addq.l	#4,a7
 rt_exit_guest:
-	ifd WC2_REPLAY
+	ifd UW_REPLAY
 	jsr rt_replay_return
 	endif
 	rts
@@ -408,7 +408,7 @@ rt_key_hook_back:			; (host run: the handler returned)
 ; if one was posted.
 rt_idle:
 	movem.l	d2-d7/a2-a6,-(a7)
-	ifd WC2_REPLAY
+	ifd UW_REPLAY
 	pea	1.w			; a pass: posts the reference's next idle interrupt
 	jsr	replay_idle		; (tests/amiga_replay.c)
 	addq.l	#4,a7
@@ -426,7 +426,7 @@ rt_idle_poll:				; (host run: the reference's next idle interrupt)
 	beq.s	.none
 .deliver:
 	jsr	rt_irq
-	ifd WC2_REPLAY
+	ifd UW_REPLAY
 	movem.l	d0-d1/a0-a1,-(a7)	; the rest of the reference's group in this pass:
 	clr.l	-(a7)			; the guest registers stay live (load_regs would
 	jsr	replay_idle		; re-run seg_check), C's scratch kept

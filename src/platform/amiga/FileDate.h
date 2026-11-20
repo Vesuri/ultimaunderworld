@@ -1,6 +1,6 @@
 /* Copied from Wing Commander 2 src/platform/amiga/FileDate.h at bd4f356 (manifest/references.tsv). */
-#ifndef WC2_FILE_DATE_H
-#define WC2_FILE_DATE_H
+#ifndef UW_FILE_DATE_H
+#define UW_FILE_DATE_H
 #include <stdint.h>
 
 /* Amiga DateStamp uses local calendar days since 1978-01-01, minutes since

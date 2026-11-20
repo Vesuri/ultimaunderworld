@@ -167,7 +167,7 @@ static void exec_root(uint16_t psp_seg)
 #undef HW
 }
 
-#ifndef WC2_SYNC
+#ifndef UW_SYNC
 /* The BIOS ROM segment F000h (D11): SUPERTM.DRV's noise fill samples bit 0 of
  * its bytes at a pseudo-random F000:SI (docs/drivers.md), as a PC's ROM of the
  * period gave it code and data. Production fills it from a seeded xorshift32,
@@ -194,7 +194,7 @@ void rt_start(uint8_t *mem)
         rt_guest[k] = 0;
     }
     rt_fill(0, 0, RT_GUEST_BYTES);
-#ifndef WC2_SYNC
+#ifndef UW_SYNC
     bios_rom_noise();
 #endif
     for (uint32_t k = 0; k < sizeof vectors / sizeof vectors[0]; ++k) {
@@ -360,7 +360,7 @@ uint32_t rt_int_c(uint32_t d6, uint32_t ip)
     if (guest_vector(vector)) {
         return deliver(vector, cs, (uint16_t)ip);
     }
-#ifndef WC2_SYNC
+#ifndef UW_SYNC
     /* Production (I8): no keyboard interrupt; the keys typed since the last
      * service with IF set (no handler running) are taken at its INT, as INT
      * 09h would have taken them (with the game's INT 15h intercept). */
@@ -848,7 +848,7 @@ void rt_stop(const char *what, uint32_t a, uint32_t b)
         rt_irq_interrupting = 0;
         rt_irq_abort();
     }
-    char line[160], *p = put_str(line, "WC2_STOP ");
+    char line[160], *p = put_str(line, "UW_STOP ");
     p = put_str(p, what);
     *p++ = ' ';
     p = put_hex(p, a, 4);
@@ -861,7 +861,7 @@ void rt_stop(const char *what, uint32_t a, uint32_t b)
 
 void rt_unsupported(const char *what, uint16_t vector, uint16_t cs, uint16_t ip)
 {
-    char line[160], *p = put_str(line, "WC2_STOP unsupported ");
+    char line[160], *p = put_str(line, "UW_STOP unsupported ");
     p = put_str(p, what);
     p = put_str(p, " int ");
     p = put_hex(p, vector, 2);

@@ -2,7 +2,7 @@
 # Copied from Wing Commander 2 amiga/play_walk.sh at bd4f356 (manifest/references.tsv).
 # The flight smoke (port-plan P6b.1, P6b.3): m4's route by the game's file opens,
 # then flight with the keyboard, WC2's joystick calibration (Ctrl+J) and the
-# proportional stick (ANALOGJOYSTICK). Pass: WC2_PLAY_OK from play_walk.gdb.
+# proportional stick (ANALOGJOYSTICK). Pass: UW_PLAY_OK from play_walk.gdb.
 # - Esc held 10 fields skips the opening, each intro scene and the briefing,
 #   repeated until the next screen's file opens (uNAME): scene loads vary. The
 #   opening stops at the title's BUTTONS.V00, since Esc on the title menu quits.
@@ -12,7 +12,7 @@
 #   prompt takes keys. The personnel menu drops scripted input in about half the
 #   runs (Create missed, then an Enter there quits): open-work 23.
 # At the emulator's maximum speed, the default here; EXTRA_ARGS replaces it.
-# AMIGA_CPU=68030 or 68040. Started from its icon (debug.sh WC2_WORKBENCH): the
+# AMIGA_CPU=68030 or 68040. Started from its icon (debug.sh UW_WORKBENCH): the
 # tool types carry the script, with no Shell line limit and no ReadArgs quoting.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -30,6 +30,6 @@ keys+=',fMUSIC.A00:shot,uCAMPAIGN.S00:lmb,uMESSAGE.V00:esc*10'
 keys+=',d300:left*99,d9:right*99,d50:ctrl+j*40,d99:shot'
 keys+=',d1:ax=128,d1:ay=128,d50:jf,d99:ax=0,d1:ay=0,d50:jf,d99:ax=255,d1:ay=255,d50:jf,d99:shot'
 keys+=',d1:ay=128,d50:jf,d1:ax=0,d1500:shot,d1:quit'
-export WC2_WORKBENCH=1 WC2_TOOLTYPES="ANALOGJOYSTICK MUSIC KEYS=$keys"
+export UW_WORKBENCH=1 UW_TOOLTYPES="ANALOGJOYSTICK MUSIC KEYS=$keys"
 printf 'Diagnostic logs: %s\n' "$run"
 exec bash amiga/debug.sh "" "$PWD/amiga/play_walk.gdb"

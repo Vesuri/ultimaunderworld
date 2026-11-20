@@ -337,7 +337,7 @@ void rt_key_wait(const char *what, uint8_t vector, uint16_t cs, uint16_t ip)
     }
     uint8_t f = G_IF;
     G_IF = 1;
-#ifdef WC2_SYNC
+#ifdef UW_SYNC
     uint16_t sp = rt_r.sp;
     rt_r.sp = (uint16_t)(sp - RT_IDLE_DEPTH);    /* INT 21h's frame is at sp - 6 */
     wr16(lin(G_SS, rt_r.sp), RT_IDLE_INT28_IP);  /* DOS's INT 28h, raised after its STI */

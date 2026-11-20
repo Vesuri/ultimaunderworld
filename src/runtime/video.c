@@ -204,7 +204,7 @@ static void present(void)
     }
 }
 
-#ifdef WC2_REPLAY
+#ifdef UW_REPLAY
 /* Diagnostic replay (tests/amiga_replay.s rt_replay_done): the rows stored since
  * the last present are shown before the capture, so a milestone label inside a
  * frame compares the reference's live VGA memory with the same conversion. */

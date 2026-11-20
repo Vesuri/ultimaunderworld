@@ -27,7 +27,7 @@ from pathlib import Path
 import capstone
 from capstone import x86
 
-import wc2_model as M
+import uw_model as M
 from sweep import DRIVER_TABLE, Program
 
 sys.path.insert(0, str(M.REPO))
@@ -455,7 +455,7 @@ def drivers(corpus: Corpus, prog: Program, out: list[str]) -> None:
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--runs", default=M.CORPUS, help="tmp/pc-runs globs for the trace corpus (wc2_model.CORPUS)")
+    ap.add_argument("--runs", default=M.CORPUS, help="tmp/pc-runs globs for the trace corpus (uw_model.CORPUS)")
     ap.add_argument("--write", type=Path, help="write the markdown there (docs/external-surface.md)")
     args = ap.parse_args()
     prog = Program()

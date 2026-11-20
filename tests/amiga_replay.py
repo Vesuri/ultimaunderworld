@@ -246,20 +246,20 @@ def run(name, out, trace, work, timeout=TIMEOUT):
     template = template.replace('@LABEL@', 'rt_replay_done').replace(
         '@OUT@', os.path.relpath(capture, ROOT / 'amiga'))
     expected = json.loads((out / 'expected.json').read_text())
-    check = '\n'.join(f'if replay_{key} != {value}\n  printf "WC2_REPLAY_INCOMPLETE {key}\\n"\n  quit 1\nend'
+    check = '\n'.join(f'if replay_{key} != {value}\n  printf "UW_REPLAY_INCOMPLETE {key}\\n"\n  quit 1\nend'
                       for key, value in expected.items())
     assert 'set $bm = &amiga_bitmap' in template
     stop = '  x/s *(char **)($sp+4)\n'
     assert stop in template
     template = template.replace(stop, stop + (
-        '  printf "WC2_REPLAY_STATE a=%u b=%u services=%u interrupts=%u steps=%u reps=%u vga=%u pit=%u sb=%u\\n", '
+        '  printf "UW_REPLAY_STATE a=%u b=%u services=%u interrupts=%u steps=%u reps=%u vga=%u pit=%u sb=%u\\n", '
         '*(unsigned *)($sp+8), *(unsigned *)($sp+12), replay_services, replay_interrupts, replay_steps, '
         'replay_rep_index, replay_vga_reads, replay_pit_reads, replay_sb_blocks\n'
         '  p/x rt_r\n'
-        '  printf "WC2_REPLAY_REP service=%u hits=%u point=%u cx=%x end_cx=%x restart=%u repeat=%u offset=%u\\n", '
+        '  printf "UW_REPLAY_REP service=%u hits=%u point=%u cx=%x end_cx=%x restart=%u repeat=%u offset=%u\\n", '
         'rep_record.service, rep_record.hits, rep_record.point, rep_record.cx, rep_record.end_cx, '
         'rep_record.restart, rep_record.repeat, replay_rep_offset\n'
-        '  printf "WC2_REPLAY_VISITS %u epoch=%u\\n", visits[*(unsigned *)($sp+8)], epochs[*(unsigned *)($sp+8)]\n'))
+        '  printf "UW_REPLAY_VISITS %u epoch=%u\\n", visits[*(unsigned *)($sp+8)], epochs[*(unsigned *)($sp+8)]\n'))
     template = template.replace('set $bm = &amiga_bitmap', check + '\nset $bm = &amiga_bitmap')
     (capture / 'fixture.gdb').write_text(template)
     with socket.socket() as listener:
@@ -268,8 +268,8 @@ def run(name, out, trace, work, timeout=TIMEOUT):
     run_dir = fresh_run_directory(out)
     env = dict(os.environ, DEBUG_PORT=str(port), FSUAE_PORT_PINNED='1',
                AMIGA_CPU=os.environ.get('AMIGA_CPU', '68030'),
-               WC2_ELF=str(work / 'out/Wc2.elf'), FSUAE_RUN=os.path.relpath(run_dir, ROOT / 'amiga'),
-               FSUAE_CLAIM_STRICT='1', WC2_ARGS='',
+               UW_ELF=str(work / 'out/Uw.elf'), FSUAE_RUN=os.path.relpath(run_dir, ROOT / 'amiga'),
+               FSUAE_CLAIM_STRICT='1', UW_ARGS='',
                # The diagnostic image carries the reference (replay_data.h: the 3DAh
                # and PIT runs, 544,298 rows to m1b) beside the code, 11.4 MB at m1b:
                # with the target's 8 MB of Fast RAM it does not load ("not enough
@@ -277,7 +277,7 @@ def run(name, out, trace, work, timeout=TIMEOUT):
                # board (owner, 2026-11-10); the production image keeps the 8 MB target.
                EXTRA_ARGS='--zorro_iii_memory=32768')
     with (capture / 'gdb.log').open('w') as log:
-        command = [str(ROOT / 'amiga/debug.sh'), '', str(capture / 'fixture.gdb'), str(work / 'out/Wc2.exe')]
+        command = [str(ROOT / 'amiga/debug.sh'), '', str(capture / 'fixture.gdb'), str(work / 'out/Uw.exe')]
         process = subprocess.Popen(command, env=env, stdout=log, stderr=subprocess.STDOUT,
                                    start_new_session=True)
         try:
@@ -292,9 +292,9 @@ def run(name, out, trace, work, timeout=TIMEOUT):
                 process.wait()
             raise
     lines = (capture / 'gdb.log').read_text().splitlines()
-    if result or 'WC2_MILESTONE_OK' not in lines:
+    if result or 'UW_MILESTONE_OK' not in lines:
         raise SystemExit(f'Amiga diagnostic replay {name}: no capture (exit {result})\n' + '\n'.join(lines[-20:]))
-    regs = [line.removeprefix('WC2_REGS ') for line in lines if line.startswith('WC2_REGS ')]
+    regs = [line.removeprefix('UW_REGS ') for line in lines if line.startswith('UW_REGS ')]
     assert len(regs) == 1, regs
     (capture / 'regs.txt').write_text(regs[0])
     problems = H.check(name, timeout, capture, None, trace=trace)

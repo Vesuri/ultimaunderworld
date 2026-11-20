@@ -6,7 +6,7 @@ Output per module `build/gen/<module>.ir` (decoded IR listing) and
 `build/gen/support.s` (flag/BCD helpers) and `build/gen/program.s` (assembly root:
 state equates, runtime xrefs, module includes, dispatch table); never edited by hand
 (G1). Header: generator version, SHA-256 of the inputs (translator sources,
-tools/wc2_model.py, annotations/ with prose columns as presence only, the module file) and of the body.
+tools/uw_model.py, annotations/ with prose columns as presence only, the module file) and of the body.
 Alignment pads (R8, emit.align) are sized here: the program is assembled
 with vasm and pads grown in two-byte steps until every requested residue
 is verified in the assembled object. Nonconvergence fails generation.
@@ -36,7 +36,7 @@ from collections import Counter
 from . import cfg, emit, image, irq, support
 from .sem import lift
 
-VERSION = "wc2-gen 3 (ir, 68020)"
+VERSION = "uw-gen 3 (ir, 68020)"
 # translator/irq.py's footprint proof of WC2's handlers (INT 08h, 0Fh): it writes
 # irq-footprint.csv and gives the sync points
 IRQ_PROOF = True
@@ -53,7 +53,7 @@ M = image.M
 
 def inputs_digest(module: str) -> str:
     h = hashlib.sha256()
-    files = sorted((image.REPO / "translator").glob("*.py")) + [image.REPO / "tools/wc2_model.py"]
+    files = sorted((image.REPO / "translator").glob("*.py")) + [image.REPO / "tools/uw_model.py"]
     files += sorted(image.ANNOTATIONS.glob("*.csv"))
     if module not in (SUPPORT, PROGRAM):
         files.append(M.module_path(module))
@@ -198,7 +198,7 @@ def generate(out: Path, program: emit.Program | None = None) -> tuple[dict[str, 
     write(out, "program.s", PROGRAM, (support.equates() + prog.program_text(files)).encode())
     # the state-block equates for the native compute rows (compute_native.s)
     write(out, "equates.i", PROGRAM, support.equates().encode())
-    # D8/I8 sync points for the reference tracer (WC2_POLLS): DOSBox-X takes
+    # D8/I8 sync points for the reference tracer (UW_POLLS): DOSBox-X takes
     # hardware interrupts only there, so the host can replay them exactly
     (out / POLLS).write_text("module,offset,kind\n" + "".join(
         f"{m},0x{o:05x},{prog.sync[(m, o)]}\n" for m, o in sorted(prog.loop_heads)))

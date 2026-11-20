@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # Copied from Wing Commander 2 tests/host_run.py at bd4f356 (manifest/references.tsv).
 """Run the generated program with the runtime on Unicorn 68020 (gate 5):
-build/host/wc2.elf from the WC2.EXE entry to a reference milestone, data files
+build/host/uw.elf from the WC2.EXE entry to a reference milestone, data files
 read from the installed game directory (ref/WING2, read-only). Copied from
 X-Wing's tests/host_run.py (commit 49b792b; it adapted Secret Weapons of the
 Luftwaffe's) and adapted: WC2's reference runs and replay ports, VROOMM
@@ -65,7 +65,7 @@ import irq_monitor  # noqa: E402
 from translator import emit, image  # noqa: E402
 
 REPO = image.REPO
-ELF = REPO / "build/host/wc2.elf"
+ELF = REPO / "build/host/uw.elf"
 MEM = 0x01000000          # flat map: code, data, stack, guest RAM
 STACK_TOP = 0x00FF0000
 BLOCK = 0x00400000        # src/platform/host/host.c HOST_BLOCK
@@ -237,7 +237,7 @@ IDLE = "rt_idle_poll"   # DOS's idle wait: the reference's irq rows at module "-
 
 def idle_stacks(trace: Path) -> dict:
     """The reference's SS, SP and six stack words at each idle-wait interrupt,
-    by its index among the irq rows (dosbox-x-wc2-idle-irq.patch)."""
+    by its index among the irq rows (dosbox-x-uw-idle-irq.patch)."""
     out, k = {}, 0
     with events(trace) as f:
         for r in csv.DictReader(f):

@@ -1,6 +1,6 @@
 /* Copied from Wing Commander 2 src/platform/amiga/amiga_platform.c at bd4f356 (manifest/references.tsv). */
 /* Platform services for the runtime on AmigaOS: the game's files through
- * dos.library (each call in an I/O window of the takeover, Wc2.cpp), the
+ * dos.library (each call in an I/O window of the takeover, Uw.cpp), the
  * PIT on a CIA-B timer (none in the frame bench, argument BENCH), the
  * diagnostic key script, the music skip (off; argument MUSIC keeps it off), and the
  * run of the translated program on its own native stack. Game files are read from the current directory (the game's
@@ -19,7 +19,7 @@
 #include "platform.h"
 #include "amiga_platform.h"
 #include "FileDate.h"
-#ifdef WC2_REPLAY
+#ifdef UW_REPLAY
 #include "replay_clocks.h"
 uint16_t replay_pit_count(uint32_t ch);   /* tests/amiga_replay.c */
 uint8_t replay_vga_status(void);
@@ -206,7 +206,7 @@ int32_t plat_seek(int32_t handle, int32_t offset, int32_t whence)
 
 uint32_t plat_calendar_date(void)
 {
-#ifdef WC2_REPLAY
+#ifdef UW_REPLAY
     if (REPLAY_CALENDAR_DATE) return REPLAY_CALENDAR_DATE;
 #endif
     struct DateStamp stamp;
@@ -229,7 +229,7 @@ void plat_file_stamp(int32_t handle, uint32_t time, uint32_t date)
 
 void plat_close(int32_t handle)
 {
-#ifdef WC2_REPLAY
+#ifdef UW_REPLAY
     if (REPLAY_FILE_DATE && file_modified[handle] && !file_stamped[handle])
         plat_file_stamp(handle, REPLAY_FILE_TIME, REPLAY_FILE_DATE);
 #endif
@@ -320,7 +320,7 @@ volatile ULONG amiga_ticks = 0, amiga_ticks_async = 0;
 static ULONG cia_tick(void)
 {
     ++amiga_ticks;
-#ifndef WC2_SYNC
+#ifndef UW_SYNC
     /* Production has no poll checks (docs/irq-plan.md I8): ticks posted while
      * IRQ0 could not run go first, then this one. */
     int current = rt_irq0_ready();  /* else this tick waits behind posted ones */
@@ -381,7 +381,7 @@ static volatile UBYTE sb_due;      /* the block's IRQ 7 is not yet delivered */
 /* Blocks timed, IRQ 7 tries the runtime deferred, and the most for one block
  * (fixtures: each try is SB_RETRY E-clocks late). */
 volatile ULONG amiga_sb_blocks = 0, amiga_sb_retries = 0, amiga_sb_retry_max = 0;
-#ifndef WC2_SYNC
+#ifndef UW_SYNC
 static ULONG sb_tries;
 #endif
 
@@ -415,7 +415,7 @@ static ULONG sb_timer(void)
     if (!sb_due) {
         return 0;
     }
-#ifdef WC2_SYNC
+#ifdef UW_SYNC
     sb_due = 0;
     rt_irq_ring[rt_irq_tail % RT_IRQ_RING] = 0x0f;
     ++rt_irq_tail;
@@ -498,7 +498,7 @@ void plat_timer_rate(uint32_t divisor)
  * channel 0 only). */
 uint16_t plat_pit_count(uint32_t ch)
 {
-#ifdef WC2_REPLAY
+#ifdef UW_REPLAY
     return replay_pit_count(ch);    /* the reference's reads (tests/amiga_replay.c) */
 #else
     if (ch != 0 || cia_bit < 0) {
@@ -523,7 +523,7 @@ uint16_t plat_pit_count(uint32_t ch)
  * in the horizontal blank, around the 200-line display window. */
 uint8_t plat_vga_status(void)
 {
-#ifdef WC2_REPLAY
+#ifdef UW_REPLAY
     return replay_vga_status();     /* the reference's reads (tests/amiga_replay.c) */
 #else
     ULONG beam = *(volatile ULONG *)0xdff004;       /* VPOSR:VHPOSR */
@@ -537,7 +537,7 @@ uint8_t plat_vga_status(void)
 /* The DSP answers at once: the model's status (ports.c). */
 uint8_t plat_dsp_status(uint32_t port, uint32_t value)
 {
-#ifdef WC2_REPLAY
+#ifdef UW_REPLAY
     (void)value;
     return replay_dsp_status(port);     /* the reference's reads (tests/amiga_replay.c) */
 #else
@@ -551,7 +551,7 @@ uint8_t plat_dsp_status(uint32_t port, uint32_t value)
  * reference's and replays its IRQ 7. */
 void plat_sb_block(uint32_t linear, uint32_t length, uint32_t rate)
 {
-#ifdef WC2_REPLAY
+#ifdef UW_REPLAY
     replay_sb_block(linear, length, rate);
 #else
     if (sb_bit < 0 || rate == 0) {
@@ -933,7 +933,7 @@ static int wb_options(void)
     if (icon) {
         STRPTR *types = (STRPTR *)icon->do_ToolTypes;
         if (FindToolType(types, (STRPTR)"ANALOGJOYSTICK")) rt_joystick = 1;
-#ifndef WC2_RELEASE
+#ifndef UW_RELEASE
         if (FindToolType(types, (STRPTR)"BENCH")) rt_bench = 1;
         if (FindToolType(types, (STRPTR)"MUSIC")) rt_music_skip = 0;
         const char *keys = (const char *)FindToolType(types, (STRPTR)"KEYS");
@@ -968,7 +968,7 @@ static int wb_options(void)
  * RunCommand put it. KEYS points into the RDArgs until the close. */
 static struct RDArgs *shell_args = 0;
 
-#ifdef WC2_RELEASE
+#ifdef UW_RELEASE
 /* The release image (make amiga-release): the player's options only. */
 #define SHELL_TEMPLATE "ANALOGJOYSTICK/S"
 enum { ARG_ANALOGJOYSTICK, ARG_COUNT };
@@ -988,7 +988,7 @@ static int shell_options(void)
         return 0;
     }
     if (values[ARG_ANALOGJOYSTICK]) rt_joystick = 1;   /* proportional stick in port 2; joystick argument Y */
-#ifndef WC2_RELEASE
+#ifndef UW_RELEASE
     if (values[ARG_MUSIC]) rt_music_skip = 0;   /* diagnostic: music records start their songs */
     if (values[ARG_BENCH]) rt_bench = 1;        /* frame bench: ticks from guest progress, no CIA timer */
     if (values[ARG_KEYS]) key_script = (const char *)values[ARG_KEYS];
@@ -1020,7 +1020,7 @@ int amiga_guest_open(void)
         plat_log("WC2 empty image: no translated program");
         return 1;
     }
-#ifndef WC2_SYNC
+#ifndef UW_SYNC
     if (rt_bench) {         /* production takes no tick at a poll point (irq-plan I8) */
         plat_log("WC2 frame bench needs the sync image (make amiga-sync)");
         return 0;
@@ -1039,7 +1039,7 @@ int amiga_guest_open(void)
     }
     plat_log("WC2 guest start");
     rt_start(guest_block);
-#ifdef WC2_REPLAY
+#ifdef UW_REPLAY
     (void)timer_open;
     plat_log("WC2 diagnostic reference replay");
 #else

@@ -30,6 +30,6 @@ this repository).
 Wing Commander II: copied from Secret Weapons of Luftwaffe `658fc60` (`docs/upstream.md`), not
 from the canonical tree. The canonical tree has not merged this DanceDiverse3 lineage
 (AmigaXDev `framework/README.md`, "Known gaps"), and the copied platform code
-(`Wc2.cpp`) uses its AGA `CopperList::setPlayfield` and `AmigaHardware::releaseBlitterQueue`,
+(`Uw.cpp`) uses its AGA `CopperList::setPlayfield` and `AmigaHardware::releaseBlitterQueue`,
 which the canonical classes lack (MEASURED: the build against the canonical tree fails there).
 Compare with `python3 -m amigaxdev.framework diff .` as SWOTL does.

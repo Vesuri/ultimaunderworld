@@ -1,6 +1,6 @@
 /* Copied from Wing Commander 2 src/platform/amiga/Wc2.h at bd4f356 (manifest/references.tsv). */
-#ifndef _WC2_H
-#define _WC2_H
+#ifndef _UW_H
+#define _UW_H
 
 #include <exec/interrupts.h>
 #include "Util.h"
@@ -16,10 +16,10 @@ struct plat_rect;
 // (AGA copper display, the VERTB vector, the keyboard), the translated program
 // runs to its exit, and the machine is handed back. Disk access inside the
 // takeover goes through I/O windows (L7).
-class Wc2 {
+class Uw {
 public:
-    Wc2();
-    ~Wc2();
+    Uw();
+    ~Uw();
 
     bool isRunnable() const { return runnable; }
     void run();
@@ -39,8 +39,8 @@ public:
 
     // The display and I/O windows (set by the constructor); the VERTB
     // handler's owner (set at the takeover).
-    static Wc2* application;
-    static Wc2* active;
+    static Uw* application;
+    static Uw* active;
 
 private:
     void takeOver();

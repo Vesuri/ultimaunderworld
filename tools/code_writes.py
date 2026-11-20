@@ -37,7 +37,7 @@ import sys
 from collections import defaultdict
 from pathlib import Path
 
-import wc2_model as M
+import uw_model as M
 
 MANAGER = {0xF81F: "move", 0xF567: "relocation", 0xF5D0: "relocation",
            0xF4CE: "header", 0xF6DE: "header", 0xF826: "header",
@@ -78,7 +78,7 @@ def buffer_range(trace: Path, image: bytes) -> tuple[int, int, int] | None:
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--runs", default=M.CORPUS, help="tmp/pc-runs globs for the trace corpus (wc2_model.CORPUS)")
+    ap.add_argument("--runs", default=M.CORPUS, help="tmp/pc-runs globs for the trace corpus (uw_model.CORPUS)")
     args = ap.parse_args()
     traces = M.runs(args.runs)
     image = M.image_file()

@@ -128,11 +128,11 @@ def held_points(path=None) -> set[tuple[str, int]]:
 def poll(lab: str, always: bool = False) -> list[str]:
     """D8 safe point at a sync point (a block leader: live flags are in the state
     block, so the CCR is free): a posted interrupt branches to the poll's stub
-    (poll_stub), the common case falls through. Only sync builds (WC2_SYNC: host
+    (poll_stub), the common case falls through. Only sync builds (UW_SYNC: host
     runs, replays, the bench) test, but at an IF 0→1 point (always): production
     takes ticks at the CIA interrupt (irq-plan I8)."""
     test = ["\ttst.b G_IRQ(a6)", f"\tbne {lab}_irq"]
-    return (test if always else ["\tifd WC2_SYNC", *test, "\tendif"]) + [f"{lab}_np:"]
+    return (test if always else ["\tifd UW_SYNC", *test, "\tendif"]) + [f"{lab}_np:"]
 
 
 def poll_stub(lab: str, ip: int, cs: str, always: bool = False, loop: bool = False,
@@ -147,7 +147,7 @@ def poll_stub(lab: str, ip: int, cs: str, always: bool = False, loop: bool = Fal
     else:
         load = [f"\tmove.l #({cs})<<16{'|1' if loop else ''},d6"]
     stub = [f"{lab}_irq:", f"\tmove.l #{hx(ip)},d7", *load, "\tjsr rt_irq", f"\tbra {lab}_np"]
-    return stub if always else ["\tifd WC2_SYNC", *stub, "\tendif"]
+    return stub if always else ["\tifd UW_SYNC", *stub, "\tendif"]
 
 
 # A return check's mismatch branch (lower.return_check) targets a module-local
@@ -369,7 +369,7 @@ def cell_label(o, k: int | None) -> str:
 
 
 class Program:
-    ovls: list = []   # VROOMM overlays (wc2_model.overlays); set in __init__
+    ovls: list = []   # VROOMM overlays (uw_model.overlays); set in __init__
     hle: dict = {}   # (mod, first) -> ((mod, resume), service); set from hle.csv
     compute_resumes: dict = {}  # compute hook -> its resumes (returns, root loop heads); set in __init__
 

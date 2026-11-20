@@ -73,7 +73,7 @@ EMS_EDGES = (0xD000, 0xD001, 0xDFFF, 0xE000, 0xEFFF, 0xF000, 0xFFFF)
 REPLAY: Path | None = None   # set by m68k_sabotage
 
 
-ASM_DEFS = ("-DWC2_SYNC=1",)   # the sync build: poll checks host runs deliver at (irq-plan I8)
+ASM_DEFS = ("-DUW_SYNC=1",)   # the sync build: poll checks host runs deliver at (irq-plan I8)
 
 
 def assemble(src: str, out: Path) -> bytes:

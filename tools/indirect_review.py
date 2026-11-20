@@ -5,7 +5,7 @@ X-Wing 33d685a's review, generated here): writes docs/indirect-coverage.md.
 
 Inputs: annotations/indirect.csv (make map), the dispatch table of
 build/gen/program.s (make gen), the milestone runs' snapshots (tmp/pc-runs/ref-*-a,
-snap-*/ram.bin: linear memory; m0's, the MZ entry, is left out) and the trace corpus (wc2_model.CORPUS).
+snap-*/ram.bin: linear memory; m0's, the MZ entry, is left out) and the trace corpus (uw_model.CORPUS).
 
 A site whose operand is a constant address (`[disp]`, DS = DGROUP for the root and
 overlays and the manager's data 16B8h in the overlay manager, `cs:[disp]` the site's CS) is resolved in every snapshot: the far or near
@@ -27,12 +27,12 @@ from collections import defaultdict
 from pathlib import Path
 
 sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parents[1])]
-import wc2_model as M  # noqa: E402
+import uw_model as M  # noqa: E402
 from translator import image  # noqa: E402
 from translator.emit import DRIVER_SEG, TAG  # noqa: E402
 
 LOADSEG = 0x0824     # the milestones' load segment (docs/drivers.md)
-DGROUP = 0x1976      # the root data's link segment (wc2_model OVRBUFFER)
+DGROUP = 0x1976      # the root data's link segment (uw_model OVRBUFFER)
 MANAGER = (0xF120, 0xFA58)  # the overlay manager's code (0F12:xxxx), DS = its data 16B8h (docs/vroomm.md)
 DRIVER_BASE = {"TM.DRV": 0x0C, "SUPERTM.DRV": 0x0C, "STRAX.DRV": 0x04DD}  # module offset of IP 0
 OUT = M.REPO / "docs/indirect-coverage.md"

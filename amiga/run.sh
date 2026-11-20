@@ -2,7 +2,7 @@
 # Copied from Wing Commander 2 amiga/run.sh at bd4f356 (manifest/references.tsv).
 # Boot the Amiga build on the target A1200 configuration. Left mouse button quits.
 #   ./run.sh [path-to-kickstart-rom]
-# Run a different binary with $WC2_EXE; extra fs-uae args via $EXTRA_ARGS (they win);
+# Run a different binary with $UW_EXE; extra fs-uae args via $EXTRA_ARGS (they win);
 # AMIGA_CPU=68030 for the faster development model; DEBUG=1 adds the gdb stub.
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -10,7 +10,7 @@ cd "$(dirname "$0")"
 . "$FSUAE_COMMON"
 
 ROM="${1:-$KICKSTART}"
-EXE="${WC2_EXE:-out/Wc2.exe}"
+EXE="${UW_EXE:-out/Uw.exe}"
 [ -f "$ROM" ] || { echo "Kickstart ROM not found: $ROM"; exit 1; }
 [ -f "$EXE" ] || { echo "not found: $EXE  (build first: make)"; exit 1; }
 
@@ -19,9 +19,9 @@ EXE="${WC2_EXE:-out/Wc2.exe}"
 RUN="$FSUAE_RUN"; DH0="$RUN/dh0"; DH1="$RUN/dh1"
 mkdir -p "$DH0/c" "$DH0/s" "$DH1" "$RUN/state"
 # The `cd` form is load-bearing for the GDB harnesses; keep both scripts alike.
-printf 'C:SetPatch QUIET\ncd dh1:\nWc2 %s\n' "${WC2_ARGS:-}" > "$DH0/s/startup-sequence"
+printf 'C:SetPatch QUIET\ncd dh1:\nUw %s\n' "${UW_ARGS:-}" > "$DH0/s/startup-sequence"
 cp -f "$SETPATCH" "$DH0/c/SetPatch"
-cp -f "$EXE" "$DH1/Wc2"
+cp -f "$EXE" "$DH1/Uw"
 rsync -a --exclude '*.pdf' ../ref/WING2/ "$DH1/" && chmod -R u+w "$DH1"  # the game directory C:\WING2
 # A resumed .uss saved by a halted GDB session makes any build look frozen.
 rm -f "$RUN"/state/*.uss

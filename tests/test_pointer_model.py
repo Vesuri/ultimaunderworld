@@ -73,7 +73,7 @@ def planted_elf(name):
     tools = Path(os.environ.get("AMIGA_TOOLCHAIN") or Path.home() / ".local/opt") / "bin"
     subprocess.run([str(tools / "m68k-amiga-elf-gcc"), "-m68020", "-O2", "-ffreestanding", "-nostdlib",
                     "-fomit-frame-pointer", "-fno-tree-loop-distribute-patterns", "-Wall", "-Wextra",
-                    "-Werror", "-I" + str(ROOT / "src/runtime"), "-DWC2_SYNC", "-c",
+                    "-Werror", "-I" + str(ROOT / "src/runtime"), "-DUW_SYNC", "-c",
                     "-o", str(out / "pointer.o"), str(out / "pointer.c")], check=True)
     host = ROOT / "build/host"
     objects = [host / n for n in ("host_s.o", "host.o", "rt_entry.o")]
@@ -82,8 +82,8 @@ def planted_elf(name):
     objects += [host / n for n in ("program.o", "compute_projection.o", "compute_normalise.o",
                                    "compute_scenery.o", "compute_native.o")]
     subprocess.run([str(tools / "m68k-amiga-elf-ld"), "-Ttext=0x10000", "-e", "_start",
-                    "-o", str(out / "wc2.elf"), *map(str, objects)], check=True)
-    return out / "wc2.elf"
+                    "-o", str(out / "uw.elf"), *map(str, objects)], check=True)
+    return out / "uw.elf"
 
 
 class Model:

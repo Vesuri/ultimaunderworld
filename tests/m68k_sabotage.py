@@ -620,7 +620,7 @@ def lines_plant(real, pattern, repl):
     return run
 
 
-WC2_PLANTS = {   # WC2's VROOMM cells, dynamic CS and start-up switch (emit.py)
+UW_PLANTS = {   # WC2's VROOMM cells, dynamic CS and start-up switch (emit.py)
     "cell segment": lambda: setattr(E.Program, "stub_cells_text", lines_plant(
         real_stub_cells, r"^\tcmp\.w (\(-.*\)),d7$", r"\tcmp.w d7,d7")),
     "cell int ip": lambda: setattr(E.Program, "stub_cells_text", lines_plant(
@@ -885,8 +885,8 @@ def plant(k: int) -> tuple[int, int, int, int]:
         L.Lowering.op_jcc = jump_passes_every_flag
     elif fn == "divide source":     # Lowering.muldiv_source (R9)
         L.Lowering.muldiv_source = lambda self, o, div: real_muldiv_source(self, o, False)
-    elif fn in WC2_PLANTS:
-        WC2_PLANTS[fn]()
+    elif fn in UW_PLANTS:
+        UW_PLANTS[fn]()
     elif corpus == "walk":  # smc.walk (R7)
         S.walk = fn
     else:

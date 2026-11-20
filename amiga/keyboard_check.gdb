@@ -32,7 +32,7 @@ end
 break *amiga_io_begin
 commands
   silent
-  if $phase == 0 && $reads == $toggles && 'Wc2::active'
+  if $phase == 0 && $reads == $toggles && 'Uw::active'
     set $down = !$down
     set $toggles = $toggles + 1
     if $down

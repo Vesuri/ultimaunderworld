@@ -1,5 +1,5 @@
 # Copied from Wing Commander 2 translator/image.py at bd4f356 (manifest/references.tsv).
-"""Proved module images and annotations (gate 1 layout: tools/wc2_model.py)."""
+"""Proved module images and annotations (gate 1 layout: tools/uw_model.py)."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "tools"))
-import wc2_model as M  # noqa: E402
+import uw_model as M  # noqa: E402
 
 ANNOTATIONS = REPO / "annotations"
 SCOPE = M.SCOPE            # generated as 68020 code

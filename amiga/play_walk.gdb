@@ -15,7 +15,7 @@ set $after = 0
 break *rt_stop
 commands
   silent
-  printf "WC2_PLAY_STOP fields=%u flight=%u calib=%u after=%u\n", amiga_frames, $flight, $calib, $after
+  printf "UW_PLAY_STOP fields=%u flight=%u calib=%u after=%u\n", amiga_frames, $flight, $calib, $after
   x/s *(char **)($sp+4)
   printf "args=%x %x\n", *(unsigned int *)($sp+8), *(unsigned int *)($sp+12)
   detach
@@ -29,7 +29,7 @@ commands
     set $after = $after + 1
   end
   if $flight == 1 || $flight == 50
-    printf "WC2_PLAY_FLIGHT n=%u fields=%u ticks=%u\n", $flight, amiga_frames, amiga_ticks
+    printf "UW_PLAY_FLIGHT n=%u fields=%u ticks=%u\n", $flight, amiga_frames, amiga_ticks
   end
   continue
 end
@@ -37,16 +37,16 @@ break *R_36FFA
 commands
   silent
   set $calib = $calib + 1
-  printf "WC2_PLAY_CALIBRATE fields=%u flight=%u\n", amiga_frames, $flight
+  printf "UW_PLAY_CALIBRATE fields=%u flight=%u\n", amiga_frames, $flight
   continue
 end
 break *amiga_script_mark
 commands
   silent
-  printf "WC2_PLAY_MARK fields=%u reads=%u flight=%u calib=%u after=%u\n", amiga_frames, amiga_mouse_reads, $flight, $calib, $after
+  printf "UW_PLAY_MARK fields=%u reads=%u flight=%u calib=%u after=%u\n", amiga_frames, amiga_mouse_reads, $flight, $calib, $after
   if *(unsigned int *)($sp+4)
     if $flight >= 50 && $calib > 0 && $after >= 100
-      printf "WC2_PLAY_OK\n"
+      printf "UW_PLAY_OK\n"
       detach
       quit 0
     end
@@ -55,10 +55,10 @@ commands
   end
   continue
 end
-break Wc2::handBack
+break Uw::handBack
 commands
   silent
-  printf "WC2_PLAY_HANDBACK fields=%u flight=%u\n", amiga_frames, $flight
+  printf "UW_PLAY_HANDBACK fields=%u flight=%u\n", amiga_frames, $flight
   detach
   quit 1
 end

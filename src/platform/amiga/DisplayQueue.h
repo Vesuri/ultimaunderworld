@@ -1,6 +1,6 @@
 /* Copied from Wing Commander 2 src/platform/amiga/DisplayQueue.h at bd4f356 (manifest/references.tsv). */
-#ifndef WC2_DISPLAY_QUEUE_H
-#define WC2_DISPLAY_QUEUE_H
+#ifndef UW_DISPLAY_QUEUE_H
+#define UW_DISPLAY_QUEUE_H
 
 #include <stdint.h>
 

@@ -6,7 +6,7 @@ Secret Weapons of Luftwaffe's descent, adapted to WC2's VROOMM overlays and driv
 (docs/upstream.md). `build()` covers image.SCOPE (68020 generation) unless given another
 scope; the decoder and IR checks use image.X86_SCOPE.
 
-Code ranges (tools/wc2_model.py `code_ranges`): the root (WC2.EXE+0..16B80h), each of
+Code ranges (tools/uw_model.py `code_ranges`): the root (WC2.EXE+0..16B80h), each of
 the 124 overlays (its code at its image offsets, relocated at load segment 0) and the
 loaded entry of each driver. A root instruction runs with the highest root code
 segment at or below it; an overlay with the paragraph of its image offset (its run-time

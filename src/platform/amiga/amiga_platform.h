@@ -1,6 +1,6 @@
 /* Copied from Wing Commander 2 src/platform/amiga/amiga_platform.h at bd4f356 (manifest/references.tsv). */
-#ifndef WC2_AMIGA_PLATFORM_H
-#define WC2_AMIGA_PLATFORM_H
+#ifndef UW_AMIGA_PLATFORM_H
+#define UW_AMIGA_PLATFORM_H
 
 #include <stdint.h>
 
@@ -21,7 +21,7 @@ int amiga_guest_open(void);
 long amiga_guest_run(void);
 void amiga_guest_close(void);
 
-/* An I/O window around DOS calls (Wc2.cpp); nests, no-op outside the
+/* An I/O window around DOS calls (Uw.cpp); nests, no-op outside the
  * takeover. */
 void amiga_io_begin(void);
 void amiga_io_end(void);
@@ -39,11 +39,11 @@ void amiga_joystick_script_axis(int axis, int count);  /* pot count, -1 the pots
 void amiga_audio_service(void);
 
 /* 1 for an NTSC display (60 Hz fields, NTSC clocks), from graphics'
- * DisplayFlags at Wc2's open: the mode LoadView(NULL) gives at the
+ * DisplayFlags at Uw's open: the mode LoadView(NULL) gives at the
  * takeover, whatever the Workbench screen's. Display, CIA timer, FM, TFH
  * and key repeat follow it. */
 extern uint8_t amiga_ntsc;
-/* Beam line of the display's first row (Wc2.cpp window, Pointer.cpp
+/* Beam line of the display's first row (Uw.cpp window, Pointer.cpp
  * sprites): PAL $38; NTSC $2C, the standard 200-line window $2C-$F4. */
 #define AMIGA_TOP_LINE (amiga_ntsc ? 0x2c : 0x38)
 

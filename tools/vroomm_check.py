@@ -41,7 +41,7 @@ import struct
 import sys
 from pathlib import Path
 
-import wc2_model as M
+import uw_model as M
 
 SABOTAGE = ("second-chance", "wrap", "sweep", "position")
 SAVE_HOOK = 0x0938      # manager data word 10h: the eviction hook, a RET at WC2.EXE+FA58
@@ -358,7 +358,7 @@ def fmt(acts: list[tuple]) -> str:
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--runs", default=M.CORPUS, help="tmp/pc-runs globs for the trace corpus (wc2_model.CORPUS)")
+    ap.add_argument("--runs", default=M.CORPUS, help="tmp/pc-runs globs for the trace corpus (uw_model.CORPUS)")
     ap.add_argument("--sabotage", choices=SABOTAGE, help="run a broken model; every trace must fail")
     args = ap.parse_args()
     traces = M.runs(args.runs)
