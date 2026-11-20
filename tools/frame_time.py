@@ -20,8 +20,9 @@ snapshot b --frames copies later; the window between them gives:
   vertical retrace (MEASURED), and its polls (three instructions each);
 - INT 67h (EMS) and INT 2Fh (XMS probe) calls a frame by AX, from the service log.
 
-Exit status 0 when every run reached its last snapshot with enough frames; a short or
-missing window is a failure, never a measurement.
+Exit status 0 when every run reached its last snapshot with enough frames and its facing
+(DS:7078h) changed across the window for `turn` and stayed for `stand`; a short or missing
+window, or a view that did not do the action, is a failure, never a measurement.
 """
 
 from __future__ import annotations
@@ -31,6 +32,7 @@ import csv
 import gzip
 import re
 import statistics
+import struct
 import subprocess
 import sys
 import time
@@ -49,8 +51,11 @@ VIEW, PALETTE, RETRACE = 'UW.EXE+147d', 'UW.EXE+1ec9b', 'UW.EXE+1eca3'
 POLL = reference.SITES['menu']
 ACTIONS = {
     'stand': ['menu#1000=mx+0'],
-    'turn': ['menu#1000=mx-190', 'menu#10=my-10', 'menu#100=mb1'],
+    # absolute: clamp to the top left, then the view's left edge at turning height
+    'turn': ['menu#1000=mx-1000', 'menu#10=my-1000', 'menu#10=mx+120', 'menu#10=my+90', 'menu#100=mb1'],
 }
+TURNS = {'stand': False, 'turn': True}  # whether the facing (DS:7078h) must change in the window
+FACING = 0x64310 + 0x7078
 
 
 def scaled(tokens: list[str], factor: float) -> list[str]:
@@ -64,7 +69,8 @@ def stats(v: list[float]) -> tuple[float, float, float]:
 
 
 def measure(base: str, cycles: int, action: str, frames: int, skip: int,
-            marker: str = VIEW, limit: int = 400, start: str = 'm08-load') -> dict:
+            marker: str = VIEW, limit: int = 400, start: str = 'm08-load', turned: bool | None = None) -> dict:
+    turned = TURNS[action] if turned is None else turned
     with reference.TABLE.open() as f:
         rows = {r['name']: r for r in csv.DictReader(f)}
     pins = dict(reversed(l.split(None, 1)) for l in reference.PINS.read_text().splitlines())
@@ -94,6 +100,10 @@ def measure(base: str, cycles: int, action: str, frames: int, skip: int,
     view = times['view'][-(frames + 1):]
     if len(view) < frames + 1:
         out['error'] = f'{len(view)} view copies'
+        return out
+    facing = [struct.unpack_from('<H', (trace / f'snap-{s}/ram.bin').read_bytes(), FACING)[0] for s in 'ab']
+    if (facing[0] != facing[1]) != turned:
+        out['error'] = f"facing {facing[0]:#06x} to {facing[1]:#06x}: the view {'did not turn' if turned else 'turned'}"
         return out
     t0, t1 = view[0], view[-1]
     interval = stats([b - a for a, b in zip(view, view[1:])])
@@ -126,12 +136,16 @@ def main() -> int:
                     help='the milestone whose inputs (and seeds) lead into the 3D view')
     ap.add_argument('--marker', default=VIEW, help='frame marker MODULE+HEX (a plant passes another)')
     ap.add_argument('--time-limit', type=int, default=400, help='emulated seconds a run')
+    ap.add_argument('--expect-turn', choices=['yes', 'no'],
+                    help='override whether the facing must change (a plant passes the opposite)')
     args = ap.parse_args()
     base = args.name or 's6-' + time.strftime('%Y%m%d-%H%M%S-') + uuid.uuid4().hex[:6]
     jobs = [(c, a) for a in args.actions for c in args.cycles]
     with ThreadPoolExecutor(len(jobs)) as ex:
         results = list(ex.map(lambda j: measure(base, j[0], j[1], args.frames, args.skip,
-                                               args.marker, args.time_limit, args.start), jobs))
+                                               args.marker, args.time_limit, args.start,
+                                               None if args.expect_turn is None else args.expect_turn == 'yes'),
+                                       jobs))
     failed = False
     for r in results:
         head = f"{r['action']:5} {r['cycles']:5} cycles"

@@ -5,10 +5,11 @@ release. Current state: project setup, the disk inventory (`make inspect`,
 `docs/source-inventory.md`), the port plan (`docs/port-plan.md`) with its step IDs, decision
 D1 (`docs/design.md`), the pinned reference DOSBox-X, and the scripted install, AdLib
 configuration and play copy of the original (`make dos-install`, `dos-configure`, `dos-play`;
-`make test-dos`), and reference milestones m00–m39 from the entry to a save, its reload, the
+`make test-dos`), and reference milestones m00–m40 from the entry to a save, its reload, the
 first steps, inventory, the map, a cut scene, a swing, the fight with a rat, a key on a
-locked door, a conversation and the walk to the stairs down to level 2 (`make dos-reference`, `reference/milestones.csv`). No port code yet. Read
-`docs/open-work.md` first.
+locked door, a conversation and the walk to the stairs down to level 2 (`make
+dos-reference`, `reference/milestones.csv`), and decision 2 from the measured frame cost
+(`docs/feasibility.md`). No port code yet. Read `docs/open-work.md` first.
 
 ## Rules
 

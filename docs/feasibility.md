@@ -8,15 +8,17 @@ named; estimates are DERIVED from the donors' measured ratios and say which.
 
 Command: `make dos-frame-time` (`tools/frame_time.py`). Each run loads m07-save's pinned
 save through m08-load's inputs, with every visit count scaled by the cycle ratio, then
-stands still or holds a turn. The window is 200 frames after the first 30. The frame
+stands still or holds a turn (the cursor clamped to the corner, then at the view's left
+edge; the run fails unless the facing changes across the window, and for a still view
+unless it stays). The window is 200 frames after the first 30. The frame
 marker is `UW.EXE+147D`, in the far routine that copies the view's chunky buffer into the
 four VGA planes. The scene is the first level's start, a light one: a corridor and a
 room, no creatures in view.
 
 | Run | Frame interval (median, p10–p90) | x86 instructions a frame | Retrace spin |
 |---|---|---|---|
-| turn, 12,000 cycles | 53.4 ms (49.6–77.7) | 565 k | 2.2% |
-| turn, 24,000 cycles | 26.6 ms (24.7–30.4) | 555 k | 0.2% |
+| turn, 12,000 cycles | 53.9 ms (49.7–77.9) | 567 k | 2.1% |
+| turn, 24,000 cycles | 26.6 ms (24.8–30.7) | 558 k | 0.4% |
 | stand, 12,000 cycles | 56.1 ms (52.1–86.3) | 612 k | 2.1% |
 | stand, 24,000 cycles | 62.5 ms (53.3–72.2) | 1,371 k | 0.4% |
 
@@ -31,6 +33,26 @@ room, no creatures in view.
 - The view copy writes each plane with an unrolled `movsb` from every fourth byte of a
   chunky buffer. On the Amiga this becomes the chunky-to-planar step the donors already
   have.
+
+### A creature in view
+
+The same command from m40-rat-view (`tools/frame_time.py --start m40-rat-view`): Fight
+mode, the giant rat in front of the player in the pack room, before the first swing. The
+turn sweeps the room, so the rat is in view for part of the window; standing, it stays in
+view and moves. At 24,000 cycles the scaled inputs end about a quarter of a tile from the
+12,000-cycle pose (MEASURED from the snapshots), so the two speeds see nearly, not exactly,
+the same scene.
+
+| Run | Frame interval (median, p10–p90) | x86 instructions a frame | Retrace spin |
+|---|---|---|---|
+| turn, 12,000 cycles | 59.2 ms (51.6–84.8) | 647 k | 2.0% |
+| turn, 24,000 cycles | 29.6 ms (25.8–33.8) | 597 k | 0.4% |
+| stand, 12,000 cycles | 57.8 ms (57.8–83.3) | 619 k | 2.4% |
+| stand, 24,000 cycles | 62.5 ms (54.1–70.9) | 1,366 k | 0.3% |
+
+(MEASURED.) The turning frame costs 7–14% more than in the light scene, and it stays
+CPU-bound (twice the cycles halve it). The still view is paced at 62.5 ms as before. EMS
+mapping stays at about seven INT 67h calls a frame.
 
 ## Memory and expanded memory
 
@@ -51,19 +73,20 @@ cost on the target", before its speed work): about 50 cycles per x86 instruction
 instructions per x86 instruction. The 68040 and 68060 cycles per 68k instruction are
 INFERRED. UW's instruction mix is not measured; it is INFERRED to be alike.
 
-| Target | Turning frame (550 k x86 instructions) | Frames a second |
-|---|---|---|
-| Reference machine (386, 12,000 cycles) | 53 ms (MEASURED) | 19 |
-| 68030, 50 MHz (50 cycles an x86 instruction) | 550 ms | 1.8 |
-| 68040, 25 MHz (1.3–1.5 cycles a 68k instruction) | 285–325 ms | 3.1–3.5 |
-| 68040, 40 MHz | 180–205 ms | 4.9–5.6 |
-| 68060, 50 MHz (about 1 cycle a 68k instruction) | 110 ms | 9 |
+| Target | Turning frame, light (560 k x86 instructions) | With the rat (650 k) | Frames a second (light) |
+|---|---|---|---|
+| Reference machine (386, 12,000 cycles) | 54 ms (MEASURED) | 59 ms (MEASURED) | 19 |
+| 68030, 50 MHz (50 cycles an x86 instruction) | 560 ms | 650 ms | 1.8 |
+| 68040, 25 MHz (1.3–1.5 cycles a 68k instruction) | 290–335 ms | 335–385 ms | 3.0–3.4 |
+| 68040, 40 MHz | 180–210 ms | 210–240 ms | 4.8–5.5 |
+| 68060, 50 MHz (about 1 cycle a 68k instruction) | 110 ms | 130 ms | 9 |
 
 What follows:
-- A straight translation runs this light scene 10× slower than the reference on a 68030
-  and 3–6× slower on a 68040. Heavier scenes (creatures, more walls in view) cost more.
+- A straight translation runs the light scene 10× slower than the reference on a 68030
+  and 3–6× slower on a 68040. A creature in view adds up to 14%; scenes with more walls or
+  several creatures are unmeasured.
 - The cost sits in the renderer. Wing Commander 2's speed work replaces whole hot routines
   with native ones. That is the lever here: the texture-mapped wall and floor spans and
   the chunky-to-planar copy, priced in S7j.
-- The numbers come from one scene and one donor ratio. They give an order of magnitude,
+- The numbers come from two scenes and one donor ratio. They give an order of magnitude,
   not a bar. The donors' first profile on the target (plan S9) replaces them.

@@ -275,7 +275,9 @@ S5 in progress; MEASURED unless marked):
   takes input only now and then: one press or click, however long it is held or waited
   for, is often ignored, while presses 40 polls apart are taken (two give the first
   answer, three its reply).
-- **Copy protection.** None appears between start-up and the first level's 3D view.
+- **Copy protection.** No question appears in any milestone, from start-up through
+  character creation, saving, loading, combat, a conversation and the change to level 2
+  (m00–m40). Later levels are untested.
 - **EMS.** Heavy: in the first 40 s emulated (title and introduction), 587,760 INT 67h
   AX=5000h calls (map multiple pages) from `UW.EXE+1BB82`, and handle allocation and
   mapping calls besides. XMS is off on the reference machine, and no INT 2Fh call was
@@ -301,7 +303,7 @@ S5 in progress; MEASURED unless marked):
 
 - the executed instruction set;
 - the sound driver ABI;
-- copy protection.
+- copy protection past level 2.
 
 Open work S5 and S7 settle these, and the [port plan](port-plan.md#settle-these-about-this-game)
 lists where each one is settled.

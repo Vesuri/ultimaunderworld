@@ -258,6 +258,7 @@ def seed_play(drive, milestone):
     pins = dict(reversed(line.split(None, 1)) for line in reference.PINS.read_text().splitlines())
     names = reference.writers(rows, milestone) + ([milestone] if seeds.saves(milestone) else [])
     paths = [p for w in names for p in seeds.pinned(w, pins)]
+    paths = list({p.name: p for p in paths}.values())  # a later writer's slot replaces an earlier one's
     if not paths:
         raise ValueError(f'{milestone} writes and loads no save (reference/seeds.csv)')
     game = drive / 'UW'
