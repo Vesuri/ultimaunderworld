@@ -40,6 +40,7 @@ from __future__ import annotations
 import argparse
 import csv
 import hashlib
+import os
 import subprocess
 import sys
 import time
@@ -153,7 +154,8 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument('only', nargs='*', help='milestones to run (default: all)')
     ap.add_argument('--name', help='run name base (default: ms-<time>-<id>)')
-    ap.add_argument('--jobs', type=int, default=6)
+    ap.add_argument('--jobs', type=int, default=int(os.environ.get('UW_JOBS', 6)),
+                    help='runs at once (default UW_JOBS, else 6: a third of 18 cores, AGENTS.md)')
     ap.add_argument('--print-manifest', action='store_true')
     ap.add_argument('--pins', type=Path, default=PINS, help='pin manifest (a plant passes a changed copy)')
     ap.add_argument('--shots', action='store_true', help='also write each snapshot as PNG')

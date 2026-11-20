@@ -1,8 +1,13 @@
 SHELL := /bin/bash
 .DEFAULT_GOAL := help
 ENV := . amiga/env.sh &&
-# Every check and reference run runs at niceness 10 (or the caller's, if higher) (AGENTS.md); play stays at normal priority.
+# Every check and reference run runs at niceness 10, or the caller's if higher; play stays
+# at normal priority (AGENTS.md).
 NICE = nice -n $$(n=$$(nice); [ $$n -lt 10 ] && echo $$((10 - n)) || echo 0)
+# At most a third of the cores at once (AGENTS.md); the checks' own process pools read UW_JOBS.
+NCPU := $(shell sysctl -n hw.ncpu 2>/dev/null || nproc)
+JOBS ?= $(shell expr $(NCPU) / 3 \| 1)
+export UW_JOBS ?= $(JOBS)
 
 .PHONY: help verify-input dos-disks check inspect dos-emulator dos-oracle dos-install dos-configure dos-compare \
 	dos-play dos-shell dos-reference dos-run dos-shot test-dos t-dosbox-tree t-sab-dosbox-tree t-sab-inspect t-sab-dos-install \

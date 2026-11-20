@@ -52,6 +52,8 @@ dos-reference`, `reference/milestones.csv`), and decision 2 from the measured fr
 - Shell scripts must work with macOS `/bin/bash` 3.2.
 - Run every check, test and reference run at niceness 10 (the Makefile's `NICE`), so other
   projects' work keeps the machine; interactive play stays at normal priority.
+- Parallelize, but never take the whole machine: at most a third of the cores at once
+  (`JOBS` in the Makefile, 6 of 18; `UW_JOBS` carries it to the checks' own pools).
 - `docs/open-work.md` is the only work queue. Remove completed items in their commit.
   Docs describe the current state; history belongs in Git.
 - Names live in `disasm/symbols.csv` once analysis begins. Addresses use the original's
