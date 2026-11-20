@@ -1,6 +1,8 @@
 SHELL := /bin/bash
 .DEFAULT_GOAL := help
 ENV := . amiga/env.sh &&
+# Every check and reference run runs at niceness 10 (or the caller's, if higher) (AGENTS.md); play stays at normal priority.
+NICE = nice -n $$(n=$$(nice); [ $$n -lt 10 ] && echo $$((10 - n)) || echo 0)
 
 .PHONY: help verify-input dos-disks check inspect dos-emulator dos-oracle dos-install dos-configure dos-compare \
 	dos-play dos-shell dos-reference dos-run dos-shot test-dos t-dosbox-tree t-sab-dosbox-tree t-sab-inspect t-sab-dos-install \
@@ -62,25 +64,25 @@ dos-shell:
 	@python3 tools/dos_reference.py shell $(PLAY_ARGS)
 
 dos-reference:
-	@python3 tools/reference.py
+	@$(NICE) python3 tools/reference.py
 
 dos-run:
 	@test -n "$(M)" || { echo 'usage: make dos-run M=<milestone>'; exit 2; }
-	@python3 tools/reference.py $(M)
+	@$(NICE) python3 tools/reference.py $(M)
 
 dos-frame-time:
-	@python3 tools/frame_time.py
+	@$(NICE) python3 tools/frame_time.py
 
 dos-shot:
 	@test -n "$(M)" || { echo 'usage: make dos-shot M=<milestone>'; exit 2; }
-	@python3 tools/reference.py --shots $(M)
+	@$(NICE) python3 tools/reference.py --shots $(M)
 
 dos-oracle:
 	@tools/build_dosbox_x_debug.sh
 
 # Copied from X-Wing's Makefile at the commit in manifest/references.tsv: each check logs
 # to tmp/test/<name>.log and prints one status line.
-RUN = @mkdir -p tmp/test; if $(ENV) $(2) > tmp/test/$(1).log 2>&1; then echo "ok    $(1)"; \
+RUN = @mkdir -p tmp/test; if $(ENV) $(NICE) $(2) > tmp/test/$(1).log 2>&1; then echo "ok    $(1)"; \
 	else echo "FAIL  $(1) (tmp/test/$(1).log)"; tail -n 15 tmp/test/$(1).log; exit 1; fi
 DOS_TESTS = t-dosbox-tree t-sab-dosbox-tree t-sab-inspect t-sab-dos-install t-sab-reference t-sab-seeds \
 	t-sab-frame-time t-sab-image-proof
