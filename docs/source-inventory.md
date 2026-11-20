@@ -252,7 +252,18 @@ S5 in progress; MEASURED unless marked):
   the button is let go is lost: each needs about 80 polls first.
 - **The level in RAM.** `LEV.ARK`'s first level block sits in a far block: the tile map
   (64 by 64, 4 bytes each) at linear 809F4h and the object table at 849F4h on the
-  reference machine, the same bytes as the file before play.
+  reference machine, the same bytes as the file before play. A tile's low four bits give
+  its type and the next four its floor height (INFERRED layout); the pose's z is 64 a
+  height step on the tiles walked (heights 1, 8, 9 and 12 read 64, 518, 581 and 769).
+- **Water and falls.** The first level's lower floor is water: the player swims there at
+  about a quarter of the walking speed. A fall of eleven steps into the water does no
+  harm; the same fall onto a floor kills a wounded player (the vitality flask empties and
+  the view goes black). A climb of one step a tile passes, three in one tile stop.
+- **Level change.** A move trigger (0x1A0) at (7,34), at the foot of the spiral stair west
+  of the second key, links a teleport trap (0x181) whose quality, owner and z read 7, 38
+  and 2 (INFERRED as x, y and level). Walking onto it puts the player at (7.5,38.5), and
+  the tile map in RAM then equals `LEV.ARK`'s second level block in all 4,096 tiles; just
+  before, it equals the first in all 4,096 and the second in 510 (m39-level2).
 - **Doors and keys.** In the Use mode the right button on a door opens it, or the message
   scroll says it is locked. A key from the backpack (Use, the key, then the right button on
   the door) unlocks a lock. A door's lock object carries 512 + n in its link field and

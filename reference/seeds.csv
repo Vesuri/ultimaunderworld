@@ -3,3 +3,10 @@ m07-save,SAVE1
 m18-door,SAVE2
 m20-rat,SAVE3
 m22-key,SAVE4
+m25-ramp,SAVE1
+m27-east,SAVE1
+m29-lake,SAVE1
+m31-west,SAVE1
+m33-ramp2,SAVE1
+m35-door2,SAVE1
+m37-door3,SAVE1

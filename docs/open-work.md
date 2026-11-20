@@ -27,14 +27,20 @@ and can run in parallel sessions. S7–S14 become items here from the donor's
   Done so far:
   - `tools/pc_run.py` (traced headless runs), the snapshot VGA patch and unchained
     `tools/snap_png.py`;
-  - `reference/milestones.csv` m00–m24: the MZ entry, the title, the menu, character
+  - `reference/milestones.csv` m00–m39: the MZ entry, the title, the menu, character
     creation, the first level's 3D view, the options panel, a save to slot I (m07-save),
     its reload through Journey Onward (m08-load, seeded), a turn, a look, steps, taking
     the sack, putting it in the backpack, opening it, the level map, the introduction's
     cut scene, a fist swing (m17); then a route to the pack room's door with a save
     (m18-door) and its reload (m19-load2), the fight with the giant rat to its death with
     a save (m20-rat, m21-load3), the pack's key on the west door with a save (m22-key,
-    m23-load4), and a conversation with the man behind it (m24-talk);
+    m23-load4), a conversation with the man behind it (m24-talk); then the route to the
+    stairs west of the second key in seven stages, each a save to slot I and its reload
+    (m25-ramp to m38-load11), and the step onto the move trigger that changes to level 2
+    (m39-level2);
+  - `tools/route_plan.py` (a height-aware route from a kept save's `LEV.ARK`) and
+    `tools/route.py` (legs corrected by replays that read the pose from RAM, and a stage
+    kept as a save milestone with its reload);
   - seeds: `reference/seeds.csv`, kept under `ref/saves/` and verified against the
     writer's file pins before use, with a plant (`make t-sab-seeds`);
   - `make dos-reference`, `dos-run`, `dos-shot` and `dos-play FROM=`, with RAM, VRAM and
@@ -43,15 +49,6 @@ and can run in parallel sessions. S7–S14 become items here from the donor's
     EMS cache) and `SBFM.ADV` in every milestone, with plants (`make t-sab-image-proof`).
 
   Next:
-  - a level change. The nearest move trigger towards level 2, at (27,20), is behind the
-    door at (26,21), whose lock reads 514, so it needs key 2 (INFERRED from the lock and
-    key fields that the red key confirmed). Key 2 lies at (10,33), 59 tiles from the man's
-    room through two unlocked doors, then about 47 tiles back to (26,21) and the trigger.
-    Walk it in stages from m23-load4, with a save at the key. The milestones' inputs come
-    from a planner that replays, reads the pose from DS:25A6h and DS:7078h and the
-    creatures from the object table, and corrects each step; the milestones hold its
-    output, so replaying them needs no planner. It is scratch so far: move it into
-    `tools/` with the level-change milestones;
   - copy protection: none seen up to the first steps in the 3D view; if a question
     appears later, answer it by script with a wrong-answer control.
 
