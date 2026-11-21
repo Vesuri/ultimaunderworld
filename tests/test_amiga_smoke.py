@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
-"""The empty Amiga image boots and quits under FS-UAE, and a planted early quit fails
-(open work S4's exit; make t-sab-smoke).
+"""The Amiga image with the generated program starts under FS-UAE: the guest start runs
+to the launch's loud stop and the program returns cleanly; a planted crash on that path
+fails (make t-sab-smoke; S4 checked the empty image, S8 the program).
 
 The good run is `make smoke`'s: amiga/out/Uw.elf through amiga/debug.sh with
-amiga/diag_smoke.gdb, which prints UW_SMOKE_OK once the takeover has counted 100 frames
-and then handed back. The plant builds the same image in build/amiga-plant with
-EMPTY_FIELDS 50 (amiga_platform.c), so it hands back before 100 frames: the fixture
-must print UW_SMOKE_EARLY_EXIT and no UW_SMOKE_OK.
+amiga/diag_smoke.gdb, which prints UW_SMOKE_STOP with rt_stop's text, then UW_SMOKE_OK
+once the program returns to start.c. Pass: the stop names a file not found (the launch,
+WC2's until S9a) and UW_SMOKE_OK. The plant builds the same image in build/amiga-plant
+with GUEST_START_UNGUARDED (amiga_platform.c): rt_start called outside plat_exit's
+unwind, as before S8, so the stop unwinds to no stack: no UW_SMOKE_OK.
 """
 
 from __future__ import annotations
@@ -38,20 +40,21 @@ def main() -> int:
         print("AMIGA SMOKE FAIL: build")
         return 1
     good = smoke(REPO / "amiga/out/Uw.elf", REPO / "amiga/out/Uw.exe")
-    ok = "UW_SMOKE_OK" in good and "UW_SMOKE_EARLY_EXIT" not in good
+    ok = "UW_SMOKE_OK" in good and any(
+        l.startswith("UW_SMOKE_STOP ") and " not found" in l for l in good.splitlines())
     print("good run:", next((l for l in good.splitlines() if l.startswith("UW_SMOKE")), "no UW_SMOKE line"))
     PLANT.mkdir(parents=True, exist_ok=True)
     mk = PLANT / "Makefile"
     if not mk.exists():
         mk.symlink_to(REPO / "amiga/Makefile")
-    r = sh(f'make -s -C "{PLANT}" REPO=../.. PLANT_CFLAGS=-DEMPTY_FIELDS=50')
+    r = sh(f'make -s -C "{PLANT}" REPO=../.. PLANT_CFLAGS=-DGUEST_START_UNGUARDED')
     if r.returncode:
         print(r.stdout[-2000:], r.stderr[-2000:])
         print("AMIGA SMOKE FAIL: plant build")
         return 1
     bad = smoke(PLANT / "out/Uw.elf", PLANT / "out/Uw.exe")
-    caught = "UW_SMOKE_EARLY_EXIT" in bad and "UW_SMOKE_OK" not in bad
-    print("plant early quit:", "caught" if caught else "MISSED",
+    caught = "UW_SMOKE_STOP" in bad and "UW_SMOKE_OK" not in bad
+    print("plant unguarded start:", "caught" if caught else "MISSED",
           next((l for l in bad.splitlines() if l.startswith("UW_SMOKE")), "no UW_SMOKE line"))
     if ok and caught:
         print("AMIGA SMOKE PASS")

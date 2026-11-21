@@ -10,3 +10,4 @@ reference,tools/dos_reference.py tools/pc_run.py tools/reference.py tools/scenes
 differential,tests/x86_diff.py tests/m68k_diff.py tests/m68k_assembly.py tests/cross_flags_cases.py @translator @oracle @toolchain
 everything,@translator @runtime @amiga @toolchain tools/*.py tools/*.cpp tools/*.json
 map,tests/test_map.py tools/vroomm_check.py tools/sweep.py tools/code_writes.py tools/surface.py tools/hot_loops.py tools/uw_model.py tools/bc_exe.py translator/decode.py annotations/noreturn.csv annotations/code-vars.csv annotations/tables.csv annotations/self-modifying.csv annotations/entries.csv annotations/indirect.csv docs/external-surface.md docs/hot-loops.md reference/milestones.csv ref/dosbox/runs/ms-*/result.txt ref/dosbox/runs/hot-*/result.txt @make
+corpus,reference/milestones.csv ref/dosbox/runs/ms-*/result.txt

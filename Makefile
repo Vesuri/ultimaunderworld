@@ -174,12 +174,15 @@ UNIT_TESTS = test_align test_align_convergence test_amiga_input test_block_bound
 	test_joystick_link test_joystick_replay test_jump_fusion test_key_release \
 	test_m68k_assembly test_next_branch test_oracle_boundary test_oracle_exception_writes \
 	test_reglive test_rep_lowering test_rep_replay test_replay_chords test_replay_events \
-	test_replay_run_isolation test_smc_flow
-# The differential corpora: "forms" and "blocks" come from the game's code and are empty
-# until S8 puts modules in scope; "space" and "boundary" are synthetic.
-X86_SHARDS = space.0/1 boundary.0/1
-SHARDS = space.0/1 boundary.0/1
-BLOCK_SHARDS ?= 1   # the synthetic predecessor cases only, until S8 brings generated blocks
+	test_replay_run_isolation test_smc_flow test_sync_set
+# The differential corpora: "forms" and "blocks" come from the game's code (S8: UW.EXE and
+# both drivers in scope); "space" and "boundary" are synthetic.
+X86_SHARDS = forms.0/8 forms.1/8 forms.2/8 forms.3/8 forms.4/8 forms.5/8 forms.6/8 forms.7/8 \
+	blocks.0/2 blocks.1/2 space.0/1 boundary.0/1
+SHARDS = forms.0/8 forms.1/8 forms.2/8 forms.3/8 forms.4/8 forms.5/8 forms.6/8 forms.7/8 \
+	blocks.0/2 blocks.1/2 space.0/1 boundary.0/1
+# The program block test in parts (tests/m68k_blocks.py --shard)
+BLOCK_SHARDS ?= 8
 BLOCK_TESTS = $(foreach k,$(shell seq 0 $$(($(BLOCK_SHARDS)-1))),t-blocks.$(k)-of-$(BLOCK_SHARDS))
 TESTS = t-lint t-decode t-guards t-checks t-host-smoke $(BLOCK_TESTS) $(subst /,-of-,$(X86_SHARDS:%=t-x86-%)) \
 	$(subst /,-of-,$(SHARDS:%=t-m68k-%)) $(UNIT_TESTS:%=t-unit-%)

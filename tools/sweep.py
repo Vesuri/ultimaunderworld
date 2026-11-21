@@ -88,10 +88,10 @@ class Unit:
 
 
 records = M.records
-# Code in the root's data: the INT 0 (divide error) vector is 578E:04D0 (set at +21161,
-# `mov dx,4D0h`; MEASURED, interrupts.csv), a `jmp far cs:[4D5h]` whose offset word the
-# game stores with `mov [4D5h],imm` (annotations/code-vars.csv), segment 06E7h fixed.
-THUNKS = ((0x578E, 0x04D0, 5),)
+# Code in the root's data: the INT 0 thunk (uw_model.THUNKS), a `jmp far cs:[4D5h]` whose
+# offset word the game stores with `mov [4D5h],imm` (annotations/code-vars.csv), segment
+# 06E7h fixed.
+THUNKS = M.THUNKS
 
 
 class Program:

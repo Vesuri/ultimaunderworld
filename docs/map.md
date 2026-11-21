@@ -127,14 +127,28 @@ traces (indirect targets with no static source), each one an `entries.csv` row.
   010DA..01195 and their inner loops) carry 10–16% of all instructions each in the turn,
   walk and combat runs ([hot loops](hot-loops.md)).
 
-## What S8 must add
+## How the translation covers it (S8)
 
-- `outsb` (6Eh) in the decoder and the semantics, with boundary cases and plants.
-- Self-modifying code in `translator/smc.py`:
-  - the form cells, including `@offset+length` templates and byte operands (`bb`);
-  - the cell walk over the generated scaler: a dispatcher over the 14 cells, never a
-    guessed routine.
-- Overlapping instructions: the two-form cells (the hidden IRET and the TEST skip)
-  generated as both instructions.
-- The INT 0 thunk as an indirect far jump over its code variable's seven targets, with a
-  loud stop on any other target.
+UW.EXE, SBFM.ADV and SBDIG.ADV are in both scopes and generated whole (`make gen`: every
+executed instruction translated or in a self-modified region, none unclassified; MEASURED
+over the reference set).
+
+- `outs` (6Eh/6Fh) is decoded, with its semantics and lowering.
+- The 11 self-modified regions whose longest form fills them (the jg/jl, add/sub and ja/jb
+  cells, +7016 and the 3D slot at +BF48 with its two `@offset+length` templates) are
+  decoded from the image behind an entry guard. The guard compares guest RAM with the
+  image's form; each other listed form runs out of line (a template branches to its own
+  code, which cfg proves position-independent), and any other bytes stop. CS stores into
+  decoded code outside a listed region fail generation (`cfg.check_code_stores`).
+- The generated scaler (+283A..+34B9) runs as an exact walk over its 14 listed cells
+  (`smc.cells`), with any other byte a stop.
+- The two-form cells (the hidden IRETs, the TEST skip at +CD54) are generated as both
+  instructions.
+- The INT 0 thunk is a far jump over its code variable's seven targets and stops on any
+  other target.
+- The sync set is the 1,166 loop heads (`tests/sync-set.csv`, `test_sync_set`): the
+  footprint proof (`gen.IRQ_PROOF`) is off until S9c proves UW's handlers.
+
+The guards and the walk cost time on every entry. Interrupts reach translated code only at
+poll points, so the reference's returns into the middle of the scaler and the slot (the
+IRQ0 handler's IRET) have no counterpart; S9's lockstep shows whether that matters.

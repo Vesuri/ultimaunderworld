@@ -274,10 +274,12 @@ def code_class(prog, n) -> str:
 
 def handler_entries() -> dict[tuple[str, int], int]:
     """HANDLERS, checked against entries.csv: every "interrupt handler" row is a
-    hardware handler or in NOT_HARDWARE."""
-    rows = {(r["module"], int(r["offset"], 16)) for r in image.rows("entries.csv")
-            if r["reason"] == "interrupt handler"}
-    if rows != set(HANDLERS) | set(NOT_HARDWARE):
+    hardware handler or in NOT_HARDWARE, and each of those is an entries.csv row (UW: the
+    INT 3Fh trap is found first as a far pointer in the manager's data)."""
+    entries = {(r["module"], int(r["offset"], 16)): r["reason"] for r in image.rows("entries.csv")}
+    rows = {n for n, why in entries.items() if why == "interrupt handler"}
+    known = set(HANDLERS) | set(NOT_HARDWARE)
+    if not rows <= known or not known <= set(entries):
         raise Violation(f"entries.csv interrupt handlers {sorted(rows)} are not HANDLERS and NOT_HARDWARE")
     return dict(HANDLERS)
 
@@ -2077,7 +2079,7 @@ class Main:
                 setr("ax", None)
             if op in ("mul", "imul", "div", "idiv", "cwd") or op in ("mul", "imul") and i.width == 16:
                 setr("dx", None)
-            if op in ("movs", "cmps", "stos", "lods", "scas"):
+            if op in ("movs", "cmps", "stos", "lods", "scas", "outs"):
                 setr("si", None)
                 setr("di", None)
                 if i.rep:
@@ -2328,7 +2330,7 @@ class Proof:
                 if n in self.fp.nodes and not states:
                     continue
                 acc = accesses(i)
-                port = i.op in ("in", "out")
+                port = i.op in ("in", "out", "outs")
                 if n in declared and (not states or not acc and not port):
                     # monitored (unreached, or a string instruction's implicit access):
                     # a declared row makes it sync for its span
@@ -2368,13 +2370,13 @@ class Proof:
 
     def classify_insn(self, n, i, st, acc):
         out = "disjoint"
-        if i.op in ("in", "out"):
-            p = i.operands[1 if i.op == "in" else 0]
+        if i.op in ("in", "out", "outs"):
+            p = Reg("dx") if i.op == "outs" else i.operands[1 if i.op == "in" else 0]
             port = p.value if isinstance(p, Imm) else st.regs[GPR.index("dx")] if p == Reg("dx") else None
             if not isinstance(port, int):
                 out = "monitored"
             elif port in PORTS:
-                self.sync.add((n, "port", port, port, "w" if i.op == "out" else "r", False))
+                self.sync.add((n, "port", port, port, "r" if i.op == "in" else "w", False))
                 return "sync"
         for m, kind in acc:
             seg = st.segs[SEGS.index(m.seg)] if m.seg in SEGS else LOADSEG + self.prog.units[n[0]].cs[n[1]]

@@ -27,12 +27,13 @@ three-operand `imul`, shifts by an immediate, `enter`, `leave`) are X-Wing's
 
 from __future__ import annotations
 
+import dataclasses
 import re
 from collections import Counter
 from dataclasses import dataclass, field
 
 from .compact import compact
-from .decode import Far, Imm, Insn, Mem, Reg, Rel
+from .decode import Far, Imm, Insn, Mem, Reg, Rel, RtImm
 from .ir import FLAG_KINDS, STATUS
 
 GREG = {"ax": "d0", "cx": "d1", "dx": "d2", "bx": "d3", "sp": "d4", "bp": "d5", "si": "a4",
@@ -245,6 +246,14 @@ class Lowering:
         bytes). Uses d7 for computed offsets and a0 for CS."""
         base = self.seg_base(seg or m.seg)
         regs = [r for r in (m.base, m.index) if r]
+        if m.disp_at is not None:
+            # UW (S8): a displacement patched at run time (emit.operand_insn), read from
+            # its code word when the instruction runs; the CCR and X are clobbered
+            if regs or self.i.op in ("adc", "sbb", "rcl", "rcr") or self.c.ccr_in:
+                raise LowerError(f"{self.i}: a run-time displacement here is not lowered")
+            self.e("move.w #$7fff,d7")
+            self.e(f"sub.w {m.disp_at},d7")
+            return Opnd(f"0({base},d7.w)", f"-1({base},d7.w)")
         if not regs:
             v = 0x7FFF - (m.disp & 0xFFFF)
             return Opnd(f"({sx(v)},{base})", f"({sx(v - 1)},{base})")
@@ -309,8 +318,21 @@ class Lowering:
             self.e(f"move.l #{self.imm(o, pos)},{dst}")
         elif isinstance(o, Mem):
             self.e(f"move.{SZ[w]} {self.ea(o).at(w)},{dst}")
+        elif isinstance(o, RtImm):
+            self.read_rt(o, dst)
         else:
             raise LowerError(f"read {o}")
+
+    def read_rt(self, o: RtImm, dst: str) -> None:
+        """A run-time immediate (decode.RtImm) into `dst`: its code bytes, an imm8
+        sign-extended where the instruction extends it. Keeps the CCR and X."""
+        if o.size == 1 and o.width == 16 and not o.sx:
+            raise LowerError(f"{self.i}: a byte operand of a word instruction must extend")
+        self.e(f"move.{SZ[8 * o.size]} {o.at},{dst}")
+        if o.sx:
+            self.e("move.w ccr,-(sp)")
+            self.e(f"ext.w {dst}")
+            self.e("move.w (sp)+,ccr")
 
     def read_zx(self, o, dst: str) -> None:
         """16-bit operand value into data register `dst`, zero-extended (for a
@@ -541,13 +563,21 @@ class Lowering:
                 fn = self.alu
             elif op in ("rol", "ror", "rcl", "rcr", "shl", "shr", "sar"):
                 fn = self.shift
-            elif op in ("movs", "cmps", "stos", "lods", "scas"):
+            elif op in STRING_OPS:
                 fn = self.string
             elif op in ("daa", "das", "aaa", "aas"):
                 fn = self.bcd
             else:
                 raise LowerError(f"no lowering for {i}")
-        if op not in ("mov", "push", "callf", "jmpf"):
+        if op in ("add", "adc", "sub", "sbb", "cmp", "and", "or", "xor", "test") \
+                and isinstance(i.operands[-1], Imm) and i.width == 16 and i.size - 2 in self.c.reloc:
+            # UW: a segment constant compared or added (`cmp word [bp-0Ch],5773h` at
+            # UW.EXE+14273): the immediate word is relocated, read as LOADSEG + it
+            v = i.operands[-1].value & 0xFFFF
+            self.i = i = dataclasses.replace(i, operands=i.operands[:-1] + (
+                RtImm(16, f"#LOADSEG+{hx(v)}", 2),))
+            self.check_reloc({i.size - 2})
+        elif op not in ("mov", "push", "callf", "jmpf"):
             self.check_reloc(set())
         if self.c.ems:
             self.ems_guard()
@@ -725,6 +755,9 @@ class Lowering:
         `scratch` it was loaded into."""
         if isinstance(o, Imm):
             return f"#{self.imm(o, pos)}"
+        if isinstance(o, RtImm):
+            self.read_rt(o, scratch)
+            return scratch
         if isinstance(o, Reg):
             if o.name in HALF:
                 full, sh = HALF[o.name]
@@ -1679,14 +1712,14 @@ class Lowering:
     def string_body(self, step: int, end: str) -> None:
         i = self.i
         op, w = i.op, i.width
-        src = self.seg_base(i.seg or "ds") if op in ("movs", "cmps", "lods") else None
+        src = self.seg_base(i.seg or "ds") if op in ("movs", "cmps", "lods", "outs") else None
         sz = SZ[w]
         add = f"{'addq' if step > 0 else 'subq'}.w #{abs(step)}"
         top = self.local()
         if self.c.vram and op in ("movs", "stos"):
             self.vram_mark_string(step)
         if i.rep:
-            if step > 0 and op != "lods" and self.c.rep_hook is None:
+            if step > 0 and op not in ("lods", "outs") and self.c.rep_hook is None:
                 self.e("tst.w d1")
                 self.e(f"beq {end}")
                 self.string_fast(src, top, end)
@@ -1695,7 +1728,7 @@ class Lowering:
             self.e("tst.w d1")
             self.e(f"beq {end}")
         k = 0 if w == 8 else -1     # [SI] at (k,src,d7.w), [ES:DI] at (k,a1,d6.w)
-        if op in ("movs", "cmps", "lods"):
+        if op in ("movs", "cmps", "lods", "outs"):
             self.e("move.w #$7fff,d7")
             self.e("sub.w a4,d7")
         if op in ("movs", "cmps", "stos", "scas"):
@@ -1707,9 +1740,13 @@ class Lowering:
             self.e(f"move.{sz} d0,{k}(a1,d6.w)")
         elif op == "lods":
             self.e(f"move.{sz} {k}({src},d7.w),d0")
+        elif op == "outs":      # one element to port DX (rt_out: d7 port, d6 value)
+            self.e(f"move.{sz} {k}({src},d7.w),d6")
+            self.e("move.l d2,d7")
+            self.e(f"jsr rt_out{w}")
         else:  # cmps scas: d7 - d6
             self.compare_pair(f"{k}({src},d7.w)", f"{k}(a1,d6.w)")
-        if op in ("movs", "cmps", "lods"):     # low words (R4)
+        if op in ("movs", "cmps", "lods", "outs"):     # low words (R4)
             self.e(f"{add},a4")
         if op in ("movs", "cmps", "stos", "scas"):
             self.e(f"{add},a5")
@@ -2080,7 +2117,12 @@ class Lowering:
             if done:
                 self.e(f"bra {done}")
             self.at(nxt)
-        if self.c.program:
+        if self.c.program and self.c.complete:
+            # UW: a proved far table (the INT 0 thunk's code variable, code-vars.csv):
+            # any other target CS:IP (d6:d7) stops
+            self.e("jmp rt_stop_unknown")
+            self.stats["stop_unknown site"] += 1
+        elif self.c.program:
             self.e(f"{how} rt_dispatch_far")
             self.stats["dispatcher exit"] += 1
         else:
@@ -2384,7 +2426,7 @@ def reads(i: Insn, program: bool = False) -> set:
     return set()
 
 
-STRING_OPS = ("movs", "cmps", "stos", "lods", "scas")
+STRING_OPS = ("movs", "cmps", "stos", "lods", "scas", "outs")
 DEST_WRITERS = ("mov", "add", "adc", "sub", "sbb", "and", "or", "xor", "inc", "dec", "neg", "not",
                 "rol", "ror", "rcl", "rcr", "shl", "shr", "sar", "pop")
 

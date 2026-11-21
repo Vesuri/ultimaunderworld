@@ -18,6 +18,7 @@ extern struct WBStartup *amiga_wb_startup;
  * takeover. run: from the program entry until it stops;
  * returns the plat_exit code. close: after the hand-back. */
 int amiga_guest_open(void);
+int32_t amiga_guest_start(uint8_t *block);   /* amiga_run.s */
 long amiga_guest_run(void);
 void amiga_guest_close(void);
 

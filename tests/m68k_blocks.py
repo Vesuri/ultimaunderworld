@@ -45,7 +45,7 @@ import uc as U  # noqa: E402
 import x86_diff as X  # noqa: E402
 from translator import emit, image, region, smc  # noqa: E402
 from translator import lower as L  # noqa: E402
-from translator.decode import DecodeError, Imm, Mem, Reg  # noqa: E402
+from translator.decode import DecodeError, Imm, Mem, Reg, decode as decode_one  # noqa: E402
 from translator.interp import State, UndefinedFlag, step  # noqa: E402
 from translator.ir import FLAG_BIT, STATUS  # noqa: E402
 from translator.lower import CCR_BIT, HALF, LOADSEG  # noqa: E402
@@ -69,9 +69,12 @@ def program_image(p: emit.Program, cache: Path, extra: tuple = ()) -> tuple[byte
         if not p.units[mod].insns:
             continue
         lines, _ = p.module_text(mod)
-        body += lines
+        # one flat image at D.CODE: UW's code sections (emit.split_sections, for the
+        # linker) run on as one; their cross-section branches are already .l
+        body += [x for x in lines if not x.startswith("\tsection\t")]
         order += [emit.label(mod, o) for o in sorted(p.units[mod].insns)]
         order += [emit.walk_label(m, lo) for m, lo, _ in sorted(p.smc_forms) if m == mod]
+        order += [emit.walk_label(m, lo) for m, lo, _ in sorted(p.smc_cells) if m == mod]
         for _ws, starts, nodes, _rng in p.comps:   # R6 guarded copies and their guards
             if next(iter(nodes))[0] == mod:
                 order += [emit.copy_label(*n) for n in sorted(nodes)]
@@ -273,11 +276,11 @@ def copy_blocks(p: emit.Program, nodes: set, executed: dict[str, set[int]]):
 
 def region_images(p: emit.Program) -> dict[tuple[str, int, int], list[bytes]]:
     """Distinct snapshot bytes of each self-modified region (first .. last + 16)."""
-    out: dict[tuple[str, int, int], list[bytes]] = {k: [] for k in p.smc_forms}
+    out: dict[tuple[str, int, int], list[bytes]] = {k: [] for k in list(p.smc_forms) + list(p.smc_cells)}
     for trace in M.runs():
         for snap in sorted(trace.glob("snap-*")):
             ram = (snap / "ram.bin").read_bytes()
-            for mod_, lo, hi in p.smc_forms:
+            for mod_, lo, hi in out:
                 for a, b, mod, off in M.residency(snap / "residency.csv"):
                     if mod == mod_ and off <= lo and hi + 16 <= off + b - a:
                         data = ram[a + lo - off:a + hi + 16 - off]
@@ -299,6 +302,37 @@ def cells(data: bytes, start: int, forms: list[str]) -> list[str]:
         else:
             return out
     return out
+
+
+def cell_forms(forms: list[str], data: bytes = b"") -> list[tuple[str, bytes, list[int], list[tuple[int, int]]]]:
+    """UW (S8): each exact-walk cell form (smc.cells) as (form, bytes with zero operands,
+    the positions of its fixed bytes, its operands), in the walk's matching order."""
+    out = []
+    for f in forms:
+        code, ops = image.form_bytes(f, data), image.form_operands(f)
+        hole = {q + d for q, n in ops for d in range(n)}
+        out.append((f, code, [q for q in range(len(code)) if q not in hole], ops))
+    return out
+
+
+def cell_match(data: bytes, at: int, parsed: list, end: int):
+    """The first cell form matching `data` at `at` and ending by `end` (exclusive), or None."""
+    for c in parsed:
+        _f, code, fixed, _ops = c
+        if at + len(code) <= end and all(data[at + q] == code[q] for q in fixed):
+            return c
+    return None
+
+
+def cell_chain(data: bytes, start: int, parsed: list, end: int) -> list:
+    """The cells from `start` up to (not including) a RET, an unknown cell or the bound."""
+    out, q = [], start
+    while True:
+        c = cell_match(data, q, parsed, end)
+        if c is None or c[0] == "c3":
+            return out
+        out.append(c)
+        q += len(c[1])
 
 
 def walks(p: emit.Program, h, m, addr, stop_names, cases: int,
@@ -324,6 +358,23 @@ def walks(p: emit.Program, h, m, addr, stop_names, cases: int,
         patches = [(sp_lin, ret_ip.to_bytes(2, "little")),
                    (cs * 16 + u.ip_of(lo), bytes(code))] + list(memory)
         case = (regs, flags, flagsx, ip, patches)
+        # UW: the flags the walked cells leave undefined (the exact walk's shifts),
+        # from the IR interpreter on the same bytes; SWOTL's forms define or keep all
+        s = State(dict(regs, flagsx=flagsx), dict(flags), h.mem, ip)
+        s.port_in = lambda port, w: X.port_value(port, w // 8)
+        for a, d in patches:
+            h.mem[a:a + len(d)] = d
+        try:
+            for _k in range(n):
+                ex, _i = step(s)
+                if ex.kind in ("int", "fault"):
+                    break
+            undef = set(s.undef)
+        except (UndefinedFlag, DecodeError):
+            undef = None
+        h.reset(patches, s.writes, set())
+        if undef is None:
+            return False    # the cells read a flag x86 left undefined: no defined result
         err, out, fl, umem, ints, outs, uwrites = h.oracle.run(case, n)
         patched = {a: d[a - a0] for a0, d in patches for a in range(a0, a0 + len(d))}
         umem = {a: umem.get(a, h.oracle.e.read(a, 1)[0]) for a in set(umem) | uwrites}
@@ -348,7 +399,7 @@ def walks(p: emit.Program, h, m, addr, stop_names, cases: int,
         for sname in ("es", "ss", "ds"):
             if mo[sname] != out[sname]:
                 diffs.append(f"{sname} 68k={mo[sname]:04x} x86={out[sname]:04x}")
-        for f in sorted(STATUS) + ["DF", "IF"]:
+        for f in sorted(set(STATUS) - undef) + ["DF", "IF"]:
             if mf[f] != fl >> FLAG_BIT[f] & 1:
                 diffs.append(f"{f} 68k={mf[f]} x86={fl >> FLAG_BIT[f] & 1}")
         for a in sorted(set(umem) | mwrites):
@@ -372,7 +423,10 @@ def walks(p: emit.Program, h, m, addr, stop_names, cases: int,
             one(*a, **dict(k, entry="_x"))
         return r
 
-    for (mod, lo, hi), images in region_images(p).items():
+    images_of = region_images(p)
+    for (mod, lo, hi), images in images_of.items():
+        if (mod, lo, hi) not in p.smc_forms:
+            continue
         u = p.units[mod]
         cs = (SEG0[mod] + u.segment(lo)) & 0xFFFF
         entries = sorted(o for o in u.smc_entries if lo <= o <= hi)
@@ -391,7 +445,9 @@ def walks(p: emit.Program, h, m, addr, stop_names, cases: int,
     # varies with the entry), a RET in the last cell before the bound, and an
     # unknown cell (also one that matches a form's first bytes only) at the
     # first, a middle and the last position
-    for (mod, lo, hi), images in region_images(p).items():
+    for (mod, lo, hi), images in images_of.items():
+        if (mod, lo, hi) not in p.smc_forms:
+            continue
         u = p.units[mod]
         cs = (SEG0[mod] + u.segment(lo)) & 0xFFFF
         forms = p.smc_forms[(mod, lo, hi)]
@@ -431,8 +487,102 @@ def walks(p: emit.Program, h, m, addr, stop_names, cases: int,
                     both(mod, u, cs, lo, data, e, bad_cell,
                          sum(len(smc.FORMS[f][0]) for f in chain[:j]), "rt_stop_unknown",
                          f"of {j} cells, unknown cell {junk.hex()}", True, exact=exact)
+    # UW (S8): the exact cell walk (smc.cells) from traced entries: over every distinct
+    # snapshot image as found (to its RET), and over random cell chains (random byte
+    # operands) ending in a RET; then an unknown cell at the first, a middle and the last
+    # position, one-byte cells run up to the region's last byte and past it, and a
+    # multi-byte cell straddling the bound: each stops at the cell, as x86 reaches it
+    for (mod, lo, hi), forms in sorted(p.smc_cells.items()):
+        u = p.units[mod]
+        cs = (SEG0[mod] + u.segment(lo)) & 0xFFFF
+        parsed = cell_forms(forms)
+        end = hi - lo + 1
+        entries = sorted(o for o in u.smc_entries if lo <= o <= hi)
+        body = [c for c in parsed if c[0] != "c3"]
+        one_byte = [c for c in body if len(c[1]) == 1]
+        longer = [c for c in body if len(c[1]) > 1]
+        known = {c[1][0] for c in parsed}
+        junk = [b for b in range(256) if b not in known]
+
+        def cell(c):
+            code = bytearray(c[1])
+            for q, n in c[3]:
+                code[q:q + n] = bytes(h.rng.randrange(256) for _ in range(n))
+            return bytes(code)
+
+        def chain_bytes(start, length):
+            out_, cs_ = bytearray(), []
+            while len(cs_) < length:
+                c = h.rng.choice(body)
+                if start + len(out_) + len(c[1]) + 1 > end:
+                    break
+                out_ += cell(c)
+                cs_.append(c)
+            return bytes(out_), len(cs_)
+        for data in images_of.get((mod, lo, hi), []):
+            for e in h.rng.sample(entries, min(len(entries), cases)):
+                chain = cell_chain(data, e - lo, parsed, end)
+                at = e - lo + sum(len(c[1]) for c in chain)
+                if at < end and data[at] == 0xC3:
+                    both(mod, u, cs, lo, data, e, data, len(chain) + 1, "T_RET",
+                         f"snapshot image, {len(chain)} cells", exact=False)
+        base = bytes(hi - lo + 17)
+        for c in range(cases):
+            e = h.rng.choice(entries)
+            k = h.rng.randrange(40)
+            run_, n = chain_bytes(e - lo, k)
+            code = bytearray(base)
+            code[e - lo:e - lo + len(run_)] = run_
+            code[e - lo + len(run_)] = 0xC3
+            both(mod, u, cs, lo, base, e, code, n + 1, "T_RET", f"random chain of {n} cells",
+                 exact=False)
+            for j in sorted({0, n // 2, n}):
+                bad_ = bytearray(code)
+                q = e - lo + len(chain_bytes_prefix(run_, parsed, j))
+                bad_[q] = h.rng.choice(junk)
+                both(mod, u, cs, lo, base, e, bad_, j, "rt_stop_unknown",
+                     f"unknown cell {bad_[q]:02x} after {j} cells", True, exact=False)
+        # the bound, exactly: one-byte cells from the entry to the region's last byte
+        # and one more just past it; for each multi-byte form, the form ending on the
+        # last byte (it runs; the cell past it stops) and the form ending one byte past
+        # it (it stops). Each stops at the first cell outside, as x86 reaches it.
+        compared = Counter()
+        # entered a few cells before the end (the walk takes any IP in the region): a
+        # fill from a traced entry runs some 3,000 cells, which the x86 side does not
+        # complete (the cases were never compared)
+        for e in [lo + end - 16 + h.rng.randrange(8) for _ in range(4)]:
+            for c, past in [(None, 0)] + [(c, k) for c in longer for k in (0, 1)]:
+                length = len(c[1]) if c else 0
+                code, q, n = bytearray(base), e - lo, 0
+                while q < end - length + past:
+                    code[q] = cell(h.rng.choice(one_byte))[0]
+                    n += 1
+                    q += 1
+                if c:
+                    code[q:q + length] = cell(c)
+                    n += not past
+                    q += length
+                if not past:
+                    code[q] = cell(h.rng.choice(one_byte))[0]    # one past the last byte
+                what = (f"form {c[0]} ending {'one past' if past else 'on'} the last byte"
+                        if c else "one-byte cells to the last byte and one past")
+                compared[what] += bool(both(mod, u, cs, lo, base, e, code, n, "rt_stop_unknown",
+                                            what, True, exact=False))
+        missing = [w for w in ["one-byte cells to the last byte and one past"] + [
+            f"form {c[0]} ending {x} the last byte" for c in longer for x in ("on", "one past")]
+            if not compared[w]]
+        if missing:     # a boundary never compared is no evidence (every state redrawn above)
+            bad.append(f"{mod}+{lo:05X} walk bound cases never compared: {', '.join(missing)}")
     cache_cases(p, h, m, addr, stop_names, one, bad, steps)
     return count, bad
+
+
+def chain_bytes_prefix(run: bytes, parsed: list, j: int) -> bytes:
+    """The first `j` cells of `run` (a chain built of `parsed` forms)."""
+    q = 0
+    for _ in range(j):
+        q += len(cell_match(run, q, parsed, len(run))[1])
+    return run[:q]
 
 
 def mov_runs(data: bytes, start: int, chain: list[str]) -> list[tuple[int, int, int]]:
@@ -762,10 +912,7 @@ def main(argv=None, on_batch=None) -> int:
         for k in [None] + list(range(len(o.entries))):
             cell_at[emit.cell_label(o, k)] = ((LOADSEG + (o.stub >> 4)) & 0xFFFF,
                                               0 if k is None else 0x20 + 5 * k)
-    # start-up switch regions (emit.smc_switch_text): label -> CS:IP
-    smc_at = {emit.smc_label(mo, lo): ((SEG0[mo] + p.units[mo].segment(lo)) & 0xFFFF,
-                                       p.units[mo].ip_of(lo)) for mo, lo, _ in p.smc_switch}
-    img, addr = program_image(p, cache, tuple(cell_at) + tuple(smc_at))
+    img, addr = program_image(p, cache, tuple(cell_at))
     print(f"conditional-over-jump: {len(p.fused_jumps)} emitted sites", flush=True)
     empty_entries = set().union(*(empty_guest_entries(p.module_text(mod)[0]) for mod in p.units))
     by_addr: dict[int, list[str]] = {}
@@ -802,7 +949,7 @@ def main(argv=None, on_batch=None) -> int:
     m.load(img)
     reloc = {name: relocated(mods[name]) for name in p.units}
     count, bad, skipped, exits = Counter(), [], Counter(), Counter()
-    walks_at = {emit.walk_label(mo, lo) for mo, lo, _ in p.smc_forms}
+    walks_at = {emit.walk_label(mo, lo) for mo, lo, _ in list(p.smc_forms) + list(p.smc_cells)}
 
     def block_cases(mod, run, states, force=None, posted=None, copy=False, memory=(), expected=None,
                     forced_flags=None, fall=frozenset(), patch_code=None):
@@ -828,6 +975,9 @@ def main(argv=None, on_batch=None) -> int:
             assert last.op == "jcc" and u.insns[fused_off].op == "jmp"
             assert p.fall[(mod, run[-1])] == (mod, fused_off)
             hi = fused_off + u.insns[fused_off].size
+        for gm, glo, ghi in p.smc_guard:   # UW: a guard compares its whole region (the
+            if gm == mod and lo <= glo < hi:   # slot's byte past its RET too)
+                hi = max(hi, ghi + 1)
         code = bytearray(data[lo:hi])
         for o, b in (patch_code or {}).items():
             assert lo <= o and o + len(b) <= hi
@@ -961,8 +1111,8 @@ def main(argv=None, on_batch=None) -> int:
                 mcs, mip = node_cs(node), su.insns[node[1]].ip
                 live = p.live_in[node]
                 exits["label"] += 1
-            elif stop in cell_at or stop in smc_at:   # a VROOMM stub, a start-up switch
-                mcs, mip = cell_at.get(stop) or smc_at[stop]
+            elif stop in cell_at:   # a VROOMM stub
+                mcs, mip = cell_at[stop]
                 live = p.live_out[(mod, run[-1])]
                 exits["stub cell"] += 1
             elif stop == "T_RET":
@@ -1132,59 +1282,165 @@ def main(argv=None, on_batch=None) -> int:
                     m.restore(set(mwrites) | {a for a0, d in patches for a in range(a0, a0 + len(d))})
 
     def smc_cases():
-        """The start-up self-modified code: a switch region (emit.smc_switch_text),
-        entered at its label, runs each listed form as the original on those bytes
-        (every CF PF ZF SF OF), and an unlisted form stops there; an operand region (emit.operand_insn) is read from
-        guest RAM, for every byte value."""
+        """An operand region (emit.rt_operands; an `operand` row of self-modifying.csv
+        or a guarded form's `ww`/`bb`) is read from guest RAM: every byte value, or
+        boundary words."""
         decoded = {mo: set(u.insns) for mo, u in p.units.items()}
-        for (mod, lo, hi), forms in sorted(p.smc_switch.items()):
-            lab = emit.smc_label(mod, lo)
-            cs, ip = smc_at[lab]
-            other = next(bytes([b]) + bytes.fromhex(forms[0])[1:] for b in range(0x70, 0x80)
-                         if all(bytes.fromhex(f)[0] != b for f in forms))
-            for form in [bytes.fromhex(f) for f in forms] + [other]:
-                for bits in range(32):
-                    regs, flags, flagsx, _ = h.state({"regs": {"cs": cs}, "ip": ip})
-                    flags.update({f: bits >> j & 1 for j, f in enumerate(("CF", "PF", "ZF", "SF", "OF"))})
-                    patches = [(cs * 16 + ip, form)]
-                    case = (regs, flags, flagsx, ip, patches)
-                    m.inside, m.extra_stops = set(), stop_names
-                    mo, mf, _mfx, _mmem, _mouts, mwrites, info = m.run(addr[lab], case, h.rng, irq=False)
-                    stop, diffs = info["stop"], []
-                    if form == other:
-                        if stop != "rt_stop_unknown" or (info["d6"], info["d7"]) != (cs, ip):
-                            diffs.append(f"reached {stop} {info['d6']:04x}:{info['d7']:04x}, want a stop")
-                    else:
-                        err, out, fl, _umem, ints, _outs, uwrites = h.oracle.run(case, 1)
-                        h.oracle.restore(uwrites | set(range(cs * 16 + ip, cs * 16 + ip + len(form))))
-                        nd = node_of.get(stop)
-                        if nd is None or info["err"] or ((SEG0[nd[0]] + p.units[nd[0]].cs[nd[1]]) & 0xFFFF,
-                                                         p.units[nd[0]].insns[nd[1]].ip) != (out["cs"], out["ip"]):
-                            diffs.append(f"reached {stop} err {info['err']}, x86 {out['cs']:04x}:{out['ip']:04x}")
-                        for r in (*D.REGS, "es", "ss", "ds"):
-                            if mo[r] != out[r]:
-                                diffs.append(f"{r} 68k={mo[r]:04x} x86={out[r]:04x}")
-                        for f in sorted(STATUS) + ["DF", "IF"]:
-                            if mf[f] != fl >> FLAG_BIT[f] & 1:
-                                diffs.append(f"{f} 68k={mf[f]} x86={fl >> FLAG_BIT[f] & 1}")
-                    if mwrites:
-                        diffs.append(f"writes {sorted(mwrites)[:4]}")
-                    count["self-modified forms"] += 1
-                    if diffs:
-                        bad.append(f"{lab} {form.hex()} flags {bits:05b}: {'; '.join(diffs[:6])}")
-                    m.restore(set(mwrites) | set(range(cs * 16 + ip, cs * 16 + ip + len(form))))
         for mod, lo, hi in sorted(p.smc_operands):
-            run = next(r for mo, r in blocks(p, decoded) if mo == mod and r[0] <= lo and
-                       r[-1] + p.units[mod].insns[r[-1]].size > hi)
+            insns = p.units[mod].insns
+            holder = next((o for o in range(lo, max(0, lo - 15) - 1, -1)
+                           if o in insns and lo < o + insns[o].size), None)
+            if holder is None:
+                # UW: in no decoded instruction (code the descent never reaches: no
+                # generated code reads it); named, never compared
+                skipped["operand region in no generated code"] += 1
+                print(f"operand region {mod}+{lo:05X}..{hi:05X}: in no generated code", flush=True)
+                continue
+            # the leader's block holding it, else (UW: after a call, whose return site
+            # starts no block) the block from that return site, the start of the
+            # straight run holding it (a later entry would lose what the run's earlier
+            # instructions hold, such as an adc chain's carry)
+            run = next((r for mo, r in blocks(p, decoded) if mo == mod and r[0] <= lo and
+                        r[-1] + p.units[mod].insns[r[-1]].size > hi), None)
+            if run is None:
+                start = holder
+                while (mod, start) not in p.leaders:
+                    prev = next((o for o in range(start - 1, max(0, start - 16) - 1, -1)
+                                 if o in insns and o + insns[o].size == start), None)
+                    if prev is None or insns[prev].op in TRANSFER:
+                        break
+                    start = prev
+                run = block_at(p, mod, start)
+                assert run[0] <= lo and run[-1] + insns[run[-1]].size > hi, (mod, lo, start)
             before = count[mod]
             for v in range(1 << 8 * (hi - lo + 1)) if hi == lo else (0, 1, 0xFF, 0x7F80):
                 block_cases(mod, run, 1, patch_code={lo: v.to_bytes(hi - lo + 1, "little")})
             assert count[mod] > before, ("operand region not compared", mod, lo)
             count["self-modified operands"] += 1
 
+    def guard_cases():
+        """UW (S8): every guarded self-modified region (emit.guard_text), entered at its
+        label with each listed form in guest RAM (random operands; every CF PF ZF SF OF
+        combination for a conditional jump): a whole-instruction form runs as the
+        original runs those bytes, one instruction, to the node x86 reaches (a RET to
+        its return IP); a template form reaches the template's own code, the state
+        untouched; a form whose fixed bytes match no listed form stops at the region."""
+        for (mod, lo, hi), forms in sorted(p.smc_guard.items()):
+            u = p.units[mod]
+            cs, ip = (SEG0[mod] + u.segment(lo)) & 0xFFFF, u.ip_of(lo)
+            lab = emit.label(mod, lo)
+            if lo not in u.insns:   # the descent never reaches it: no generated code
+                skipped["guarded region in no generated code"] += 1
+                print(f"guarded region {mod}+{lo:05X}..{hi:05X}: in no generated code", flush=True)
+                continue
+            parsed = cell_forms(forms, u.module.data)   # templates: their image bytes
+            held = [c for c in parsed if len(c[1]) == hi - lo + 1
+                    and all(u.module.data[lo + q] == c[1][q] for q in c[2])]
+            assert len(held) == 1, (mod, lo, "the image holds one form")
+            # unlisted: the image's form with a first byte no listed form starts with
+            other = bytearray(held[0][1])
+            other[0] = next(b for b in range(256) if all(c[1][0] != b for c in parsed))
+            for f, _code, _fixed, ops in parsed + [(None, bytes(other), [], [])]:
+                # a template the image does not hold branches to its own code; the
+                # image's form (a template copy too, at the slot) runs as decoded code
+                template = f is not None and f.startswith("@") and f != held[0][0]
+                code = bytearray(image.form_bytes(f, u.module.data) if f else other)
+                jcc = f is not None and not template and decode_one(bytes(code[:16]), ip).op == "jcc"
+                for bits in range(32 if jcc else 4):
+                    for q, n in ops:
+                        code[q:q + n] = bytes(h.rng.randrange(256) for _ in range(n))
+                    regs, flags, flagsx, _ = h.state({"regs": {"cs": cs}, "ip": ip})
+                    if jcc:
+                        flags.update({x: bits >> j & 1 for j, x in
+                                      enumerate(("CF", "PF", "ZF", "SF", "OF"))})
+                    patches = [(cs * 16 + ip, bytes(code))]
+                    case = (regs, flags, flagsx, ip, patches)
+                    m.inside, m.extra_stops = set(), stop_names
+                    mo, mf, _mfx, mmem, _mouts, mwrites, info = m.run(addr[lab], case, h.rng, irq=False)
+                    stop, diffs = info["stop"], []
+                    if f is None or template:
+                        want = emit.label(mod, int(f[1:].split("+")[0], 16)) if template \
+                            else "rt_stop_unknown"
+                        if stop != want or info["err"]:
+                            diffs.append(f"reached {stop} err {info['err']}, want {want}")
+                        if f is None and (info["d6"], info["d7"]) != (cs, ip):
+                            diffs.append(f"stop at {info['d6']:04x}:{info['d7']:04x}, want {cs:04x}:{ip:04x}")
+                        for r in (*D.REGS, "es", "ss", "ds"):
+                            if mo[r] != regs[r]:
+                                diffs.append(f"{r} 68k={mo[r]:04x} was {regs[r]:04x}")
+                        for x in sorted(STATUS) + ["DF", "IF"]:
+                            if mf[x] != flags[x]:
+                                diffs.append(f"{x} 68k={mf[x]} was {flags[x]}")
+                        if mwrites:
+                            diffs.append(f"writes {sorted(mwrites)[:4]}")
+                    else:
+                        err, out, fl, umem, ints, _outs, uwrites = h.oracle.run(case, 1)
+                        patched = {a: d[a - a0] for a0, d in patches for a in range(a0, a0 + len(d))}
+                        umem = {a: umem.get(a, h.oracle.e.read(a, 1)[0]) for a in set(umem) | uwrites}
+                        h.oracle.restore(uwrites | set(patched))
+                        if err or ints:
+                            m.restore(set(mwrites) | set(patched))
+                            continue
+                        nd = node_of.get(stop)
+                        if stop == "T_RET":
+                            got = (cs, info["d7"])
+                        elif nd is not None:
+                            got = ((SEG0[nd[0]] + p.units[nd[0]].cs[nd[1]]) & 0xFFFF,
+                                   p.units[nd[0]].insns[nd[1]].ip)
+                        else:
+                            got = None
+                        if info["err"] or got != (out["cs"], out["ip"]):
+                            diffs.append(f"reached {stop} err {info['err']}, x86 {out['cs']:04x}:{out['ip']:04x}")
+                        for r in (*D.REGS, "es", "ss", "ds"):
+                            if mo[r] != out[r]:
+                                diffs.append(f"{r} 68k={mo[r]:04x} x86={out[r]:04x}")
+                        live = p.live_in.get(nd, set(STATUS)) if nd else set(STATUS)
+                        for x in sorted(live & set(STATUS)) + ["DF", "IF"]:
+                            if mf[x] != fl >> FLAG_BIT[x] & 1:
+                                diffs.append(f"{x} 68k={mf[x]} x86={fl >> FLAG_BIT[x] & 1}")
+                        for a in sorted(set(umem) | mwrites):
+                            want_b = umem.get(a, patched.get(a, h.bg[a]))
+                            if mmem.get(a, m.gread(a, 1)[0]) != want_b:
+                                diffs.append(f"mem {a:05x}")
+                                break
+                    count["self-modified guards"] += 1
+                    if diffs:
+                        bad.append(f"{lab} guard form {f or 'unlisted'} {bytes(code[:8]).hex()} "
+                                   f"case {bits}: {'; '.join(diffs[:6])}")
+                    m.restore(set(mwrites) | {a for a0, d in patches for a in range(a0, a0 + len(d))})
+
+    def thunk_cases():
+        """UW (S8): a far jump through memory with a proved complete table (the INT 0
+        thunk, emit/lower dispatch_far): each table target in the word reaches its
+        label, as x86 reaches it; any other target stops (rt_stop_unknown)."""
+        for mod, u in p.units.items():
+            for off, i in sorted(u.insns.items()):
+                if i.op != "jmpf" or not isinstance(i.operands[0], Mem) or \
+                        not p.ctx(mod, off, Counter()).complete:
+                    continue
+                o = i.operands[0]
+                assert o.base is None and o.index is None and o.seg == "cs", (mod, off)
+                targets = sorted(p.succ[(mod, off)])
+                assert targets, (mod, off)
+                outside = (0x1234, 0x0007)
+                for t in [*targets, None]:
+                    if t is None:
+                        tcs, tip, want = *outside, "rt_stop_unknown"
+                    else:
+                        tcs = (SEG0[t[0]] + p.units[t[0]].cs[t[1]]) & 0xFFFF
+                        tip, want = p.units[t[0]].insns[t[1]].ip, emit.label(*t)
+                    word = tip.to_bytes(2, "little") + tcs.to_bytes(2, "little")
+                    before = len(bad)
+                    block_cases(mod, [off], 2, memory=lambda cs, w=word: [((cs * 16 + o.disp) & 0xFFFFF, w)],
+                                expected=want)
+                    count["far table targets"] += 1
+                    assert len(bad) >= before
+
     if not args.only and first:
         cell_cases()
         smc_cases()
+        guard_cases()
+        thunk_cases()
     # R6: every executed block of a guarded copy with BP at both ends of the
     # range its guard admits and inside it; every guard just inside and outside
     if not args.only and first:
@@ -1344,7 +1600,7 @@ def main(argv=None, on_batch=None) -> int:
     if not args.only:
         for mod, u in p.units.items():
             for off, insn in part(u.insns.items()):
-                if insn.op not in ("movs", "cmps", "stos", "lods", "scas"):
+                if insn.op not in ("movs", "cmps", "stos", "lods", "scas", "outs"):
                     continue
                 copies = [False] + ([True] if emit.copy_label(mod, off) in addr else [])
                 for copy in copies:

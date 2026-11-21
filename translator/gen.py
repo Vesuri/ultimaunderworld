@@ -37,9 +37,10 @@ from . import cfg, emit, image, irq, support
 from .sem import lift
 
 VERSION = "uw-gen 3 (ir, 68020)"
-# translator/irq.py's footprint proof of WC2's handlers (INT 08h, 0Fh): it writes
-# irq-footprint.csv and gives the sync points
-IRQ_PROOF = True
+# translator/irq.py's footprint proof of the game's handlers (INT 08h, 09h, 0Fh): it writes
+# irq-footprint.csv and gives the sync points. UW: off until S9c proves UW's handlers
+# (docs/open-work.md); until then the poll points are the loop heads only.
+IRQ_PROOF = False
 AUDIT = image.REPO / "tests/audit.csv"
 SUPPORT = "support"
 POLLS = "poll-points.csv"

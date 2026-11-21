@@ -5,7 +5,7 @@ Adapted from Wing Commander 2 tools/wc2_model.py at bd4f3566d8e5fe41f941f71039bb
 its loader model, and (S4) the translator's side: the module list, the two scopes, the code
 ranges and the trace-corpus helpers. Both scopes are empty until S7 and S8 put modules in
 them: X86_SCOPE, the modules the decoder and the IR are proved on, and SCOPE, the modules
-generated as 68020 code. UW.EXE
+generated as 68020 code; S8 puts the root and both drivers in both. UW.EXE
 is built with the same Borland overlay manager (VROOMM) as WC2.EXE: the move, the read and
 the relocation routines match byte for byte at a fixed distance (UW.EXE = WC2.EXE + 2A8DEh
 over the manager code, MEASURED), so WC2's model of a loaded overlay holds; the addresses
@@ -27,8 +27,8 @@ REPO = Path(__file__).resolve().parent.parent
 REF = REPO / "tmp/dos/installed/UW"   # the pinned install (make dos-install)
 RUNS = REPO / "ref/dosbox/runs"        # milestone runs (make dos-reference)
 ROOT = "UW.EXE"
-X86_SCOPE: list[str] = []   # decode and IR: S8
-SCOPE: list[str] = []       # 68020 generation: S8
+X86_SCOPE = [ROOT, "SBFM.ADV", "SBDIG.ADV"]   # decode and IR: S8
+SCOPE = list(X86_SCOPE)      # 68020 generation: S8
 OUT_OF_SCOPE: list[str] = []
 # The sound drivers the reference machine loads (S7e): every trace's modules.csv names
 # UW.EXE, SBFM.ADV (FM music) and SBDIG.ADV (digitized sound) once the machine has its
@@ -44,6 +44,10 @@ DRIVERS: tuple[str, ...] = ("SBFM.ADV", "SBDIG.ADV")
 # the first stub at 5AB90h to the last one's 20h + 5 bytes an entry (DERIVED, bc_exe).
 # S7d checks both against the traces.
 ROOT_CODE_END = 0x3AC47
+# Code in the root's data: the INT 0 (divide error) vector is 578E:04D0 (set at +21161,
+# `mov dx,4D0h`; MEASURED, interrupts.csv), a `jmp far cs:[4D5h]` through a code variable
+# (annotations/code-vars.csv): (segment, IP, bytes), its own code range (S8).
+THUNKS = ((0x578E, 0x04D0, 5),)
 STUBS = (0x5AB90, 0x5C0E4)
 SEG_TABLE_END = 0x5AB58     # 159 records (DERIVED: the link segments ascend to here)
 # The relocation loop (UW.EXE+39E32) looks a segment word w up in the record at
@@ -270,6 +274,8 @@ def code_ranges(ref: Path = REF, ovls: list[Overlay] | None = None) -> list[Code
         out.append(CodeRange(f"O{o.stub // 16:04X}", ROOT, o.code, o.code + o.size, o.code >> 4))
     for f in DRIVERS:
         out.append(CodeRange(f, f, 0, len(module_file(ref, f).read_bytes()), 0))
+    for seg, ip, n in THUNKS:
+        out.append(CodeRange(f"T{seg:04X}", ROOT, seg * 16 + ip, seg * 16 + ip + n, seg))
     return out
 
 

@@ -32,12 +32,38 @@ class WalkFlags(unittest.TestCase):
         p.dispatch, p.saves = set(), {}
         p.live_in, p.live_out = {}, {}
         p.walk_preserves_flags = True
+        p.guard_nodes = set()
         p.liveness()
         self.assertEqual(p.live_in[call], {"CF"})
         p.walk_preserves_flags = False
         p.liveness()
         self.assertEqual(p.live_in[call], set(flags.ALL))
 
+
+class GuardFlags(unittest.TestCase):
+    def test_guard_node_takes_every_flag(self):
+        # UW (S8): any listed form may run at a guarded region's entry (emit.guard_text,
+        # every flag stored out of line), so every flag is live into it, even where the
+        # image's own form (here a mov) reads none
+        node, after = ("fixture", 0), ("fixture", 2)
+        insns = {node: decode.decode(bytes.fromhex("89c0"), 0),
+                 after: decode.decode(bytes.fromhex("c3"), 2)}
+        p = emit.Program.__new__(emit.Program)
+        p.succ = {node: [after], after: []}
+        p.call_site = {}
+        p.node_insn = insns.get
+        p.dispatch, p.saves = set(), {}
+        p.live_in, p.live_out = {}, {}
+        p.walk_preserves_flags = True
+        p.ret_live_of = lambda n: set()
+        p.guard_nodes = set()
+        p.liveness()
+        unguarded = set(p.live_in[node])
+        p.guard_nodes = {node}
+        p.live_in, p.live_out = {}, {}
+        p.liveness()
+        self.assertEqual(p.live_in[node], set(flags.ALL))
+        self.assertNotEqual(unguarded, set(flags.ALL))
 
 if __name__ == "__main__":
     unittest.main()

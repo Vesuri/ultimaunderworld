@@ -6,7 +6,10 @@ WC2 (port-plan P4, docs/translator-design.md "WC2: VROOMM overlays"): module tag
 root and the drivers at a static CS (the drivers' paragraphs, docs/drivers.md); overlay
 code at a dynamic CS read from its stub's word 10h; the stub cells (`CD 3F` / `EA off seg`)
 lowered as two-form cells; far returns that do not come back re-dispatched; the
-start-up self-modification as a form switch and a run-time operand (smc_switch).
+start-up self-modification as a form switch and a run-time operand. UW (S8): the
+self-modified regions the image holds one form of behind an entry guard (guard_text), the
+generated scaler as an exact cell walk (cells_text), run-time immediates and displacements
+(rt_operands), and the two-form cells (a run that a cell sits inside ends in a branch).
 
 Successors: fall-through, direct
 near/far targets (cfg), statically resolved switch tables; a `ret`/`retf`
@@ -36,7 +39,7 @@ from collections import Counter
 from pathlib import Path
 
 from . import cfg, compute, image, region, smc
-from .decode import Far, Mem, Rel, decode
+from .decode import Far, Imm, Mem, Rel, RtImm, decode
 from .flags import ALL, plan, transfer
 from .lower import GREG, LOADSEG, MIRROR, Ctx, LowerError, hx
 
@@ -178,6 +181,52 @@ def size_branches(lines: list[str]) -> None:
 
 
 UNCONDITIONAL = re.compile(r"^\t(bra\S*|jmp|rts|rte)(\s|$)")
+# UW (S8): vasm runs out of passes relaxing one section of UW.EXE's 716k lines (MEASURED:
+# 650k lines fail, 612k assemble); a module longer than SECTION_LINES continues in further
+# code sections, each started at a label after an unconditional transfer. The linker
+# keeps them adjacent (one object, `.text.*` after `.text`) and range-checks every branch
+# that crosses (a truncated displacement fails the link).
+SECTION_LINES = 400_000
+
+
+SECTION_BRANCH = re.compile(r"^\t(b(?:ra|sr|hi|ls|cc|cs|ne|eq|vc|vs|pl|mi|ge|lt|gt|le|hs|lo))(\.[bswl?])?"
+                 r"\s+([A-Za-z_]\w*)\s*(;.*)?$")
+PCREL = re.compile(r"\b([A-Za-z_]\w*)\(pc")
+
+
+def split_sections(lines: list[str], tag: str, stats: Counter) -> None:
+    parts = -(-len(lines) // SECTION_LINES)
+    if parts < 2:
+        return
+    out, part, where = [], 0, {}
+    for k, x in enumerate(lines):
+        if (part + 1 < parts and k >= (part + 1) * len(lines) // parts
+                and LABEL_ONLY.match(x) and k and UNCONDITIONAL.match(lines[k - 1])):
+            part += 1
+            out.append(f"\tsection\t.text.{tag}{part},code")
+        if not x.startswith(("\t", ".", ";")) and ":" in x:
+            where[x.split(":")[0]] = part
+        out.append((part, x))
+    if not part:
+        return
+    lines[:] = []
+    for item in out:
+        if isinstance(item, str):
+            lines.append(item)
+            continue
+        p, x = item
+        m = SECTION_BRANCH.match(x)
+        if m and where.get(m.group(3), p) != p:
+            # a branch into another section: a 32-bit displacement (68020)
+            x = f"\t{m.group(1)}.l {m.group(3)}"
+            stats["cross-section branch"] += 1
+        elif x.startswith("\tdb") or PCREL.search(x):
+            t = x.split()[-1].split(",")[-1] if x.startswith("\tdb") else PCREL.search(x).group(1)
+            if where.get(t, p) != p:
+                raise LowerError(f"{x.strip()}: a PC-relative reference across code sections")
+        lines.append(x)
+    lines.append("\tsection\t.text,code")
+    stats["code section"] += part
 LABEL_ONLY = re.compile(r"^[^\s;][^:\s]*:\s*(;.*)?$")
 ALIGN = "\tds.b\t0\t; align "   # an unexecuted even-sized pad, set by gen.pad (R8)
 
@@ -503,19 +552,26 @@ class Program:
                 raise LowerError(f"hle.csv: {mod}+{first:05X} end needs kind compute")
         int0 = [r for r in image.rows("runtime.csv") if r["name"] == "ZeroDivision"]
         self.int0 = (int0[0]["module"], int(int0[0]["offset"], 16)) if int0 else None
-        # D16: self-modified regions, each lowered as one cell walk
-        # only modules in scope are lowered; the others' forms wait for theirs
-        forms = {k: v for k, v in image.smc_forms().items() if k[0] in image.SCOPE}
-        # WC2: regions whose forms are each one whole instruction SWOTL's cell walk does not
-        # know are a switch over the forms (smc_switch_text); a run-time operand region
-        # (kind `operand`) is read from guest RAM by the instruction holding it
-        self.smc_switch = {k: v for k, v in forms.items() if not set(v) <= set(smc.FORMS)}
-        self.smc_forms = {k: v for k, v in forms.items() if k not in self.smc_switch}
+        # D16: self-modified regions; only modules in scope are lowered
+        # UW (S8): a region the image holds one form of is decoded code behind an entry
+        # guard (guard_text, cfg.Unit.guards); the others are cell walks: SWOTL's cached
+        # walk where its forms are SWOTL's (smc.FORMS), else the exact walk over the
+        # region's cells (smc.cells, cell_text). A run-time operand region (kind
+        # `operand`, and a guarded form's `ww`/`bb`) is read from guest RAM by the
+        # instruction holding it (operand_insn).
+        self.smc_guard = {k: v for k, v in image.guard_forms().items() if k[0] in image.SCOPE}
+        walks = {k: v for k, v in image.walk_forms().items() if k[0] in image.SCOPE}
+        self.smc_forms = {k: v for k, v in walks.items() if set(v) <= set(smc.FORMS)}
+        self.smc_cells = {k: v for k, v in walks.items() if k not in self.smc_forms}
         self.smc_operands = {(r["module"], int(r["first"], 16), int(r["last"], 16))
                              for r in image.rows("self-modifying.csv")
                              if r["kind"] == "operand" and r["module"] in image.SCOPE}
-        self.walk_preserves_flags = all(smc.preserves_flags(forms)
-                                        for forms in self.smc_forms.values())
+        for (mod, lo, hi), fs in self.smc_guard.items():
+            for f in fs:
+                self.smc_operands |= {(mod, lo + p, lo + p + n - 1) for p, n in image.form_operands(f)}
+        self.walk_preserves_flags = not self.smc_cells and all(
+            smc.preserves_flags(forms) for forms in self.smc_forms.values())
+        self.guard_nodes = {(m, lo) for m, lo, _ in self.smc_guard}
         self.cell_regions()
         # D9: jumps into the per-frame graphics call (WC2: none before P6)
         self.driver_jumps: set[int] = set()
@@ -717,7 +773,9 @@ class Program:
                     if op == "call":
                         self.ret_sites.add((mod, nxt))
                 if op in ("call", "callf") and n not in self.push_calls:
-                    self.calls.append((n, (mod, nxt), list(s)))
+                    # a call into a cell walk (UW's scaler, UW.EXE+01A9C) targets SMC
+                    self.calls.append((n, (mod, nxt), [x if x in (RET, UNKNOWN, SMC)
+                                                       or self.node_insn(x) else SMC for x in s]))
                 if fall and op != "call" and op != "callf":
                     s = s + [fall]
                 if (op in ("div", "idiv") or op == "aam" and i.operands[0].value == 0) \
@@ -865,6 +923,8 @@ class Program:
                         out |= self.live_in[s]
                 i = self.node_insn(n)
                 new = transfer(i, out, program=True)
+                if n in self.guard_nodes:   # UW: any listed form may run here (guard_text)
+                    new = set(ALL)
                 if n in self.saves:
                     new = (new - ALL) | out | self.live_out.get(self.saves[n], set())
                 if n in self.hle:   # the hook may skip to the resume instruction
@@ -918,7 +978,7 @@ class Program:
         for n in self.succ:
             if jump_preds[n] or not fall_preds[n] or retried(self.node_insn(n)):
                 leaders.add(n)
-        return leaders | self.loop_heads
+        return leaders | self.loop_heads | self.guard_nodes
 
     # -- generation -------------------------------------------------------------
     def cell_regions(self) -> None:
@@ -961,6 +1021,8 @@ class Program:
             u = self.units.get(mod)
             if u and any(lab == walk_label(mod, lo_) for lab, *_ in self.cells):
                 data += smc.tables(walk_label(mod, lo_), u.ip_of(lo_), u.ip_of(hi_))
+        for (mod, lo_, hi_) in sorted(self.smc_cells):
+            data += smc.cells_data(walk_label(mod, lo_))
         if len(self.cells) == 1:
             # A compute native's walk calls and code-store bookkeeping (native-compute
             # "Code writes and the cell walk"), by surface name, not guest address.
@@ -969,8 +1031,9 @@ class Program:
         return code, data
 
     def region(self, mod: str, off: int) -> tuple[int, int] | None:
-        return next(((lo, hi) for m, lo, hi in self.smc_forms if m == mod and lo <= off <= hi),
-                    None)
+        """The cell-walk region holding mod+off."""
+        return next(((lo, hi) for m, lo, hi in list(self.smc_forms) + list(self.smc_cells)
+                     if m == mod and lo <= off <= hi), None)
 
     def dispatch_rows(self) -> list[tuple[str, int, int, int, str]]:
         """Run-time dispatch table: (CS, IP, overlay id, far (R14e), label), sorted by
@@ -1031,26 +1094,56 @@ class Program:
         sw, tr = self.indirect.get((mod, off), ([], []))
         if sw:
             return {r for m, o in sw + tr if m == mod and (r := self.region(m, o))}
-        return {(lo, hi) for m, lo, hi in self.smc_forms
+        return {(lo, hi) for m, lo, hi in list(self.smc_forms) + list(self.smc_cells)
                 if m == mod and u.segment(lo) == u.segment(hi) == u.cs[off]}
 
     def operand_insn(self, mod: str, off: int):
-        """The instruction at mod+off; one whose immediate is a run-time operand region
-        (self-modifying.csv kind `operand`) reads it from its code bytes in guest RAM
-        (`mov r, imm` as `mov r, cs:[imm's offset]`, same size and flags)."""
+        """The instruction at mod+off; one with a run-time operand region
+        (self-modifying.csv kind `operand`, or a guarded form's `ww`/`bb`) reads it from
+        its code bytes in guest RAM (rt_operands)."""
         i = self.units[mod].insns[off]
-        for m, lo, hi in self.smc_operands:
-            if m != mod or hi < off or lo >= off + i.size:
-                continue
-            w = hi - lo + 1
-            if i.op != "mov" or len(i.operands) != 2 or not hasattr(i.operands[1], "value") \
-                    or lo != off + i.size - w or w * 8 != i.operands[0].width:
+        spans = [(lo, hi) for m, lo, hi in self.smc_operands
+                 if m == mod and hi >= off and lo < off + i.size]
+        return self.rt_operands(mod, off, i, spans) if spans else i
+
+    def rt_operands(self, mod: str, off: int, i, spans):
+        """UW (S8): `i` at mod+off with each run-time byte span replaced: its immediate
+        (decode.RtImm: the instruction's last bytes) or the displacement of a direct
+        memory operand (Mem.disp_at). Each span is proved by re-decoding the instruction
+        with other bytes there: only that operand may change, and it takes them."""
+        u = self.units[mod]
+        cs_e, slot = self.cs_of(mod, off)
+        if slot:
+            raise LowerError(f"{mod}+{off:05X}: a run-time operand in overlay code")
+        ops = list(i.operands)
+        for lo, hi in spans:
+            n, pos = hi - lo + 1, lo - off
+            if pos < 0 or pos + n > i.size or n not in (1, 2):
                 raise LowerError(f"{mod}+{off:05X}: run-time operand {mod}+{lo:05X} is not "
-                                 f"the immediate of a mov ({i})")
-            u = self.units[mod]
-            return dataclasses.replace(i, operands=(i.operands[0], Mem(
-                i.operands[0].width, "cs", None, None, u.ip_of(off) + i.size - w, True)))
-        return i
+                                 f"inside {i}")
+            probe = bytearray(i.raw)
+            probe[pos:pos + n] = (0xA5, 0x5A)[:n]
+            j = decode(bytes(probe), i.ip)
+            changed = [k for k, (a, b) in enumerate(zip(i.operands, j.operands)) if a != b]
+            want = 0x5AA5 if n == 2 else 0xA5
+            lin = lin_expr(cs_e, u.ip_of(off) + pos)
+            at = word_at(lin) if n == 2 else byte_at(lin)
+            if (j.op, j.size, j.width) != (i.op, i.size, i.width) or len(changed) != 1:
+                raise LowerError(f"{mod}+{off:05X}: run-time operand {mod}+{lo:05X} of {i} "
+                                 f"is no single operand")
+            k = changed[0]
+            o = j.operands[k]
+            if isinstance(o, Imm) and pos + n == i.size:
+                sx = n == 1 and i.width == 16
+                if o.value & 0xFFFF != (want if not sx else 0xFFA5):
+                    raise LowerError(f"{mod}+{off:05X}: run-time immediate {mod}+{lo:05X} of {i}")
+                ops[k] = RtImm(o.width, at, n, sx)
+            elif isinstance(o, Mem) and n == 2 and o.disp == want and not (o.base or o.index):
+                ops[k] = dataclasses.replace(ops[k], disp_at=at)
+            else:
+                raise LowerError(f"{mod}+{off:05X}: run-time operand {mod}+{lo:05X} of {i} "
+                                 f"is neither its immediate nor a direct displacement")
+        return dataclasses.replace(i, operands=tuple(ops))
 
     def ctx(self, mod: str, off: int, stats: Counter, insn=None) -> Ctx:
         u = self.units[mod]
@@ -1177,7 +1270,7 @@ class Program:
         return label(*resume)
 
     def run_text(self, mod: str, run: list[int], stats: Counter, stubs: list[str],
-                 comp: int | None = None) -> tuple[list[str], bool]:
+                 comp: int | None = None, next_start: int | None = None) -> tuple[list[str], bool]:
         """One run (exact, or in component `comp`'s copy): its lines and whether it
         ends without falling through. Poll stubs and out-of-line code go to `stubs`."""
         u = self.units[mod]
@@ -1190,6 +1283,7 @@ class Program:
         fences = {k + 1 for k, o in enumerate(run)
                   if (comp is None and (mod, o) in self.guard_at)
                   or (comp is not None and u.insns[o].op in region.REGUARD)}
+        fences |= {k for k, o in enumerate(run) if (mod, o) in self.guard_nodes}
         try:
             lws = plan(insns, lives, leaders, ctx, program=True, fences=fences, taken=taken)
         except LowerError as e:
@@ -1249,6 +1343,13 @@ class Program:
             if ((mod, o) in self.hle or (mod, o) in self.hle_resumes or (mod, o) in self.entry_of) \
                     and lw.ccr_only:
                 raise LowerError(f"{mod}+{o:05X}: HLE hook where the CCR holds live flags")
+            if (mod, o) in self.guard_nodes:   # before a poll point's test (its stub returns past it)
+                if comp is not None or lw.ccr_only:
+                    raise LowerError(f"{mod}+{o:05X}: a guarded region in a copy or with live "
+                                     "flags in the CCR")
+                hot, cold = self.guard_text(mod, o, stats)
+                lines += hot
+                stubs += cold
             if (mod, o) in self.loop_heads:
                 visit(o)
             if (mod, o) in self.held:   # the CIA tick waits across it (st/sf keep the CCR)
@@ -1287,7 +1388,8 @@ class Program:
             if nxt not in u.insns:
                 lines.append(f"\tbra {smc_label(mod, nxt) if nxt in u.smc_entries else stop_label(mod, last)}")
                 closed = True
-            elif comp is not None:
+            elif comp is not None or nxt != next_start:
+                # a copy, or (UW) the next run is a two-form cell inside this one
                 lines.append(f"\tbra{SIZED} {label(mod, nxt)}")
                 closed = True
         return lines, closed
@@ -1345,41 +1447,113 @@ class Program:
         stats["cold side outlined"] += len(cuts)
         return out + lines[last:], end == len(run)
 
-    def smc_switch_text(self, mod: str, off: int, lo: int, hi: int, stats: Counter) -> list[str]:
-        """A self-modified region whose listed forms are whole instructions (WC2's start-up
-        `ja`/`jb`): compare the region's bytes in guest RAM with each form and run that
-        form's lowering (a leader: flags from the state block; every flag live after
-        it); no form matches: stop."""
-        if off != lo:
-            raise LowerError(f"{mod}+{off:05X}: entry inside self-modified region {mod}+{lo:05X}")
+    def guard_text(self, mod: str, lo: int, stats: Counter) -> tuple[list[str], list[str]]:
+        """UW (S8): the entry guard of a self-modified region the image holds one form
+        of (cfg.Unit.guards; flow enters it only at `lo`, a leader with every flag in the
+        state block). Its fixed bytes in guest RAM are compared with the image's form,
+        which then runs as the decoded code after the guard; out of line, with each
+        other listed form: a whole instruction is lowered there (its run-time operands
+        from guest RAM; every flag stored) and continues at its successor, a template
+        (`@OFFSET+LEN`) runs the template's own code (the same code at another address,
+        cfg.check_templates). No form matches: stop. (hot lines, cold lines)"""
         u = self.units[mod]
+        hi, forms = u.guards[lo]
         cs_e, slot = self.cs_of(mod, lo)
         if slot:
             raise LowerError(f"{mod}+{lo:05X}: self-modified region in overlay code")
-        lab = smc_label(mod, lo)
-        out = [f"{lab}:\t; self-modified code (D16): one of its listed forms"]
+        ip = u.ip_of(lo)
+        lab = f"{label(mod, lo)}_g"
+        region = u.module.data[lo:hi + 1]
+
+        def fixed(form):
+            code = image.form_bytes(form, u.module.data)
+            hole = {p + d for p, n in image.form_operands(form) for d in range(n)}
+            return code, [p for p in range(len(code)) if p not in hole]
+
+        def compare(form, miss):
+            code, fx = fixed(form)
+            out, k = [], 0
+            while k < len(fx):
+                p = fx[k]
+                if k + 1 < len(fx) and fx[k + 1] == p + 1:
+                    out += [f"\tcmp.w #{hx(code[p + 1] << 8 | code[p])},{word_at(lin_expr(cs_e, ip + p))}",
+                            f"\tbne {miss}"]
+                    k += 2
+                else:
+                    out += [f"\tcmp.b #{hx(code[p])},{byte_at(lin_expr(cs_e, ip + p))}", f"\tbne {miss}"]
+                    k += 1
+            return out
+
+        def image_form(form):
+            code, fx = fixed(form)
+            return len(code) == len(region) and all(region[p] == code[p] for p in fx)
+
+        held = [f for f in forms if image_form(f)]
+        if len(held) != 1:
+            raise LowerError(f"{mod}+{lo:05X}: the image holds {len(held)} of its forms")
+        others = [f for f in forms if f not in held]
+        hot = [f"\t; self-modified region {mod}+{lo:05X}..{hi:05X} (D16): one of its {len(forms)} forms"]
+        hot += compare(held[0], f"{lab}1")
         cold = []
-        for k, form in enumerate(self.smc_switch[(mod, lo, hi)]):
-            code = bytes.fromhex(form)
-            i = decode(code, u.ip_of(lo))
-            if i.size != hi - lo + 1:
-                raise LowerError(f"{mod}+{lo:05X}: form {form} does not fill its region")
-            nxt = f"{lab}_f{k + 1}"
-            for p, b in enumerate(code):
-                out += [f"\tcmp.b #{hx(b)},{byte_at(lin_expr(cs_e, u.ip_of(lo) + p))}", f"\tbne {nxt}"]
-            lw, = plan([i], [set(ALL)], {0}, lambda _: self.ctx(mod, lo, stats, insn=i), program=True)
-            out += [f"{lab}_{form}:\t; {i}"] + lw.out
+        for k, form in enumerate(others, 1):
+            nxt = f"{lab}{k + 1}"
+            cold.append(f"{lab}{k}:\t; form {form}")
+            cold += compare(form, nxt if k < len(others) else f"{lab}x")
+            if form.startswith("@"):
+                t = int(form[1:].split("+")[0], 16)
+                cold.append(f"\tbra {label(mod, t)}")
+                stats["self-modified template"] += 1
+                continue
+            code, _ = fixed(form)
+            i = decode(code, ip)
+            spans = [(lo + p, lo + p + n - 1) for p, n in image.form_operands(form)]
+            if spans:
+                i = self.rt_operands(mod, lo, dataclasses.replace(i, raw=code), spans)
+            ctx = dataclasses.replace(self.ctx(mod, lo, stats, insn=i), label=f"{lab}{k}f")
+            lw, = plan([i], [set(ALL)], {0}, lambda _: ctx, program=True)
+            cold += lw.out + lw.cold
+            stats.update(lw.stats)
             if i.op not in TERMINAL:
-                t = (mod, u.off_of(u.segment(lo), i.next_ip))
+                t = (mod, lo + i.size)
                 if t[1] not in u.insns:
                     raise LowerError(f"{mod}+{lo:05X}: form {form} falls into no instruction")
-                out.append(f"\tbra {label(*t)}")
-            cold += lw.cold
+                cold.append(f"\tbra {label(*t)}")
+        cold += [f"{lab}x:", f"\tmove.l #{hx(ip)},d7", f"\tmove.l #{cs_e},d6", "\tjmp rt_stop_unknown"]
+        stats["self-modified guard"] += 1
+        return hot, cold
+
+    def cells_text(self, mod: str, lo: int, hi: int, forms: list[str], stats: Counter) -> list[str]:
+        """UW (S8): the exact walk over a region's listed cells (smc.cells): each cell's
+        decoded instruction lowered with every flag live (a byte operand read from the
+        walk's `_imm`)."""
+        u = self.units[mod]
+        if u.ip_of(lo) > u.ip_of(hi) or u.segment(lo) != u.segment(hi):
+            raise LowerError(f"{mod}+{lo:05X}: self-modified region crosses a segment")
+        wl = walk_label(mod, lo)
+        out = []
+        for k, form in enumerate(forms):
+            code = image.form_bytes(form, u.module.data)
+            ops = image.form_operands(form)
+            hole = {p + d for p, n in ops for d in range(n)}
+            i = decode(code, 0)
+            if i.size != len(code):
+                raise LowerError(f"{mod}+{lo:05X}: walk cell {form} is not one instruction")
+            if ops:
+                (p, n), = ops
+                if p + n != len(code) or n != 1:
+                    raise LowerError(f"{mod}+{lo:05X}: walk cell {form}: only a final byte operand")
+                o = i.operands[-1]
+                i = dataclasses.replace(i, operands=i.operands[:-1] + (
+                    RtImm(o.width, f"{wl}_imm", 1, i.width == 16),))
+            ctx = dataclasses.replace(self.ctx(mod, lo, stats, insn=i), label=f"{wl}_c{k}",
+                                      reloc=frozenset(), code_regions=())
+            lw, = plan([i], [set(ALL)], {0}, lambda _: ctx, program=True)
+            if lw.ccr_only:
+                raise LowerError(f"{mod}+{lo:05X}: walk cell {form} leaves flags in the CCR")
             stats.update(lw.stats)
-            out.append(f"{nxt}:")
-        out += [f"\tmove.l #{hx(u.ip_of(lo))},d7", f"\tmove.l #{cs_e},d6", "\tjmp rt_stop_unknown"]
-        stats["self-modified switch"] += 1
-        return out + cold
+            out.append((code, [p for p in range(len(code)) if p not in hole], (lw.out, lw.cold), ops))
+        stats["self-modified cell walk"] += 1
+        return smc.cells(wl, cs_expr(u.segment(lo)), u.ip_of(lo), u.ip_of(hi), out)
 
     def stub_cells_text(self, stats: Counter) -> list[str]:
         """The VROOMM stub cells (docs/vroomm.md, "Stub"), read in guest RAM: the header's
@@ -1451,9 +1625,11 @@ class Program:
                 tramps += 1
                 waiting.clear()
 
-        for run in self.runs(mod):
+        runs = self.runs(mod)
+        for k, run in enumerate(runs):
             start = len(lines)
-            text, closed = self.run_text(mod, run, stats, stubs)
+            text, closed = self.run_text(mod, run, stats, stubs,
+                                         next_start=runs[k + 1][0] if k + 1 < len(runs) else None)
             lines += text
             copies += [self.guard_at[(mod, o)] for o in run if (mod, o) in self.guard_at
                        and self.guard_at[(mod, o)] not in copies]
@@ -1490,10 +1666,6 @@ class Program:
             lines += mismatch_stub(here, marker == RMF)
             tramps += 1
         for off in sorted(u.smc_entries):
-            sw = next(((lo, hi) for m, lo, hi in self.smc_switch if m == mod and lo <= off <= hi), None)
-            if sw is not None:
-                lines += self.smc_switch_text(mod, off, *sw, stats)
-                continue
             lo, _ = self.region(mod, off)
             lines += [f"{smc_label(mod, off)}:\t; self-modified code (D16)",
                       f"\tmove.l #{hx(u.ip_of(off))},d7", f"\tbra {walk_label(mod, lo)}"]
@@ -1506,6 +1678,9 @@ class Program:
                 lines += smc.walk(walk_label(mod, lo), cs_expr(u.segment(lo)), u.ip_of(lo),
                                   u.ip_of(hi), forms, self.smc_limit)
                 stats["self-modified walk"] += 1
+        for (m, lo, hi), forms in sorted(self.smc_cells.items()):
+            if m == mod:
+                lines += self.cells_text(mod, lo, hi, forms, stats)
         stops = {w.strip("()") for x in lines for w in x.replace(",", " ").split()
                  if w.endswith("_stop")}
         for s in sorted(stops):
@@ -1548,6 +1723,7 @@ class Program:
         drop_next_branches(lines, stats)
         align(lines, self.align, stats)
         size_branches(lines)
+        split_sections(lines, TAG[mod], stats)
         stats["guest instructions"] += len(u.insns)
         stats["68k lines"] += sum(1 for x in lines if x.startswith("\t"))
         return lines, stats

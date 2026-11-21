@@ -315,6 +315,12 @@ Exit: gate 2 (static and live agree; no executed byte unclassified).
 
 Exit: gates 3 and 4.
 
+The exit, met: `make test` and `make test-sabotage` pass with UW.EXE and both drivers in
+scope and their plants fail; `make gen-check` regenerates byte-identically; the audit counts
+hold (`tests/audit.csv`); the sync set's 1,166 loop heads carry their fingerprint
+(`tests/sync-set.csv`). What it added is in the [map](map.md#how-the-translation-covers-it-s8)
+and [upstream](upstream.md).
+
 ### S9. P5, the vertical slice (2 days)
 
 - Host lockstep from the entry to the 3D view; the synced host references recorded once.

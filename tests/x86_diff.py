@@ -45,7 +45,7 @@ from translator.sem import lift  # noqa: E402
 RAM = 0x120000
 REGS = ("ax", "bx", "cx", "dx", "sp", "bp", "si", "di")
 SEGS = ("es", "cs", "ss", "ds")
-UNSUPPORTED = {0x0F, *range(0x60, 0x68), 0x6C, 0x6D, 0x6E, 0x6F, 0x9B, 0xD6, *range(0xD8, 0xE0),
+UNSUPPORTED = {0x0F, *range(0x60, 0x68), 0x6C, 0x6D, 0x9B, 0xD6, *range(0xD8, 0xE0),
                0xF0, 0xF1, 0xF4}  # + HLT: Unicorn stops on it
 
 
@@ -81,8 +81,8 @@ def is_rep_string(code: bytes) -> bool:
     while k < len(code) and code[k] in (0x26, 0x2E, 0x36, 0x3E, 0xF2, 0xF3):
         rep |= code[k] in (0xF2, 0xF3)
         k += 1
-    return rep and k < len(code) and code[k] in (0xA4, 0xA5, 0xA6, 0xA7, 0xAA, 0xAB, 0xAC, 0xAD,
-                                                0xAE, 0xAF)
+    return rep and k < len(code) and code[k] in (0x6E, 0x6F, 0xA4, 0xA5, 0xA6, 0xA7, 0xAA, 0xAB,
+                                                0xAC, 0xAD, 0xAE, 0xAF)
 
 
 def store_retry(addr, previous, attempted, before, now):
@@ -402,8 +402,9 @@ def boundary(h: Harness) -> None:
                            overrides={"regs": {"ax": ax, "dx": dx, "bx": 0x0400, "es": 0x5000},
                                       "mem": [(lambda r: r["es"] * 16 + r["bx"],
                                                e.to_bytes(2, "little"))]})
-    # String instructions: REP with CX 0/1/n, DF both ways, SI/DI wrapping at 64 KiB.
-    for b in (0xA4, 0xA5, 0xA6, 0xA7, 0xAA, 0xAB, 0xAC, 0xAD, 0xAE, 0xAF):
+    # String instructions: REP with CX 0/1/n, DF both ways, SI/DI wrapping at 64 KiB
+    # (UW, S8: OUTSB/OUTSW too, each element one OUT to DX).
+    for b in (0x6E, 0x6F, 0xA4, 0xA5, 0xA6, 0xA7, 0xAA, 0xAB, 0xAC, 0xAD, 0xAE, 0xAF):
         for pre in (b"", b"\xf3", b"\xf2", b"\x26\xf3", b"\xf3\x2e"):
             for cx in (0, 1, 2, 7):
                 for si, di in ((0, 0), (0xFFFF, 0xFFFF), (0xFFFE, 1), (1, 0xFFFE)):
@@ -775,7 +776,7 @@ def string_direction_layout_cases(h):
     """R21: both entries to the outlined direction body and its continuation.
     Follow each string with a register/flag consumer; include offset wrapping
     and adjacent strings whose local labels must remain distinct."""
-    for opcode in (0xA4, 0xA5, 0xA6, 0xA7, 0xAA, 0xAB, 0xAC, 0xAD, 0xAE, 0xAF):
+    for opcode in (0x6E, 0x6F, 0xA4, 0xA5, 0xA6, 0xA7, 0xAA, 0xAB, 0xAC, 0xAD, 0xAE, 0xAF):
         for prefix in (b"", b"\xf3", b"\xf2"):
             for df in (0, 1):
                 for off, cx in ((0, 0), (1, 1), (0x7FFF, 3), (0xFFFE, 17), (0xFFFF, 2)):

@@ -1,1 +1,2 @@
 module,offset,seg_ip,name,class,executed,evidence
+UW.EXE,0x57db0,578E:04D0,ZeroDivision,handler,1,"the INT 00h vector the game sets (+21161, AX=2500h with DS:DX = 578E:04D0; MEASURED, interrupts.csv): the thunk `jmp far cs:[4D5h]` over annotations/code-vars.csv's seven recovery routines; the traced divide error at +0BC3A enters it (MEASURED)"

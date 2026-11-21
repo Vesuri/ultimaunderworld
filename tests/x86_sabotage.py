@@ -105,6 +105,14 @@ def leave_keeps_bp(code, ip, pos=0):
     return n
 
 
+def outsw_as_byte(code, ip, pos=0):
+    """UW (S8): OUTSW decoded as OUTSB (one byte out, SI by one)."""
+    n = real_decode(code, ip, pos)
+    if n.op == "outs" and n.width == 16:
+        return D.Insn(n.ip, n.size, n.raw, n.op, 8, n.operands, n.cc, n.rep, n.seg)
+    return n
+
+
 SABOTAGE = [
     ("adc ignores carry", "status", adc_ignores_carry, "boundary"),
     ("sub OF = CF", "status", of_from_carry, "forms,boundary"),
@@ -117,6 +125,7 @@ SABOTAGE = [
     ("shift imm count read as 1", "decode", shift_imm_as_one, "boundary"),
     ("enter level ignored", "decode", enter_level_ignored, "boundary"),
     ("leave keeps BP", "decode", leave_keeps_bp, "boundary"),
+    ("outsw as outsb", "decode", outsw_as_byte, "boundary"),
 ]
 
 

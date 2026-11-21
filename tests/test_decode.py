@@ -32,11 +32,11 @@ from translator.decode import CC, DecodeError, Far, Imm, Insn, Mem, Reg, Rel, de
 
 CS_NAME = {"cdq": "cwd", "cwde": "cbw", "lcall": "callf", "ljmp": "jmpf", "xlatb": "xlat",
            "iret": "iret", "salc": None}
-# 186+/286 opcodes outside the forms of translator/decode.py (pusha/popa, bound, ins/outs,
+# 186+/286 opcodes outside the forms of translator/decode.py (pusha/popa, bound, ins,
 # 0Fh), FPU escapes, WAIT, LOCK, INT1, SALC: not in the swept code.
-UNSUPPORTED = {0x0F, *range(0x60, 0x68), 0x6C, 0x6D, 0x6E, 0x6F, 0x9B, 0xD6, *range(0xD8, 0xE0),
+UNSUPPORTED = {0x0F, *range(0x60, 0x68), 0x6C, 0x6D, 0x9B, 0xD6, *range(0xD8, 0xE0),
                0xF0, 0xF1}
-STRING = {"movs", "cmps", "stos", "lods", "scas"}
+STRING = {"movs", "cmps", "stos", "lods", "scas", "outs"}
 MD = capstone.Cs(capstone.CS_ARCH_X86, capstone.CS_MODE_16)
 MD.detail = True
 
@@ -116,6 +116,19 @@ def compare(code: bytes, ip: int, n: Insn) -> str | None:
 def main() -> int:
     mods = image.load()
     code = cfg.build(mods, image.X86_SCOPE)
+
+    def in_template(name, off):
+        """An executed start in a guarded region that starts an instruction of one of
+        its template forms (that template's code runs in its place, emit.guard_text)."""
+        for (m, lo, hi), forms in image.guard_forms().items():
+            if m != name or not lo <= off <= hi:
+                continue
+            for f in forms:
+                if f.startswith("@"):
+                    t, n = (int(x, 16) for x in f[1:].split("+"))
+                    if off - lo < n and t + off - lo in code[name].insns:
+                        return True
+        return False
     bad, counts, seen = [], Counter(), Counter()
     for name, unit in code.items():
         data = mods[name].data
@@ -125,18 +138,43 @@ def main() -> int:
             seen[n.op] += 1
             if why:
                 bad.append(f"{name}+{off:05X}: {why}")
-    # The sweep's starts (Capstone's descent, gate 2) against the translator's.
-    smc = image.smc_regions()
+    # UW (S8): every other listed form of a guarded self-modified region (emit.guard_text
+    # lowers it from this decode; operands as zeros, templates are decoded in place).
+    for (name, lo, hi), forms in image.guard_forms().items():
+        if name not in code:
+            continue
+        for form in forms:
+            if form.startswith("@"):
+                continue
+            raw = image.form_bytes(form, mods[name].data)
+            try:
+                n = decode(raw, code[name].ip_of(lo))
+            except DecodeError as e:
+                bad.append(f"{name}+{lo:05X} form {form}: {e}")
+                continue
+            why = compare(raw, n.ip, n)
+            if why:
+                bad.append(f"{name}+{lo:05X} form {form}: {why}")
+            counts["guarded forms"] += 1
+    # The sweep's starts (Capstone's descent, gate 2) against the translator's; the
+    # two-form cells (class 7) are starts of both; cell walks are decoded at run time.
+    smc = image.walk_regions()
     for name, unit in code.items():
         path = image.REPO / "tmp/sweep" / f"{name}.cls"
         if not path.exists():
             bad.append(f"{name}: no {path.relative_to(image.REPO)}: run make map")
             continue
-        sweep = {o for o, c in enumerate(path.read_bytes()) if c in (1, 3)
+        sweep = {o for o, c in enumerate(path.read_bytes()) if c in (1, 3, 7)
                  and not any(lo <= o <= hi for lo, hi in smc.get(name, ()))}
         for o in sorted(sweep - set(unit.insns))[:10]:
             bad.append(f"{name}+{o:05X}: a sweep start the translator does not decode")
-        for o in sorted(set(unit.insns) - sweep)[:10]:
+        # a guarded region's templates are decoded where the original holds them; the
+        # sweep reaches only the copy in the slot
+        tmpl = {t + d for (m, lo, hi), forms in image.guard_forms().items() if m == name
+                for f in forms if f.startswith("@")
+                for t, n in [tuple(int(x, 16) for x in f[1:].split("+"))] for d in range(n)}
+        counts["template starts"] += len((set(unit.insns) & tmpl) - sweep)
+        for o in sorted(set(unit.insns) - sweep - tmpl)[:10]:
             bad.append(f"{name}+{o:05X}: a decoded start the sweep does not reach")
         counts["sweep starts"] += len(sweep & set(unit.insns))
     # Executed starts: decoded statically, or (self-modified region) from a
@@ -179,6 +217,8 @@ def main() -> int:
                 counts["self-modified executed"] += 1
             elif off in code[name].insns:
                 counts["executed"] += 1
+            elif in_template(name, off):
+                counts["executed in a template's slot"] += 1
             elif name == image.M.ROOT and off in cells:
                 for raw in cells[off]:
                     why = compare(raw, 0, decode(raw, 0))

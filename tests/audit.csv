@@ -1,1 +1,7 @@
 counter,expected,reason
+spill,0,fixed register contract (D4); no lowering spills to the native stack
+full-flag materialization,1223,"every flag is live at the dispatcher (unknown_live = all six) and at 769 of the 7709 return sites: 96 PUSHF, 151 INT and 1 LAHF read the whole FLAGS word (annotations/flags.csv has no proved save/restore pair yet) and reach the 5083 dispatch rows, whose union every indirect call and return through the table inherits; each of the 11 guarded self-modified regions and the scaler's cell walk takes every flag (S8; measured on the reference set, m00-m36 and m40)"
+PF store,2037,"the same: PF is live wherever the dispatcher, such a return site, a guarded region or the cell walk follows (S8, the reference set)"
+AF store,1256,"the same: AF is live wherever the dispatcher, such a return site, a guarded region or the cell walk follows (S8, the reference set)"
+dispatcher exit,211,"the indirect.csv sites without a proved switch table: 67 lcall, 38 call and 100 jmp through memory, 4 call and 2 jmp through a register (UW.EXE 210, SBFM.ADV 1; S8)"
+stop_unknown site,88,"86 switch tables' out-of-table fallback, the INT 0 thunk's far table (annotations/code-vars.csv, 7 targets) and the return of the noreturn.csv call at +0EE89 (__terminate) (S8)"

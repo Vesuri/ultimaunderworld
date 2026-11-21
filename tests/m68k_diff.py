@@ -264,6 +264,8 @@ class M68k:
                 self.ems_calls.append((n, self.r("d6"), self.r("d7"), int.from_bytes(st[4:6], "big")))
                 if n == "rt_ems_es":
                     self.ems_base(int.from_bytes(st[4:6], "big"))
+                else:
+                    self.ems_expose(int.from_bytes(st[0:2], "big"), int.from_bytes(st[2:4], "big"))
                 self.e.reg_write(U.M68K["pc"], addr + 2)
             elif n in ("rt_out8", "rt_out16"):
                 w = 8 if n == "rt_out8" else 16
@@ -305,6 +307,20 @@ class M68k:
             self.redirects.append((h, n))
             self.redirect = SHADOW
         self.e.reg_write(U.M68K["a1"], TOP - es * 16 - 0x7FFF + self.redirect)
+
+    def ems_expose(self, ds: int, ss: int) -> None:
+        """rt_ems_seg (ems.c rt_ems_segments): the frame pages DS or SS addresses are
+        made current. Here a shadowed access's bytes go back when the DS or SS window
+        reaches them (UW, S8: an ES store, then a DS load of the same frame and a read
+        of the stored word, UW.EXE+07F00)."""
+        keep = []
+        for h, n in self.redirects:
+            lin = TOP - h - n + 1
+            if any(s * 16 <= lin + k < s * 16 + 0x10000 for s in (ds, ss) for k in range(n)):
+                self.e.write(h, self.e.read(h + SHADOW, n))
+            else:
+                keep.append((h, n))
+        self.redirects = keep
 
     def gread(self, a: int, n: int) -> bytes:
         """Guest bytes a..a+n-1 in guest order."""

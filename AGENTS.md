@@ -11,8 +11,11 @@ their scenes in `reference/scenes.csv`), and the import (S4): Wing Commander 2's
 runtime, host and Amiga layers with an empty scope (`make gen`, `test`, `test-sabotage`,
 `host`, `amiga`, `smoke`; `docs/upstream.md`) and the tiered check runner (`make status`),
 and the map (S7, gate 2): the recursive descent, code writes, external surface, VROOMM model,
-drivers and hot loops over the reference set (`make map`, `test-map`; `docs/map.md`). No
-module is translated yet. Read `docs/open-work.md` first.
+drivers and hot loops over the reference set (`make map`, `test-map`; `docs/map.md`), and
+semantics and backend (S8, gates 3 and 4): UW.EXE, SBFM.ADV and SBDIG.ADV generated whole,
+the self-modified regions as entry guards and the scaler's exact cell walk, the sync set
+fixed (`tests/sync-set.csv`); the host and Amiga images start the program up to its launch,
+which stops loudly until S9a. Read `docs/open-work.md` first.
 
 ## Rules
 

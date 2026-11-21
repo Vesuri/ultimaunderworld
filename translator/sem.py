@@ -19,7 +19,7 @@ from __future__ import annotations
 from .decode import Far, Imm, Insn, Mem, Reg, Rel
 from .ir import Op, T
 
-STRING = ("movs", "cmps", "stos", "lods", "scas")
+STRING = ("movs", "cmps", "stos", "lods", "scas", "outs")
 
 
 class LiftError(Exception):
@@ -387,7 +387,7 @@ def string(b: _B, i: Insn) -> None:
         b.at(top)
         b.e("br", b.v("eq", 1, b.get("cx"), 0), end)
     step = b.v("select", 16, b.v("flag", 1, "DF"), (-k) & 0xFFFF, k)
-    if op in ("movs", "cmps", "lods"):
+    if op in ("movs", "cmps", "lods", "outs"):
         si = b.get("si")
         x = b.v("load", w, b.get(src), si)
         b.e("put", "si", b.v("add", 16, si, step))
@@ -404,6 +404,8 @@ def string(b: _B, i: Insn) -> None:
         b.e("put", "di", b.v("add", 16, di, step))
     if op == "lods":
         b.e("put", "al" if w == 8 else "ax", x)
+    if op == "outs":
+        b.e("out", b.get("dx"), x)
     if i.rep:
         b.e("put", "cx", b.v("sub", 16, b.get("cx"), 1))
         if op in ("cmps", "scas"):

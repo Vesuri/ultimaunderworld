@@ -420,7 +420,7 @@ Functions are the AIL function-table numbers (uw_model.driver_table) whose addre
 
 | Module | Starts | Executed | Mnemonics | 80186+ starts (executed) | Rejected by translator/decode.py (executed) |
 |---|---|---|---|---|---|
-| UW.EXE | 130828 | 70964 | 94 | 7638 (4161) | 2 (1) |
+| UW.EXE | 130828 | 70964 | 94 | 7638 (4161) | 0 (0) |
 | SBFM.ADV | 4366 | 3149 | 59 | 0 (0) | 0 (0) |
 | SBDIG.ADV | 1707 | 1022 | 42 | 0 (0) | 0 (0) |
 
@@ -433,4 +433,4 @@ Functions are the AIL function-table numbers (uw_model.driver_table) whose addre
 | UW.EXE | C1h | shift r/m16, imm8 | 2595 | 1335 |
 | UW.EXE | C9h | leave | 597 | 345 |
 
-Decoder rejections by reason, starts (executed): opcode 6E: 2 (1).
+Decoder rejections by reason, starts (executed): none.

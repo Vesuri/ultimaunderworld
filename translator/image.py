@@ -44,6 +44,53 @@ def smc_forms() -> dict[tuple[str, int, int], list[str]]:
     return out
 
 
+def form_len(form: str) -> int:
+    """Bytes of a form: hex with `ww` an operand word and `bb` an operand byte, or
+    `@OFFSET+LEN`, LEN bytes of the image at OFFSET (a code template in the original)."""
+    if form.startswith("@"):
+        return int(form.split("+")[1], 16)
+    return len(form.replace("ww", "0000").replace("bb", "00")) // 2
+
+
+def form_bytes(form: str, data: bytes) -> bytes:
+    """A form's bytes, operands as zeros (form_len)."""
+    if form.startswith("@"):
+        off, n = (int(x, 16) for x in form[1:].split("+"))
+        return bytes(data[off:off + n])
+    return bytes.fromhex(form.replace("ww", "0000").replace("bb", "00"))
+
+
+def form_operands(form: str) -> list[tuple[int, int]]:
+    """(position, bytes) of each run-time operand of a form (`ww` 2, `bb` 1)."""
+    out, pos = [], 0
+    for k in range(0, 0 if form.startswith("@") else len(form), 2):
+        tok = form[k:k + 2]
+        n = {"ww": 2, "bb": 1}.get(tok)
+        if n:
+            out.append((pos, n))
+        pos += n or 1
+    return out
+
+
+def guard_forms() -> dict[tuple[str, int, int], list[str]]:
+    """Self-modified regions whose longest form fills them (S8): the image holds one of
+    the forms, decoded as code behind an entry guard (emit.py `guard_text`)."""
+    return {k: v for k, v in smc_forms().items() if max(map(form_len, v)) == k[2] - k[1] + 1}
+
+
+def walk_forms() -> dict[tuple[str, int, int], list[str]]:
+    """The other form regions: a cell walk (smc.py), never decoded from the image."""
+    g = guard_forms()
+    return {k: v for k, v in smc_forms().items() if k not in g}
+
+
+def walk_regions() -> dict[str, list[tuple[int, int]]]:
+    out: dict[str, list[tuple[int, int]]] = defaultdict(list)
+    for mod, lo, hi in walk_forms():
+        out[mod].append((lo, hi))
+    return out
+
+
 def runtime_bytes(traces: list[Path], scope: list[str] | None = None) -> dict[str, bytes]:
     """Module images as found in the first snapshot holding each self-modified region."""
     scope = SCOPE if scope is None else scope

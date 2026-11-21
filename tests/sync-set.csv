@@ -1,0 +1,2 @@
+points,fnv,reason
+1166,f4ff899e40c01862,"S8: the loop heads of UW.EXE (1047), SBFM.ADV (103) and SBDIG.ADV (16), irq.py's footprint proof off until S9c (gen.IRQ_PROOF); the polls= fingerprint (host_run.fnv of build/gen/poll-points.csv) every synced host reference records. A change re-records the references (port-plan rule 3: one --stale-polls pass, then one re-record)"

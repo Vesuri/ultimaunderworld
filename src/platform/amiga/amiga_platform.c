@@ -1040,7 +1040,13 @@ int amiga_guest_open(void)
         return 0;
     }
     plat_log("UW guest start");
+#ifdef GUEST_START_UNGUARDED    /* tests/test_amiga_smoke.py's plant: the old call */
     rt_start(guest_block);
+#else
+    if (amiga_guest_start(guest_block) != -1) {
+        return 0;           /* a loud stop in the start, logged; close() unwinds */
+    }
+#endif
 #ifdef UW_REPLAY
     (void)timer_open;
     plat_log("UW diagnostic reference replay");

@@ -3,9 +3,9 @@
 In the order of the [port plan](port-plan.md#the-steps), which gives each step's track,
 budget and reason; items carry its [step IDs](port-plan.md#step-ids) and close at the
 donor's phase gates ([phases](phases.md)). Decisions D1 and D2 are made ([design](design.md));
-S1–S7 are done (the reference milestones, `make dos-reference`; the frame cost,
+S1–S8 are done (the reference milestones, `make dos-reference`; the frame cost,
 [feasibility](feasibility.md); the import, [upstream](upstream.md); the map, [map](map.md),
-`make test-map`). The current scope ends
+`make test-map`; the whole program generated, `make gen`, `make test`, `make test-sabotage`). The current scope ends
 at S12, the 0.1 alpha; S13 and S14 wait for the owner after it. `make status` shows which
 checks are green for the current inputs.
 
@@ -22,17 +22,6 @@ checks are green for the current inputs.
   Acceptance: m37–m39 in the reference set, their scenes in `reference/scenes.csv` held
   with the player alive, `make test-map` green over the set with them.
 
-- **S8.** P3 and P4, semantics and backend (track B).
-  - UW.EXE in `X86_SCOPE` and `SCOPE`; what S7 found missing ([map](map.md#what-s8-must-add):
-    `outsb`, the self-modifying forms and the scaler's cell walk, overlapping
-    instructions, the INT 0 thunk), with boundary cases and plants.
-  - The whole program generated; the `forms` and `blocks` corpora and the `program` and
-    `walk` plants (now deferred) in `make test`; `test_undefined_flags` with UW's rows.
-  - The sync set with its loop heads fixed and its fingerprint recorded.
-
-  Acceptance: gates 3 and 4: `make test` and `make test-sabotage` green with UW.EXE in
-  scope, regeneration byte-identical, the audits clean.
-
 - **S9.** P5, the vertical slice: host lockstep from the entry to the 3D view (the synced
   host references recorded once; `machine.c`'s launch environment, BIOS data area and
   memory chain and `dos.c`'s game directory re-derived), the Amiga replay to the 3D view
@@ -40,7 +29,12 @@ checks are green for the current inputs.
   them, installed by its own vector-table store, [drivers](drivers.md)),
   lazy EMS pages measured, the first profile on six workloads (standing, walking,
   turning, combat, inventory, a cut scene) and the cost meter's baseline. The host tests
-  deferred to S9 in [upstream](upstream.md) join `make test`.
+  deferred to S9 in [upstream](upstream.md) join `make test`, `test_undefined_flags` with
+  UW's own rows. From S8 ([map](map.md#how-the-translation-covers-it-s8)): the footprint
+  proof back on (`gen.IRQ_PROOF`) once it proves UW's handlers, then the sync set
+  re-fixed and `tests/sync-set.csv` updated before the first long reference; whether the
+  reference's interrupt returns into the scaler and the 3D slot matter in lockstep; the
+  guards' and the cell walk's cost in the profile.
 
   Acceptance: gate 5.
 

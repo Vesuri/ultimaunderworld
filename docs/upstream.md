@@ -56,19 +56,19 @@ S4: every one fails before it, for the reason given). Each enters `make test` an
 
 | Tests | Need | Step |
 |---|---|---|
-| `test_cell_cache`, `test_dos_sda`, `test_dos_search`, `test_ems`, `test_far_return_protocol`, `test_file_dates`, `test_host_launch`, `test_irq_in_service`, `test_mouse_irq`, `test_interrupt_frame_mask`, `test_key_chords`, `test_keyboard_prefix` | `host_run.Host` runs generated guest code (its code range is the first guest label to `load_segment`): a module in scope | S8, S9a |
+| `test_cell_cache`, `test_dos_sda`, `test_dos_search`, `test_ems`, `test_far_return_protocol`, `test_file_dates`, `test_host_launch`, `test_irq_in_service`, `test_mouse_irq`, `test_interrupt_frame_mask`, `test_key_chords`, `test_keyboard_prefix` | the host launch of the game: `host_run.Host` launches `WC2.EXE` and `machine.c`/`dos.c` hold WC2's environment and directory (MEASURED in S8 with UW.EXE in scope: `UW_STOP WC2.EXE not found`; `test_cell_cache`: `rt_start` leaves WC2's caches) | S9a |
 | `test_pointer_model` | the same, and the pointer rows in `annotations/pointer.csv` | S10 |
 | `test_irq_footprint` and its plants (`t-sab-irq`) | the game's interrupt handlers (`translator/irq.py` `HANDLERS`, empty) | S9c |
 | `test_replay_hooks` | WC2's hook sites; the game's own | S9b |
-| `test_undefined_flags` | WC2's `undefined-flags.csv` row | S8 |
+| `test_undefined_flags` | a row of UW's own in `undefined-flags.csv`: masks come from host lockstep against the reference at an INT site (WC2's row is gone, the file is header only) | S9a |
 | `test_profile_tools` | generated guest call targets | S9e |
 | `test_audio`, `test_fm_effect_asm` | Their Finest Hour's samples and SWOTL's effect capture | S11d |
 | `test_display_palette` | its C++ extract does not compile (`Pointer` undeclared; so in SWOTL `658fc60` too): an upstream fix | S11a |
 | `test_joystick_cli`, `test_joystick_recorder` | WC2's joystick recorder in its `pc_run.py` and SWOTL's trace patch source; this game's input is the mouse and keyboard; it polls the game port once at start-up (S7, [map](map.md)) and the reference fits no joystick | S10, if a reference fits one |
-| `m68k_sabotage` plants on the `program` and `walk` corpora | generated blocks (they print `deferred` and count neither way) | S8 |
+| 20 `m68k_sabotage` plants: the 2 mov-run and 9 cell-cache plants on the `walk` corpus, and on the `program` corpus the 5 CS-store and segment-load cell-cache plants, `BP mirror store dropped across an exit`, the 2 outline plants and `copy exit enters no leader` | their target is not in UW's program: SWOTL's cached walk and its cell cache (UW's scaler is the exact cell walk, with its own `program` plants), no BP-range copy, no outline row; they leave the program text unchanged and print `deferred` (MEASURED, S8) | when a target appears |
 
-The differential corpora `forms` and `blocks` come from the game's code and are empty until
-S8; `space` and `boundary` are synthetic and run now.
+The differential corpora `forms` and `blocks` come from the game's code (S8: UW.EXE and both
+drivers); `space` and `boundary` are synthetic.
 
 ## Local changes
 
@@ -103,6 +103,24 @@ upstream (`up`), is this port's only (`uw`) or is a rename (`ren`).
 | The facing read at the run's DGROUP (`tools/uw_state.py`) | `tools/frame_time.py` | uw |
 | SBDIG.ADV in the model: `DRIVERS` | `tools/uw_model.py`, `tools/sweep.py` | uw |
 | SBDIG.ADV's module tag `SD` and segment 843Dh, SBFM.ADV's 803Fh at load segment 824h; SBDIG.ADV's IRQ 7 handlers at +04C4 and +052D | `translator/emit.py`, `translator/irq.py` | uw |
+| S8 scope: UW.EXE and both drivers in `X86_SCOPE` and `SCOPE`; the INT 0 thunk (578E:04D0) as a code range | `tools/uw_model.py`, `tools/sweep.py` | uw |
+| `outs` (6Eh/6Fh) decoded, with its semantics (to port DX from DS:SI) and lowering (`rt_out`), a port access in the footprint proof; boundary and string-layout cases; plants `outsw as outsb` (x86) and `outs reads below [SI]` (68020) | `translator/{decode,sem,lower,irq}.py`, `tests/{test_decode,x86_diff,m68k_blocks,x86_sabotage,m68k_sabotage}.py` | up |
+| Run-time operands: `RtImm` (an immediate read from guest RAM) and `Mem.disp_at` (a displacement read from guest RAM), proved by re-decoding with probe bytes (`Program.rt_operands`, generalizing `operand_insn` beyond `mov`); a relocated 16-bit ALU immediate lowered as `#LOADSEG+` | `translator/{decode,lower,emit}.py` | up |
+| Self-modified regions the image holds one form of (the longest form fills them): decoded behind an entry guard that compares guest RAM with the image form, the other forms out of line (a whole instruction lowered with every flag stored, a template branching to its own position-independent code, else a stop); `@offset+length` templates and `bb` operands in forms; WC2's start-up switch (`smc_switch_text`) removed | `translator/{image,cfg,emit}.py` | up |
+| The exact cell walk (`smc.cells`): each listed cell matched from guest RAM in order, inside the region, lowered with every flag live, a byte operand from `_imm`, any other byte a stop | `translator/{smc,emit}.py` | up |
+| cfg: CS stores into decoded code must lie in listed regions (`check_code_stores`), templates are straight-line code to a RET (`check_templates`), the overlapping two-form cells (hidden IRET, TEST skip) flow as both instructions (a run that holds one ends in a branch), a far call to a noreturn routine ends the flow | `translator/{cfg,emit}.py` | up |
+| A far jump through a proved complete table (the INT 0 thunk) stops on any other target (`rt_stop_unknown`) | `translator/lower.py` | up |
+| `handler_entries`: interrupt handler rows of `entries.csv` must be the listed handlers or non-hardware vectors | `translator/irq.py` | uw |
+| `IRQ_PROOF` off: the footprint proof fails on UW's handlers until S9c proves them; the poll points are the loop heads | `translator/gen.py` | uw |
+| Long modules split into sections of at most 400,000 lines (vasm 1.9 stops at its pass limit on UW.EXE's 716,000), branches that cross a section made `.l`, a PC-relative reference across sections rejected | `translator/emit.py` | up |
+| `tests/audit.csv`: UW's counts and reasons | `tests/audit.csv` | uw |
+| Blocks: the guarded regions (every listed form, an unlisted one), the exact cell walk (snapshot images, random chains, unknown cells, the bound), and the far table's targets and a stop; WC2's start-up switch cases removed; plants `guard misses the image's own form`, `guard runs another form unchecked`, `cell walk admits one past the region`, `cell walk operand read from the opcode` and `far table dispatches any target` replace `start-up switch runs its first form` | `tests/{m68k_blocks,m68k_sabotage}.py` | up |
+| The `forms` and `blocks` corpora in `make test`, the block test in eight shards; `test_sync_set` (new) | `Makefile` | uw |
+| Blocks: one flat image without the code sections' directives; a guarded region's whole bytes patched (the slot's byte past its RET); an operand after a call (its return site starts no block) compared from the instruction holding it; operand and guarded regions in no generated code named, not compared | `tests/m68k_blocks.py` | uw |
+| `test_smc_flow`: the fixture's `guard_nodes`; a guard node takes every flag | `tests/test_smc_flow.py` | up |
+| The EMS model: `rt_ems_seg` makes the frame bytes a DS or SS window reaches current (ems.c `rt_ems_segments`), so an ES store through the store and a DS read of it after a DS load agree (UW.EXE+07F00; before, the shadowed bytes stayed inverted) | `tests/m68k_diff.py` | up |
+| `rt_start` runs under `plat_exit`'s unwind (`amiga_guest_start`): a loud stop in the start (UW's launch before S9a) unwound to an unset stack and faulted in ROM; `GUEST_START_UNGUARDED` restores the old call for the smoke's plant | `src/platform/amiga/{amiga_run.s,amiga_platform.c,amiga_platform.h}` | up |
+| The smoke fixture with the program: the start's loud stop (`UW_SMOKE_STOP`), then the clean return to `start.c` (`UW_SMOKE_OK`); host and Amiga smokes (`tests/host_smoke.py`, `tests/test_amiga_smoke.py`, this port's own) check the program image's start to the launch's stop, with plants | `amiga/diag_smoke.gdb` | uw |
 
 Still WC2's facts in the imported code, re-derived in their step: the launch environment,
 BIOS data area and memory chain of `src/runtime/machine.c` and the game directory

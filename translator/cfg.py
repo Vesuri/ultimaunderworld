@@ -22,11 +22,21 @@ routine of `noreturn.csv`. A far target in a stub segment at an entry (20h + 5k)
 overlay's entry k (`stub_calls` keeps the stub cell it goes through, emit.py); in a root code segment, the root; anything else (no literal far
 transfer in a driver; `jmp far FFFF:0000` in the root) is not followed. A start is
 reached with one CS; a seed without one takes the CS its runtime.csv row names, else
-its unit's (Unit.segment). Self-modified regions are not decoded statically (D16): flow into
-one is recorded as an entry of the region, and the successors of each of its listed
-forms are followed. Overlaps, flow outside its code range, undecodable bytes, two CS
-values for one start and far targets at a stub offset that is no entry raise CfgError
-(all of them, at the end).
+its unit's (Unit.segment). Self-modified regions (UW, S8; image.guard_forms and
+walk_forms):
+- a region the image holds one form of (its longest form fills it) is decoded as code
+  behind an entry guard (`Unit.guards`, emit.py): flow may enter it only at its first
+  byte; each other form's successors are followed, and a template form's
+  (`@OFFSET+LEN`) code is decoded where the original holds it (position-independent:
+  no near transfer leaves it, no call);
+- any other region is a cell walk (D16), never decoded: flow into it is recorded as
+  an entry of the region (`smc_entries`).
+Two-form cells (UW, S8; tools/sweep.py `hidden_end`): AIL's hidden IRET (the `CF` byte of
+`80 CF 00 0E E8 FA FF`, reached by the call after it) and a start inside the immediate
+of `test al/ax,imm` that ends where the TEST ends are starts inside another instruction
+(`Unit.hidden`). Overlaps, flow outside its code range, undecodable bytes, two CS values
+for one start and far targets at a stub offset that is no entry raise CfgError (all of
+them, at the end).
 """
 
 from __future__ import annotations
@@ -37,6 +47,9 @@ from . import image
 from .decode import DecodeError, Far, Insn, Rel, decode
 
 M = image.M
+HIDDEN_IRET = b"\x80\xcf\x00\x0e\xe8\xfa\xff"
+TRANSFERS = ("jmp", "jmpf", "jcc", "call", "callf", "ret", "retf", "iret", "loop", "loope",
+             "loopne", "jcxz", "int", "int3", "into", "hlt")
 
 
 class CfgError(Exception):
@@ -56,6 +69,8 @@ class Unit:
     far_targets: dict[int, tuple[str, int]] = field(default_factory=dict)  # site -> (module, offset)
     stub_calls: dict[int, tuple[int, int]] = field(default_factory=dict)  # site -> (stub, entry k)
     seeds: dict[int, str] = field(default_factory=dict)
+    guards: dict[int, tuple[int, list[str]]] = field(default_factory=dict)  # lo -> (hi, forms)
+    hidden: dict[int, int] = field(default_factory=dict)      # two-form cell -> its host
 
     @property
     def bases(self) -> list[int]:
@@ -115,8 +130,11 @@ class _Descent:
         self.units = {n: Unit(n, mods[n], [r for r in ranges if r.module == n], segs) for n in scope}
         self.stubs = {o.stub >> 4: o for o in ovls}
         self.root_segs = set(segs)
-        self.smc = image.smc_regions()
-        self.forms = image.smc_forms()
+        self.smc = image.walk_regions()
+        self.forms = image.walk_forms()
+        self.guards = {k: v for k, v in image.guard_forms().items() if k[0] in self.units}
+        for (mod, lo, hi), forms in self.guards.items():
+            self.units[mod].guards[lo] = (hi, forms)
         self.noreturn = {(r["module"], int(r["offset"], 16)) for r in image.rows("noreturn.csv")}
         # runtime.csv rows name their CS (seg_ip): a routine below a later root code
         # segment (WC2.EXE+0FA58, 0F12:0938, a near target) runs with it
@@ -132,6 +150,8 @@ class _Descent:
         self.work: list[tuple[str, int, str, int | None]] = []
         self.body: dict[str, dict[int, int]] = {n: {} for n in scope}  # byte -> start
         self.errors: list[str] = []
+        self.templates: list[tuple[str, int, int, int, int]] = []
+        self.inside: dict[tuple[str, int], str] = {}   # flow into a guarded region past its first byte
 
     def seed(self, mod, off, why, cs=None):
         if mod == M.ROOT and M.STUBS[0] <= off < M.STUBS[1]:
@@ -148,6 +168,10 @@ class _Descent:
 
     def region(self, mod, off):
         return next(((lo, hi) for lo, hi in self.smc.get(mod, ()) if lo <= off <= hi), None)
+
+    def guarded(self, mod, off):
+        """The first byte of the guarded region holding mod+off, else None."""
+        return next((lo for lo, (hi, _) in self.units[mod].guards.items() if lo <= off <= hi), None)
 
     def far(self, mod, at, f: Far):
         o = self.stubs.get(f.seg)
@@ -172,23 +196,108 @@ class _Descent:
                 self.errors.append(str(e))
 
     def smc_entry(self, mod, off, why, cs):
-        """Flow into a self-modified region: follow every listed form's successors."""
+        """Flow into a cell-walk region: an entry of the walk, which matches each cell
+        at run time (smc.py); its cells end in RET, so no flow leaves it."""
         u = self.units[mod]
         u.smc_entries.setdefault(off, why)
         lo, hi = self.region(mod, off)
-        if off != lo:
-            return
         for form in self.forms.get((mod, lo, hi), ()):
-            if "ww" in form:
+            n = decode(image.form_bytes(form, u.module.data), 0)
+            if n.op in TRANSFERS and n.op not in ("ret", "retf"):
+                raise CfgError(f"{mod}+{lo:05X}: walk cell {form} transfers ({n})")
+
+    def guard_forms(self, mod, lo, seg):
+        """A guarded region entered at its first byte: every form other than the image's
+        is followed (a whole-instruction form: its successors; a template: its code
+        where the original holds it, which must not leave it, check_templates)."""
+        u = self.units[mod]
+        hi, forms = u.guards[lo]
+        ip = u.module.to_link(lo) - seg * 16
+        for form in forms:
+            code = image.form_bytes(form, u.module.data)
+            if form.startswith("@"):
+                t = int(form[1:].split("+")[0], 16)
+                if u.range_at(t) is None or u.segment(t) != seg:
+                    raise CfgError(f"{mod}+{lo:05X}: template {form} outside CS {seg:04X}")
+                self.seed(mod, t, f"template {form} of {mod}+{lo:05X}", seg)
+                self.templates.append((mod, lo, t, len(code), seg))
                 continue
-            seg = u.segment(off) if cs is None else cs
-            n = decode(bytes.fromhex(form), u.module.to_link(off) - seg * 16)
-            if lo + n.size != hi + 1:
-                raise CfgError(f"{mod}+{off:05X}: form {form} does not fill its region")
-            if n.op not in ("ret", "retf", "iret", "hlt", "jmp"):
-                self.seed(mod, lo + n.size, f"after form {form} at {mod}+{off:05X}", seg)
+            n = decode(code, ip)
+            if n.size != len(code):
+                raise CfgError(f"{mod}+{lo:05X}: form {form} is not one instruction")
+            ends = n.op in ("ret", "retf", "iret", "hlt", "jmp")
+            if n.size != hi - lo + 1 and not ends:
+                raise CfgError(f"{mod}+{lo:05X}: form {form} falls through inside its region")
+            if n.op in ("jmp", "call", "jmpf", "callf") and not (
+                    n.operands and isinstance(n.operands[0], Rel)):
+                raise CfgError(f"{mod}+{lo:05X}: form {form} is a far or indirect transfer")
+            if not ends:
+                self.seed(mod, lo + n.size, f"after form {form} at {mod}+{lo:05X}", seg)
             if n.operands and isinstance(n.operands[0], Rel):
-                self.seed(mod, u.off_of(seg, n.operands[0].target), f"form {form} at {mod}+{off:05X}", seg)
+                self.seed(mod, u.off_of(seg, n.operands[0].target), f"form {form} at {mod}+{lo:05X}", seg)
+
+    def check_templates(self):
+        """A template's code runs in place of the slot's: the same code at another
+        address, so straight-line code to a RET inside its bytes (the copy may take a
+        byte past it), nothing that transfers or pushes its IP."""
+        for mod, lo, t, n, seg in self.templates:
+            u = self.units[mod]
+            off = t
+            while True:
+                i = u.insns.get(off)
+                if i is None or off + i.size > t + n:
+                    self.errors.append(f"{mod}+{t:05X}: template of {mod}+{lo:05X} has no RET "
+                                       f"inside its {n} bytes")
+                    break
+                if i.op == "ret" and not i.operands:
+                    break
+                if i.op in TRANSFERS:
+                    self.errors.append(f"{mod}+{off:05X}: template of {mod}+{lo:05X} is not "
+                                       f"position-independent ({i})")
+                    break
+                off += i.size
+
+    def check_code_stores(self):
+        """UW (S8): a store to a fixed CS offset (no base or index) whose bytes meet a
+        decoded instruction must fall in a listed self-modified region
+        (self-modifying.csv, any kind): otherwise the translation of that instruction
+        would silently keep the image's bytes. Stores through registers (the manager,
+        the generators, the slot's copy) are the reference's to show (code_writes.py,
+        gate 2)."""
+        from .lower import mem_dests
+        listed = {}
+        for r in image.rows("self-modifying.csv"):
+            listed.setdefault(r["module"], []).append((int(r["first"], 16), int(r["last"], 16)))
+        for mod, u in self.units.items():
+            body = self.body[mod]
+            for off, i in u.insns.items():
+                for m in mem_dests(i):
+                    if m.seg != "cs" or m.base or m.index:
+                        continue
+                    for k in range(max(1, m.width // 8)):
+                        t = u.off_of(u.cs[off], (m.disp + k) & 0xFFFF)
+                        hit = t in u.insns or t in body
+                        if hit and not any(lo <= t <= hi for lo, hi in listed.get(mod, ())):
+                            host = t if t in u.insns else body[t]
+                            self.errors.append(f"{mod}+{off:05X}: {i} stores into {mod}+{host:05X} "
+                                               f"({u.insns[host]}), outside annotations/self-modifying.csv")
+
+    def hidden_ok(self, u, host, inner, cs):
+        """A two-form cell (module docstring): the hidden IRET, or a start in a TEST's
+        immediate that ends where the TEST ends and does not transfer."""
+        data = u.module.data
+        h = u.insns.get(host)
+        if h is None:
+            return False
+        if data.startswith(HIDDEN_IRET, host) and inner == host + 1:
+            return True
+        if data[host] in (0xA8, 0xA9) and host < inner < host + h.size:
+            try:
+                j = decode(data, u.module.to_link(inner) - cs * 16, inner)
+            except DecodeError:
+                return False
+            return inner + j.size == host + h.size and j.op not in TRANSFERS
+        return False
 
     def flow(self, mod, off, why, cs):
         u = self.units[mod]
@@ -206,11 +315,20 @@ class _Descent:
             if self.region(mod, off):
                 self.smc_entry(mod, off, why, cs)
                 return
-            if off in self.body[mod]:
-                raise CfgError(f"{mod}+{off:05X}: start inside {mod}+{self.body[mod][off]:05X} ({why})")
             if cs is None:
                 cs = self.known_cs.get((mod, off))
             seg = cs = u.segment(off) if cs is None else cs
+            g = self.guarded(mod, off)
+            if g is not None and off != g and not why.startswith("template "):
+                pred = why[len(mod) + 1:] if why.startswith(f"{mod}+") else ""
+                inner = len(pred) == 5 and g <= int(pred, 16) <= u.guards[g][0]
+                if not inner:
+                    self.inside[(mod, off)] = why
+            if off in self.body[mod]:
+                host = self.body[mod][off]
+                if not self.hidden_ok(u, host, off, seg):
+                    raise CfgError(f"{mod}+{off:05X}: start inside {mod}+{host:05X} ({why})")
+                u.hidden[off] = host
             ip = u.module.to_link(off) - seg * 16
             if not 0 <= ip < 0x10000:
                 raise CfgError(f"{mod}+{off:05X}: outside CS {seg:04X} ({why})")
@@ -220,18 +338,27 @@ class _Descent:
                 raise CfgError(f"{mod}+{off:05X}: {e} ({why})") from None
             if not r.has(off + n.size - 1):
                 raise CfgError(f"{mod}+{off:05X}: instruction past the end of {r.name} ({why})")
+            u.insns[off], u.cs[off] = n, seg    # hidden_ok reads the host
             for k in range(off + 1, off + n.size):
-                if k in u.insns or k in self.body[mod]:
+                if k in u.insns:
+                    if not self.hidden_ok(u, off, k, seg):
+                        del u.insns[off], u.cs[off]
+                        raise CfgError(f"{mod}+{off:05X}: overlaps {mod}+{k:05X} ({why})")
+                    u.hidden[k] = off
+                elif k in self.body[mod] and off not in u.hidden:
+                    del u.insns[off], u.cs[off]
                     raise CfgError(f"{mod}+{off:05X}: overlaps {mod}+{k:05X} ({why})")
-                self.body[mod][k] = off
-            u.insns[off], u.cs[off] = n, seg
+            for k in range(off + 1, off + n.size):
+                self.body[mod].setdefault(k, off)
+            if off in u.guards:
+                self.guard_forms(mod, off, seg)
             why = f"{mod}+{off:05X}"
             if n.op in ("ret", "retf", "iret", "hlt"):
                 return
             if n.op in ("callf", "jmpf") and isinstance(n.operands[0], Far):
                 self.far(mod, off, n.operands[0])
-                if n.op == "jmpf":
-                    return
+                if n.op == "jmpf" or u.far_targets.get(off) in self.noreturn:
+                    return  # UW: `call far __terminate` (UW.EXE+1289B) does not return
             elif n.operands and isinstance(n.operands[0], Rel):
                 t = u.off_of(seg, n.operands[0].target)
                 if not r.has(t):
@@ -257,6 +384,11 @@ def build(mods: dict[str, M.Module] | None = None, scope=None) -> dict[str, Unit
     for s in seeds(mods, scope):
         d.seed(*s)
     d.run()
+    d.check_templates()
+    d.check_code_stores()
+    for (mod, off), why in d.inside.items():
+        d.errors.append(f"{mod}+{off:05X}: flow into guarded region {mod}+{d.guarded(mod, off):05X} "
+                        f"past its first byte ({why})")
     if d.errors:
         raise CfgError("\n".join(sorted(set(d.errors))))
     return d.units

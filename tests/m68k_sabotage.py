@@ -54,7 +54,9 @@ real_retried = E.retried
 real_copy_exits = E.copy_exits
 real_cs_slot = E.cs_slot
 real_stub_cells = E.Program.stub_cells_text
-real_smc_switch = E.Program.smc_switch_text
+real_guard_text = E.Program.guard_text
+real_cells = S.cells
+real_dispatch_far = L.Lowering.dispatch_far
 RECORD = Path(__file__).resolve().parent.parent / "tmp/test/x86-side-boundary.pkl"
 
 
@@ -610,6 +612,15 @@ def wide_bp_range(insns):
     return r and (max(r[0] - 1, -0x8000), min(r[1] + 1, 0x7FFF))
 
 
+def guard_plant(part, pattern, repl):
+    """UW (S8): emit.guard_text with one substitution in its hot (0) or cold (1) lines."""
+    def run(self, *a, **k):
+        both = list(real_guard_text(self, *a, **k))
+        both[part] = [re.sub(pattern, repl, x) for x in both[part]]
+        return tuple(both)
+    return run
+
+
 def lines_plant(real, pattern, repl):
     """A Program text method whose lines get one substitution (WC2's cells, switch)."""
     def run(self, *a, **k):
@@ -626,8 +637,18 @@ UW_PLANTS = {   # WC2's VROOMM cells, dynamic CS and start-up switch (emit.py)
     "cell int ip": lambda: setattr(E.Program, "stub_cells_text", lines_plant(
         real_stub_cells, r"^\tmove\.l #(\$?\w+),d7$", r"\tmove.l #\1-2,d7")),
     "cs slot": lambda: setattr(E, "cs_slot", lambda o: E.word_at(E.lin_expr(E.stub_seg(o), 0x12))),
-    "switch form": lambda: setattr(E.Program, "smc_switch_text", lines_plant(
-        real_smc_switch, r"^\tbne (\w+_f1)$", r"\tnop")),
+    "guard image form": lambda: setattr(E.Program, "guard_text", guard_plant(
+        0, r"^\tcmp\.([bw]) #\$([0-9a-f]+),", lambda x: f"\tcmp.{x[1]} #${int(x[2], 16) ^ 1:x},")),
+    "guard other form": lambda: setattr(E.Program, "guard_text", guard_plant(
+        1, r"^\tbne \w+_g\d+$", "\tnop")),
+    "cell bound": lambda: setattr(S, "cells", lambda label, cs, first, last, forms, stats=None:
+                                  real_cells(label, cs, first, last + 1, forms, stats)),
+    "cell operand": lambda: setattr(S, "cells", lambda *a, **k: [
+        re.sub(r"^\tmove\.b -?\d+\(a0\),(\w+_imm)$", r"\tmove.b 1(a0),\1", x)
+        for x in real_cells(*a, **k)]),
+    "far table open": lambda: setattr(L.Lowering, "dispatch_far", lambda self, how: (
+        setattr(self, "c", dataclasses.replace(self.c, complete=False)),
+        real_dispatch_far(self, how))[1]),
     "far return near": lambda: setattr(L.Lowering, "run", lambda self: (
         setattr(self, "c", dataclasses.replace(self.c, far_return=False)), real_run(self))[1]),
 }
@@ -684,6 +705,8 @@ SABOTAGE = [
     ("mov run counts one cell past the bound", walk_plant("\tlsr.l #2,d6", "\tlsr.l #2,d6\n\taddq.l #1,d6"),
      "walk"),
     ("mov run skips the opcode compare", walk_plant("\tcmp.w d1,d7", "\tcmp.w d7,d7"), "walk"),
+    ("outs reads below [SI]", sub(r"^\tmove\.([bw]) (-?\d)\((a\d),d7\.w\),d6$", r"\tmove.\1 \2-2(\3,d7.w),d6"),
+     "boundary"),
     ("divide fault leaves DX:AX swapped", fault_keeps_dx_swapped, "boundary"),
     ("divide reads DX from the dividend", "divide source", "boundary"),
     ("pair mismatch blames the second element", sub(r"^\tcmp\.w 2\(a5\),d6$", "\tcmp.w d6,d6"),
@@ -790,7 +813,11 @@ SABOTAGE = [
     ("stub cell ignores the stub's segment", "cell segment", "program"),
     ("stub cell INT reports the cell's IP", "cell int ip", "program"),
     ("overlay CS read from the stub's word 12h", "cs slot", "program"),
-    ("start-up switch runs its first form", "switch form", "program"),
+    ("guard misses the image's own form", "guard image form", "program"),
+    ("guard runs another form unchecked", "guard other form", "program"),
+    ("cell walk admits one past the region", "cell bound", "program"),
+    ("cell walk operand read from the opcode", "cell operand", "program"),
+    ("far table dispatches any target", "far table open", "program"),
     ("push cs; call returns as near", "far return near", "program"),
 ]
 
@@ -929,7 +956,9 @@ def plant(k: int) -> tuple[int, int, int, int]:
         E.copy_exits = real_copy_exits
         E.cs_slot = real_cs_slot
         E.Program.stub_cells_text = real_stub_cells
-        E.Program.smc_switch_text = real_smc_switch
+        E.Program.guard_text = real_guard_text
+        S.cells = real_cells
+        L.Lowering.dispatch_far = real_dispatch_far
         R.bp_range = real_bp_range
         S.walk = real_walk
         F.carry_ccr = real_carry_ccr
