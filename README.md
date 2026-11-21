@@ -3,7 +3,7 @@
 An Amiga port of Ultima Underworld: The Stygian Abyss (Blue Sky Productions / Origin
 Systems, 1992), from the DOS release. The project setup, the disk inventory, the port plan,
 the pinned reference DOSBox-X, a scripted install of the original, reference milestones from
-the entry to level 2, and the translator, runtime and Amiga layers imported from Wing
+the entry to the first level's lower floor, and the translator, runtime and Amiga layers imported from Wing
 Commander 2 (no module translated yet) exist, and the original can be played
 (`make dos-play`).
 

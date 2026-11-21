@@ -31,11 +31,12 @@ X86_SCOPE: list[str] = []   # decode and IR: S8
 SCOPE: list[str] = []       # 68020 generation: S8
 OUT_OF_SCOPE: list[str] = []
 # The sound drivers the reference machine loads (S7e): every trace's modules.csv names
-# UW.EXE and SBFM.ADV only (MEASURED, the reference set); SOUND\SBDIG.ADV, configured for
-# speech, is never loaded there. A driver is read whole to a paragraph and called at
-# load:offset with IP = file offset (MEASURED, edges.csv: UW.EXE+21828 to SBFM.ADV+287A,
-# its function 64h), so its code range is the file at CS = its load paragraph.
-DRIVERS: tuple[str, ...] = ("SBFM.ADV",)
+# UW.EXE, SBFM.ADV (FM music) and SBDIG.ADV (digitized sound) once the machine has its
+# Sound Blaster (MEASURED, the reference set; docs/drivers.md). A driver is read whole to a
+# paragraph and called at load:offset with IP = file offset (MEASURED, edges.csv:
+# UW.EXE+21828 to SBFM.ADV+287A, its function 64h), so its code range is the file at
+# CS = its load paragraph.
+DRIVERS: tuple[str, ...] = ("SBFM.ADV", "SBDIG.ADV")
 # Root code: the segment records 0..49 end at 3AC47h, where the data records start (DERIVED
 # from the records). Every record below holds code whatever its flags: 90h and 6E7h have
 # flags 0 and run (MEASURED, executed starts in both), so WC2's rule that flag 1 marks code

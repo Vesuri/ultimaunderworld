@@ -3,7 +3,7 @@
 S7's findings (P2, gate 2): what UW.EXE and its drivers run, how they reach it, and what
 they touch. `make map` regenerates every generated piece (the annotations,
 [external surface](external-surface.md), [hot loops](hot-loops.md)); `make test-map` is
-gate 2 over the reference set (`reference host-*`: m00–m40, 41 traces) and then its plants.
+gate 2 over the reference set (`reference host-*`: m00–m36 and m40, 38 traces) and then its plants.
 The overlay manager is in [vroomm](vroomm.md), the drivers in [drivers](drivers.md).
 
 ## Gate 2
@@ -23,12 +23,13 @@ The overlay manager is in [vroomm](vroomm.md), the drivers in [drivers](drivers.
 
 | Module | Unit bytes | Code | Executed code | Executed starts | Executed but not static | Indirect sites (traced) | Two-form cells | Self-modified starts |
 |---|---|---|---|---|---|---|---|---|
-| UW.EXE | 373177 | 342029 | 182138 | 70934 | 8275 | 297 (176) | 28 | 212 |
-| SBFM.ADV | 16325 | 10744 | 417 | 206 | 0 | 1 (0) | 40 | 0 |
+| UW.EXE | 373177 | 341574 | 183640 | 71356 | 7770 | 297 (169) | 28 | 182 |
+| SBFM.ADV | 16325 | 10744 | 7983 | 3171 | 0 | 1 (0) | 40 | 0 |
+| SBDIG.ADV | 4264 | 3832 | 2375 | 1035 | 55 | 0 (0) | 22 | 0 |
 
 The units are the root's code segments (every segment record up to `ROOT_CODE_END`
 3AC47h, flags or not: segments 90h and 6E7h have flags 0 and hold code), the 53 overlays
-and the driver. "Executed but not static" are starts the descent reaches only from the
+and the two drivers (`tmp/sweep/coverage.csv`). "Executed but not static" are starts the descent reaches only from the
 traces (indirect targets with no static source), each one an `entries.csv` row.
 
 - **Startup.** Borland's C0 runs from the entry `0EC5:0000`; the `_INIT_`/`_EXIT_` walk
@@ -38,7 +39,7 @@ traces (indirect targets with no static source), each one an `entries.csv` row.
 - **Two-form cells** (a byte that starts an instruction on one path and sits inside one on
   another; class 7 in the sweep):
   - AIL's flag-restoring hidden IRET `80 CF 00 0E E8 FA FF` (`or bh,0` / `push cs; call -6`
-    into the `CF`): 40 in SBFM.ADV, 28 in the root's copy of the AIL code;
+    into the `CF`): 40 in SBFM.ADV, 22 in SBDIG.ADV, 28 in the root's copy of the AIL code;
   - the TEST-immediate skip `jno +3; rcr; test ax,imm` at UW.EXE+CD54.
 - **The INT 0 thunk.** `578E:04D0` is `jmp far cs:[04D5h]` (UW.EXE+57DB0), the divide-error
   vector's target. The far pointer is a code variable (`annotations/code-vars.csv`) set to
@@ -104,9 +105,10 @@ traces (indirect targets with no static source), each one an `entries.csv` row.
     page, 16M each), and the unrolled stores at +14EC..+1538 cover 00500h..02800h, the
     view window (12M each). VRAM-writing modules stay empty
     in `translator/emit.py` until S11a chooses the frame's presentation.
-- **Drivers.** SBFM.ADV only, loaded at 8861h:0, entered through the AIL dispatcher. The
-  reference machine's Sound Blaster does not answer, so no music plays
-  ([drivers](drivers.md#the-reference-machine-has-no-working-sound-blaster)).
+- **Drivers.** SBFM.ADV at 8863h:0 and SBDIG.ADV at 8C61h:0, entered through the AIL
+  dispatcher and from the IRQ0 handler; SBDIG.ADV's IRQ 7 handlers at +04C4 and +052D. The
+  reference machine's Sound Blaster plays FM music and digitized sound
+  ([drivers](drivers.md#the-reference-machines-sound-blaster)).
 
 ## Spin-waits, debug switches and hot loops
 
@@ -114,7 +116,8 @@ traces (indirect targets with no static source), each one an `entries.csv` row.
   - two memory timer waits in O5B4D at +7559E and +754AF (`les bx,[2190h]`, comparing a
     32-bit tick count): hook candidates;
   - the port waits: the retrace (+1ECA3, 3DAh), the game port (+207B1), the keyboard
-    controller (+2098E..+209B6) and SBFM's detection loops.
+    controller (+2098E..+209B6), SBFM's detection loops, and SBDIG.ADV's waits on the DSP
+    (+01B1, 22Ch; +0B9A, a counted delay reading 22Eh) and on the retrace (+0A58).
 - **The debug switch.** `main`'s helper at UW.EXE+7442F copies the uppercased argv[1] to
   DS:5516h when argc is 2 (default `LEVEL1`) and puts `DATA\` at DS:548Eh.
   - No instruction addresses 5516h directly (DERIVED), so its consumer is reached through

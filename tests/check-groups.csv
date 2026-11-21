@@ -6,7 +6,7 @@ amiga,src/main.cpp src/platform/amiga/**/* amiga/Makefile amiga/*.sh amiga/*.gdb
 toolchain,~/.local/opt/bin/m68k-amiga-elf-gcc ~/.local/vasmm68k_mot ~/.local/share/amiga/unicorn/lib/libunicorn.2.dylib
 oracle,tests/dosbox_retf.py ~/.local/src/uw-dosbox-x-debug/src/dosbox-x
 dosbox,tools/dosbox_x.py tools/build_dosbox_x.sh tools/patches/* ~/.local/src/uw-dosbox-x/src/dosbox-x
-reference,tools/dos_reference.py tools/pc_run.py tools/reference.py tools/seeds.py tools/load_image.py tools/uw_model.py tools/bc_exe.py tools/snap_png.py tools/_amigaxdev.py tools/dos/* reference/* manifest/* @dosbox @make
+reference,tools/dos_reference.py tools/pc_run.py tools/reference.py tools/scenes.py tools/uw_state.py tools/seeds.py tools/load_image.py tools/uw_model.py tools/bc_exe.py tools/snap_png.py tools/_amigaxdev.py tools/dos/* reference/* manifest/* @dosbox @make
 differential,tests/x86_diff.py tests/m68k_diff.py tests/m68k_assembly.py tests/cross_flags_cases.py @translator @oracle @toolchain
 everything,@translator @runtime @amiga @toolchain tools/*.py tools/*.cpp tools/*.json
 map,tests/test_map.py tools/vroomm_check.py tools/sweep.py tools/code_writes.py tools/surface.py tools/hot_loops.py tools/uw_model.py tools/bc_exe.py translator/decode.py annotations/noreturn.csv annotations/code-vars.csv annotations/tables.csv annotations/self-modifying.csv annotations/entries.csv annotations/indirect.csv docs/external-surface.md docs/hot-loops.md reference/milestones.csv ref/dosbox/runs/ms-*/result.txt ref/dosbox/runs/hot-*/result.txt @make

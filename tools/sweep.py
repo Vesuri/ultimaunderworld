@@ -9,7 +9,7 @@ Units:
 - the root's code segments (UW.EXE image 0..3AC47h; CS from the segment records);
 - each of the 53 overlays (its code at its image offsets, relocated at load segment 0:
   segment words are link segments; IP 0 is its first byte);
-- each loaded driver (uw_model.DRIVERS: SBFM.ADV), the whole file with IP = file offset.
+- each loaded driver (uw_model.DRIVERS: SBFM.ADV, SBDIG.ADV), the whole file with IP = file offset.
 A far target in a stub segment at an entry (20h + 5k) is the overlay's entry k; in a
 root code segment, the root; anything else is listed in far-refs.csv, not followed.
 

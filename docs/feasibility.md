@@ -13,14 +13,16 @@ edge; the run fails unless the facing changes across the window, and for a still
 unless it stays). The window is 200 frames after the first 30. The frame
 marker is `UW.EXE+147D`, in the far routine that copies the view's chunky buffer into the
 four VGA planes. The scene is the first level's start, a light one: a corridor and a
-room, no creatures in view.
+room, no creatures in view. The machine plays the Sound Blaster's FM music and digitized
+sound ([drivers](drivers.md#the-reference-machines-sound-blaster)); the drivers' interrupt
+work is in the counts.
 
 | Run | Frame interval (median, p10–p90) | x86 instructions a frame | Retrace spin |
 |---|---|---|---|
-| turn, 12,000 cycles | 53.9 ms (49.7–77.9) | 567 k | 2.1% |
-| turn, 24,000 cycles | 26.6 ms (24.8–30.7) | 558 k | 0.4% |
-| stand, 12,000 cycles | 56.1 ms (52.1–86.3) | 612 k | 2.1% |
-| stand, 24,000 cycles | 62.5 ms (53.3–72.2) | 1,371 k | 0.4% |
+| turn, 12,000 cycles | 54.9 ms (49.8–77.2) | 570 k | 2.1% |
+| turn, 24,000 cycles | 27.6 ms (24.9–33.3) | 562 k | 0.3% |
+| stand, 12,000 cycles | 55.4 ms (52.3–85.0) | 608 k | 2.1% |
+| stand, 24,000 cycles | 62.5 ms (53.6–71.6) | 1,358 k | 0.3% |
 
 (MEASURED.) What it shows:
 - While turning, the view is CPU-bound: twice the cycles halve the frame, and the work
@@ -45,12 +47,12 @@ the same scene.
 
 | Run | Frame interval (median, p10–p90) | x86 instructions a frame | Retrace spin |
 |---|---|---|---|
-| turn, 12,000 cycles | 59.2 ms (51.6–84.8) | 647 k | 2.0% |
-| turn, 24,000 cycles | 29.6 ms (25.8–33.8) | 597 k | 0.4% |
-| stand, 12,000 cycles | 57.8 ms (57.8–83.3) | 619 k | 2.4% |
-| stand, 24,000 cycles | 62.5 ms (54.1–70.9) | 1,366 k | 0.3% |
+| turn, 12,000 cycles | 61.5 ms (52.4–86.0) | 648 k | 2.0% |
+| turn, 24,000 cycles | 29.8 ms (26.0–35.2) | 610 k | 0.4% |
+| stand, 12,000 cycles | 62.3 ms (60.3–86.5) | 647 k | 2.3% |
+| stand, 24,000 cycles | 62.5 ms (53.4–71.1) | 1,337 k | 0.4% |
 
-(MEASURED.) The turning frame costs 7–14% more than in the light scene, and it stays
+(MEASURED.) The turning frame costs 8–14% more than in the light scene, and it stays
 CPU-bound (twice the cycles halve it). The still view is paced at 62.5 ms as before. EMS
 mapping stays at about seven INT 67h calls a frame.
 

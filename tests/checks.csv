@@ -53,6 +53,7 @@ sab-dosbox-tree,1,tests/test_dosbox_tree.py @dosbox @make,,1
 sab-inspect,1,tests/test_dos_inspect.py tools/dos_inspect.py tools/dos_disks.sh tools/bc_exe.py manifest/* tmp/originals/*.7z @make,,
 sab-dos-install,1,tests/test_dos_install.py @reference,,
 sab-reference,1,tests/test_reference.py @reference,,
+sab-scenes,1,tests/test_scenes.py @reference,,
 sab-seeds,1,tests/test_seeds.py @reference,,
 sab-frame-time,1,tests/test_frame_time.py tools/frame_time.py @reference,,
 sab-image-proof,1,tests/test_image_proof.py @reference,,

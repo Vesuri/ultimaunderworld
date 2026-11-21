@@ -1,17 +1,18 @@
 # Ultima Underworld
 
-Amiga port of Ultima Underworld: The Stygian Abyss, from the owner's four-floppy DOS
-release. Current state: project setup, the disk inventory (`make inspect`,
+Amiga port of Ultima Underworld: The Stygian Abyss, from the owner's four-floppy DOS release.
+Current state: project setup, the disk inventory (`make inspect`,
 `docs/source-inventory.md`), the port plan (`docs/port-plan.md`) with its step IDs, decisions
-1 and 2 (`docs/design.md`, `docs/feasibility.md`), the pinned reference DOSBox-X, the scripted
-install, AdLib configuration and play copy of the original (`make dos-install`,
-`dos-configure`, `dos-play`; `make test-dos`), reference milestones m00–m40 from the entry to
-the walk down to level 2 (`make dos-reference`, `reference/milestones.csv`), and the import
-(S4): Wing Commander 2's translator, runtime, host and Amiga layers with an empty scope
-(`make gen`, `test`, `test-sabotage`, `host`, `amiga`, `smoke`; `docs/upstream.md`) and the
-tiered check runner (`make status`), and the map (S7, gate 2): the recursive descent, code
-writes, external surface, VROOMM model, drivers and hot loops over the reference set (`make map`,
-`test-map`; `docs/map.md`). No module is translated yet. Read `docs/open-work.md` first.
+1 and 2 (`docs/design.md`, `docs/feasibility.md`), the pinned reference DOSBox-X, the
+scripted install, AdLib configuration and play copy of the original (`make dos-install`,
+`dos-configure`, `dos-play`; `make test-dos`), reference milestones m00–m36 and m40 from the
+entry to the first level's lower floor (`make dos-reference`, `reference/milestones.csv`,
+their scenes in `reference/scenes.csv`), and the import (S4): Wing Commander 2's translator,
+runtime, host and Amiga layers with an empty scope (`make gen`, `test`, `test-sabotage`,
+`host`, `amiga`, `smoke`; `docs/upstream.md`) and the tiered check runner (`make status`),
+and the map (S7, gate 2): the recursive descent, code writes, external surface, VROOMM model,
+drivers and hot loops over the reference set (`make map`, `test-map`; `docs/map.md`). No
+module is translated yet. Read `docs/open-work.md` first.
 
 ## Rules
 

@@ -412,7 +412,7 @@ is the reference machine.
 | `make dos-play FROM=m07-save` | the play copy with the pinned saves that milestone writes or loads (a differing slot moves to `.replaced/`) | 5 |
 | `make dos-run M=m05-level1` | a headless milestone run, checked against its pins, in `ref/dosbox/runs/` | 5 |
 | `make dos-shot M=m05-level1` | the same, with a PNG of each snapshot (the unchained page on screen) | 5 |
-| `make dos-reference` | every milestone in `reference/milestones.csv` against `manifest/milestones.sha256`, with the image proof over the root, the VROOMM overlays and the drivers at each last snapshot | 5 |
+| `make dos-reference` | every milestone in `reference/milestones.csv` against `manifest/milestones.sha256`, with the image proof over the root, the VROOMM overlays and the drivers and the scene of `reference/scenes.csv` at each last snapshot | 5 |
 | `make status` | every check: green, red or stale, with its input hash | 4 |
 | `make amiga-play` | the port in an FS-UAE window | 11 |
 

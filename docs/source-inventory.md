@@ -242,14 +242,18 @@ S5 in progress; MEASURED unless marked):
   200 polls a swing hits the giant rat at under a tile: its hit points (byte 8 of its
   27-byte record, INFERRED layout) go 4, 3, 0 and the record leaves the tile's object
   list.
-- **Steering.** The player's position is in DGROUP (segment 6431h at run time): x at
+- **Steering.** The player's position is in DGROUP (segment 6433h at run time with the
+  Sound Blaster, whose `BLASTER` variable moves the load segment from 822h to 824h; 6431h
+  without it): x at
   DS:25A6h, y at DS:25A8h, z at DS:25AAh, each 256 to a tile; the facing at DS:7078h,
   65,536 a turn, 0 north (y growing) and clockwise; the direction of motion at
   DS:25C4h. The left button held at the view's top centre walks straight ahead (about a
   tile in 40 polls at speed); at height 90 it turns on the spot, faster the further
   from the centre, with a dead zone of about 25 pixels; at the bottom it backs up. Turns
   move in steps of one frame (about 10 degrees at a fast turn). An action right after
-  the button is let go is lost: each needs about 80 polls first.
+  the button is let go is lost: each needs about 80 polls first. With the Sound Blaster
+  playing, a press or click held 10 polls is often lost too; held 100 (an icon) or 300
+  (a click in the view) it is taken.
 - **The level in RAM.** `LEV.ARK`'s first level block sits in a far block: the tile map
   (64 by 64, 4 bytes each) at linear 809F4h and the object table at 849F4h on the
   reference machine, the same bytes as the file before play. A tile's low four bits give
@@ -263,7 +267,9 @@ S5 in progress; MEASURED unless marked):
   of the second key, links a teleport trap (0x181) whose quality, owner and z read 7, 38
   and 2 (INFERRED as x, y and level). Walking onto it puts the player at (7.5,38.5), and
   the tile map in RAM then equals `LEV.ARK`'s second level block in all 4,096 tiles; just
-  before, it equals the first in all 4,096 and the second in 510 (m39-level2).
+  before, it equals the first in all 4,096 and the second in 510 (MEASURED on the earlier
+  silent machine's m39-level2; the current reference set stops at m36, [open
+  work](open-work.md)).
 - **Doors and keys.** In the Use mode the right button on a door opens it, or the message
   scroll says it is locked. A key from the backpack (Use, the key, then the right button on
   the door) unlocks a lock. A door's lock object carries 512 + n in its link field and
@@ -276,8 +282,16 @@ S5 in progress; MEASURED unless marked):
   for, is often ignored, while presses 40 polls apart are taken (two give the first
   answer, three its reply).
 - **Copy protection.** No question appears in any milestone, from start-up through
-  character creation, saving, loading, combat, a conversation and the change to level 2
-  (m00–m40). Later levels are untested.
+  character creation, saving, loading, combat, a conversation and the first level's lower
+  floor (m00–m36, m40), nor on the earlier silent machine's walk to level 2. Later levels
+  are untested.
+- **Hit points.** Byte 8 of the player's record (object 1) is its hit points: 34 after
+  character creation, then 28, 21, 16, 7 and 4 at the ends of m25, m27, m29, m31 and m33 on
+  the reference route. A ranged creature (object 218, item 77) south of the third door
+  hits for 2 (4, 2, 0 in m37's corridor; the death screen at 0).
+- **Introduction with speech.** With digitized sound (SBDIG.ADV) the introduction shows
+  no captions: no caption pixel in any frame from 3,000 to 403,000 polls, where the
+  silent machine showed "Britannia is in peril!" under the face (MEASURED, m16).
 - **EMS.** Heavy: in the first 40 s emulated (title and introduction), 587,760 INT 67h
   AX=5000h calls (map multiple pages) from `UW.EXE+1BB82`, and handle allocation and
   mapping calls besides. XMS is off on the reference machine, and no INT 2Fh call was

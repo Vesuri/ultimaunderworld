@@ -8,9 +8,8 @@
 
 Each `walk` step is a replay: the run starts with START's inputs (and pinned seeds), adds
 the tokens found so far and a candidate, and reads the pose from RAM when the poll site
-has been visited 60 more times. MEASURED (UW.EXE, DS = 6431h at run time):
-- x, y, z at DS:25A6h, 25A8h, 25AAh (256 to a tile; z is 64 a floor-height step);
-- facing at DS:7078h (65536 a turn, 0 = north = +y, clockwise).
+has been visited 60 more times (tools/uw_state.py: x, y, z and facing, 0 = north = +y,
+clockwise).
 Controls (left button held, cursor in mickeys from the top left): (280,30) walks forward;
 (280±160,90) turns coarsely and (280±120,90) finely; each press waits 80 polls after the
 previous release, or the game drops it. Use mode then the right button at (280,Y) uses
@@ -31,7 +30,6 @@ import io
 import json
 import math
 import shutil
-import struct
 import subprocess
 import sys
 import threading
@@ -40,14 +38,17 @@ from pathlib import Path
 
 import reference
 import seeds
+import uw_state
 
 REPO = Path(__file__).resolve().parent.parent
 WORK = REPO / 'ref/route'
 CACHE = WORK / 'cache.json'
 SETTLE = 60
-POSE, FACING = 0x64310 + 0x25A6, 0x64310 + 0x7078  # linear: DGROUP 6431h * 16 + offset
+# Cached poses belong to one machine: the key carries pc_run.py's settings, so a machine
+# change (the Sound Blaster and its mixer, docs/drivers.md) never reuses another machine's poses.
+MACHINE_KEY = repr(__import__('dos_reference').MACHINE) + ' sb-card mixer '
 LOCK = threading.Lock()
-POOL = ThreadPoolExecutor(8)
+POOL = ThreadPoolExecutor(int(__import__("os").environ.get("UW_JOBS", "6")))  # a third of the cores (AGENTS.md)
 LOAD_KEYS = ('menu#3000=my+58 menu#300=mb1 menu#300=mb0 menu#3000=mx+130 menu#10=my-50 '
              'menu#300=mb1 menu#300=mb0')  # Journey Onward, the first (only) save listed
 
@@ -57,12 +58,12 @@ PINS = dict(reversed(l.split(None, 1)) for l in reference.PINS.read_text().split
 cache = json.loads(CACHE.read_text()) if CACHE.exists() else {}
 
 
-def pose(start: str, toks: list[str]) -> list[float]:
-    key = hashlib.sha1((start + ' ' + ' '.join(toks)).encode()).hexdigest()[:16]
-    if key in cache:
-        return cache[key]
+def replay(start: str, toks: list[str], read):
+    """Replay START's inputs, its pinned seeds and TOKS, stop SETTLE polls after the last, and
+    return read(ram, dgroup) for the snapshot then."""
+    key = hashlib.sha1((MACHINE_KEY + start + ' ' + ' '.join(toks)).encode()).hexdigest()[:16]
     own = [reference.site(t.rsplit('=', 1)[0]) + '=' + t.rsplit('=', 1)[1] for t in toks]
-    name = f'route-{key}'
+    name = f'route-{key}-{threading.get_ident() % 10000}'
     cmd = [sys.executable, str(REPO / 'tools/pc_run.py'), name, '--time-limit', '900',
            '--snapshots', f'p@{reference.site("menu")}#{SETTLE}', '--exit-after', 'p',
            '--keys', ','.join(reference.keys(ROWS, start) + own)]
@@ -70,16 +71,29 @@ def pose(start: str, toks: list[str]) -> list[float]:
         cmd += ['--seed', str(p)]
     subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT, check=True)
     run = REPO / 'ref/dosbox/runs' / name
-    ram = (run / 'trace/snap-p/ram.bin').read_bytes()
-    shutil.rmtree(run)
-    x, y, z = struct.unpack_from('<HHH', ram, POSE)
-    h, = struct.unpack_from('<H', ram, FACING)
-    out = [x / 256, y / 256, z, h * 360 / 65536]
+    try:
+        return read((run / 'trace/snap-p/ram.bin').read_bytes(), reference.dgroup(run / 'trace'))
+    finally:
+        shutil.rmtree(run)
+
+
+def cached(kind: str, start: str, toks: list[str], read):
+    key = kind + hashlib.sha1((MACHINE_KEY + start + ' ' + ' '.join(toks)).encode()).hexdigest()[:16]
+    if key in cache:
+        return cache[key]
+    out = replay(start, toks, read)
     with LOCK:
         cache[key] = out
         WORK.mkdir(parents=True, exist_ok=True)
         CACHE.write_text(json.dumps(cache))
     return out
+
+
+read_pose = uw_state.pose
+
+
+def pose(start: str, toks: list[str]) -> list[float]:
+    return cached('', start, toks, read_pose)
 
 
 def at(x: int, y: int) -> list[str]:

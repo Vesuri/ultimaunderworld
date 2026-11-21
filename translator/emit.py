@@ -41,11 +41,11 @@ from .flags import ALL, plan, transfer
 from .lower import GREG, LOADSEG, MIRROR, Ctx, LowerError, hx
 
 M = image.M
-TAG = {"UW.EXE": "R", "SBFM.ADV": "SB"}
+TAG = {"UW.EXE": "R", "SBFM.ADV": "SB", "SBDIG.ADV": "SD"}
 # Each driver's run-time paragraph above the load segment (MEASURED, docs/drivers.md: every
-# reference trace loads SBFM.ADV at 8861h with the load segment at 822h; a driver
-# elsewhere matches no row and stops)
-DRIVER_SEG = {"SBFM.ADV": 0x803F}
+# reference trace loads SBFM.ADV at 8863h and SBDIG.ADV at 8C61h with the load segment at
+# 824h; a driver elsewhere matches no row and stops)
+DRIVER_SEG = {"SBFM.ADV": 0x803F, "SBDIG.ADV": 0x843D}
 RET, UNKNOWN, SMC = "ret", "unknown", "smc"
 TERMINAL = {"jmp", "jmpf", "ret", "retf", "iret", "hlt"}
 RUNTIME = ("rt_int", "rt_irq", "rt_fault", "rt_halt", "rt_trap", "rt_in8", "rt_in16", "rt_out8", "rt_out16",

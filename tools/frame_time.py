@@ -43,6 +43,7 @@ from pathlib import Path
 
 import reference
 import seeds
+import uw_state
 
 REPO = Path(__file__).resolve().parent.parent
 RUNS = REPO / 'ref/dosbox/runs'
@@ -55,7 +56,7 @@ ACTIONS = {
     'turn': ['menu#1000=mx-1000', 'menu#10=my-1000', 'menu#10=mx+120', 'menu#10=my+90', 'menu#100=mb1'],
 }
 TURNS = {'stand': False, 'turn': True}  # whether the facing (DS:7078h) must change in the window
-FACING = 0x64310 + 0x7078
+FACING = uw_state.FACING  # in DGROUP (reference.dgroup)
 
 
 def scaled(tokens: list[str], factor: float) -> list[str]:
@@ -101,7 +102,8 @@ def measure(base: str, cycles: int, action: str, frames: int, skip: int,
     if len(view) < frames + 1:
         out['error'] = f'{len(view)} view copies'
         return out
-    facing = [struct.unpack_from('<H', (trace / f'snap-{s}/ram.bin').read_bytes(), FACING)[0] for s in 'ab']
+    facing = [struct.unpack_from('<H', (trace / f'snap-{s}/ram.bin').read_bytes(),
+                                 reference.dgroup(trace) + FACING)[0] for s in 'ab']
     if (facing[0] != facing[1]) != turned:
         out['error'] = f"facing {facing[0]:#06x} to {facing[1]:#06x}: the view {'did not turn' if turned else 'turned'}"
         return out

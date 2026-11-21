@@ -9,16 +9,18 @@ S1–S7 are done (the reference milestones, `make dos-reference`; the frame cost
 at S12, the 0.1 alpha; S13 and S14 wait for the owner after it. `make status` shows which
 checks are green for the current inputs.
 
-- **Reference machine: no working Sound Blaster** (owner decision). `pc_run.py` passes
-  DOSBox-X `-silent`, which removes the Sound Blaster and forces no sound whatever the
-  machine says. Every reference run reads FFh from the OPL, so no FM music plays, and the
-  game never loads SBDIG.ADV. Without `-silent` both drivers run and the DSP answers
-  ([drivers](drivers.md#the-reference-machine-has-no-working-sound-blaster)). D1 names FM
-  music and digitized sound. The fix re-records m00–m40 and the counted runs, and re-runs
-  gate 2 over them; it must come before S9's host references.
+- **The route past m36** (owner decision: the reference set stops at m36 for now). The
+  player loses hit points at every stage from m25 (34 at m24, 4 at m35) and meets a ranged
+  creature (object 218, item 77) in m37's corridor south of the third door: with 4 left,
+  two hits kill it there and its shots follow through the door into m39 (MEASURED: about
+  60 start timings of m37 on the sound machine, every one dead within 2,000 polls of the
+  door). The old silent machine's route only survived because its shots missed. m37-door3,
+  m38-load11 and m39-level2 (the change to level 2) are out of `reference/milestones.csv`
+  until a route heals the player at a safe point or keeps it out of the creature's line,
+  then they are rebuilt with scene rows. S10's chain needs them.
 
-  Acceptance: SBFM.ADV past detection and SBDIG.ADV's DSP answering in the reference set,
-  the milestones re-recorded against their pins, `make test-map` green over them.
+  Acceptance: m37–m39 in the reference set, their scenes in `reference/scenes.csv` held
+  with the player alive, `make test-map` green over the set with them.
 
 - **S8.** P3 and P4, semantics and backend (track B).
   - UW.EXE in `X86_SCOPE` and `SCOPE`; what S7 found missing ([map](map.md#what-s8-must-add):
@@ -34,7 +36,8 @@ checks are green for the current inputs.
 - **S9.** P5, the vertical slice: host lockstep from the entry to the 3D view (the synced
   host references recorded once; `machine.c`'s launch environment, BIOS data area and
   memory chain and `dos.c`'s game directory re-derived), the Amiga replay to the 3D view
-  drawn by generated code, the IRQ footprint proofs (`test_irq_footprint`, `t-sab-irq`),
+  drawn by generated code, the IRQ footprint proofs (`test_irq_footprint`, `t-sab-irq`; SBDIG.ADV's IRQ 7 handlers among
+  them, installed by its own vector-table store, [drivers](drivers.md)),
   lazy EMS pages measured, the first profile on six workloads (standing, walking,
   turning, combat, inventory, a cut scene) and the cost meter's baseline. The host tests
   deferred to S9 in [upstream](upstream.md) join `make test`.

@@ -98,6 +98,11 @@ upstream (`up`), is this port's only (`uw`) or is a rename (`ren`).
 | SBFM.ADV in the model (S7e): `DRIVERS`, `driver_table`, root code segments by size, the reference-set corpus tokens, the overlay manager's constants | `tools/uw_model.py` | uw |
 | UW's module tags (`SB` for SBFM.ADV) and its driver segment; UW's interrupt handlers and the two non-hardware vectors (S7c) | `translator/emit.py`, `translator/irq.py` | uw |
 | `--counts`: execution counts per instruction start, for the hot loops (S7j) | `tools/reference.py` | up |
+| The reference machine's Sound Blaster works: no `-silent` (it removes the card) and no `mixer nosound` (the card's digitized sound never completes); `midi mididevice=none`, silent through SDL's dummy audio driver | `tools/pc_run.py` | up |
+| DGROUP from each run's load segment (`dgroup`: 822h without the card, 824h with it); the scene check at every run's last snapshot, re-records included (`reference/scenes.csv`, `tools/scenes.py`; `--scenes` for its plant) | `tools/reference.py` | uw (the scene check up) |
+| The facing read at the run's DGROUP (`tools/uw_state.py`) | `tools/frame_time.py` | uw |
+| SBDIG.ADV in the model: `DRIVERS` | `tools/uw_model.py`, `tools/sweep.py` | uw |
+| SBDIG.ADV's module tag `SD` and segment 843Dh, SBFM.ADV's 803Fh at load segment 824h; SBDIG.ADV's IRQ 7 handlers at +04C4 and +052D | `translator/emit.py`, `translator/irq.py` | uw |
 
 Still WC2's facts in the imported code, re-derived in their step: the launch environment,
 BIOS data area and memory chain of `src/runtime/machine.c` and the game directory

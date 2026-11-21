@@ -104,11 +104,16 @@ def main() -> int:
     if args.key_hold is not None:
         env['UW_KEY_HOLD'] = str(args.key_hold)
     machine = MACHINE if args.sound == 'sb' else ADLIB_MACHINE
-    command = [str(DOSBOX), '-defaultconf', '-nogui', '-nomenu', '-silent', '-fastlaunch',
+    # No -silent: it removes the Sound Blaster and the OPL whatever the machine says
+    # (DOSBox-X sblaster.cpp, opt_silent; MEASURED, docs/drivers.md). No mixer nosound
+    # either: under it the card's digitized sound never completes and the introduction
+    # waits on it for good (MEASURED, docs/drivers.md). Headless runs stay quiet through
+    # the dummy SDL audio driver and no MIDI device instead.
+    command = [str(DOSBOX), '-defaultconf', '-nogui', '-nomenu', '-fastlaunch',
                '-time-limit', str(args.time_limit),
                '-set', f'log logfile={run / "dosbox.log"}',
                '-set', f'dosbox captures={run / "capture"}']
-    for setting in machine + ['cpu turbo=true', 'mixer nosound=true'] + args.set:
+    for setting in machine + ['cpu turbo=true', 'midi mididevice=none'] + args.set:
         command += ['-set', setting]
     # Relative to the run directory (DOSBox-X's working directory): the guest sees the same
     # command text in every run and checkout. The shell's reading of a longer host path

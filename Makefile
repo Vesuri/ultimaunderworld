@@ -11,7 +11,7 @@ export UW_JOBS ?= $(JOBS)
 
 .PHONY: help verify-input dos-disks check inspect dos-emulator dos-oracle dos-install dos-configure dos-compare \
 	dos-play dos-shell dos-reference dos-run dos-shot test-dos t-dosbox-tree t-sab-dosbox-tree t-sab-inspect t-sab-dos-install \
-	t-sab-reference t-sab-seeds t-sab-frame-time dos-frame-time t-sab-image-proof \
+	t-sab-reference t-sab-scenes t-sab-seeds t-sab-frame-time dos-frame-time t-sab-image-proof \
 	dos-counts map test-map t-map t-sab-map
 
 help:
@@ -122,7 +122,7 @@ dos-oracle:
 # to tmp/test/<name>.log and prints one status line.
 RUN = @mkdir -p tmp/test; if $(ENV) $(NICE) $(2) > tmp/test/$(1).log 2>&1; then echo "ok    $(1)"; \
 	else echo "FAIL  $(1) (tmp/test/$(1).log)"; tail -n 15 tmp/test/$(1).log; exit 1; fi
-DOS_TESTS = t-dosbox-tree t-sab-dosbox-tree t-sab-inspect t-sab-dos-install t-sab-reference t-sab-seeds \
+DOS_TESTS = t-dosbox-tree t-sab-dosbox-tree t-sab-inspect t-sab-dos-install t-sab-reference t-sab-scenes t-sab-seeds \
 	t-sab-frame-time t-sab-image-proof
 
 test-dos:
@@ -139,6 +139,9 @@ t-sab-dos-install:
 	$(call RUN,sabotage-dos-install,python3 tests/test_dos_install.py)
 t-sab-reference:
 	$(call RUN,sabotage-reference,python3 tests/test_reference.py)
+
+t-sab-scenes:
+	$(call RUN,sabotage-scenes,python3 tests/test_scenes.py)
 
 t-sab-seeds:
 	$(call RUN,sabotage-seeds,python3 tests/test_seeds.py)

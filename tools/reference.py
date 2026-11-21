@@ -30,7 +30,10 @@ Checks per milestone:
   messages, which name the host run directory) and DAC, and each file in `files` as the
   game left it in C:\\UW, equal their pins in manifest/milestones.sha256
   (`--print-manifest` prints them instead). Equal pins in separate invocations prove the
-  runs repeat byte-exactly.
+  runs repeat byte-exactly;
+- the scene at the last snapshot (tools/scenes.py, reference/scenes.csv): where the player
+  stands and that it is alive, or a timing-free frame held to its VRAM pin. It holds under
+  `--print-manifest` too, so a re-record cannot accept a run that ends somewhere else.
 
 The instruction count is reported only.
 """
@@ -49,6 +52,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import load_image
+import scenes
 import seeds
 
 REPO = Path(__file__).resolve().parent.parent
@@ -57,6 +61,19 @@ PINS = REPO / 'manifest/milestones.sha256'
 SITES = {'menu': 'UW.EXE+20a8a'}
 PENDING_MAX = 4
 COUNTS = False       # --counts: pc_run.py --counts for every run
+
+
+DGROUP_LINK = 0x5C0F  # DGROUP's link paragraph (the startup's DS, MEASURED: 6431h at load 822h)
+
+
+def dgroup(trace: Path) -> int:
+    """The linear address of DGROUP in a run: its load segment (summary.txt) plus the link
+    paragraph. The load segment follows the environment's size: 822h without a Sound Blaster,
+    824h with one (DOSBox-X adds BLASTER; MEASURED, docs/drivers.md)."""
+    for line in (trace / 'summary.txt').read_text().split():
+        if line.startswith('load_seg='):
+            return (int(line.split('=')[1], 16) + DGROUP_LINK) * 16
+    raise SystemExit(f'{trace}: no load_seg in summary.txt')
 
 
 def site(token: str) -> str:
@@ -101,8 +118,8 @@ def service_balance(trace: Path) -> tuple[int, int]:
     return got.get('svc', 0), got.get('svc_ret', 0)
 
 
-def run(base: str, rows: dict[str, dict], name: str,
-        pins: dict[str, str]) -> tuple[list[str], dict[str, str], Path]:
+def run(base: str, rows: dict[str, dict], name: str, pins: dict[str, str],
+        scene: dict | None = None, held: dict[str, str] | None = None) -> tuple[list[str], dict[str, str], Path]:
     m = rows[name]
     trace = REPO / 'ref/dosbox/runs' / f'{base}-{name}' / 'trace'
     try:
@@ -149,6 +166,9 @@ def run(base: str, rows: dict[str, dict], name: str,
     for f in m['files'].split():
         path = trace.parent / 'c/UW' / f
         actual[f'{name}/{f}'] = sha(path.read_bytes()) if path.exists() else 'missing'
+    if scene:
+        problems += scenes.check(scene, (last / 'ram.bin').read_bytes(), dgroup(trace),
+                                 actual.get(f'{name}/vram'), (held or {}).get(f'{name}/vram'))
     print(f"{name:22} icount={regs['icount']} svc={svc} {report[-1]}", flush=True)
     return problems, actual, last
 
@@ -161,6 +181,8 @@ def main() -> int:
                     help='runs at once (default UW_JOBS, else 6: a third of 18 cores, AGENTS.md)')
     ap.add_argument('--print-manifest', action='store_true')
     ap.add_argument('--pins', type=Path, default=PINS, help='pin manifest (a plant passes a changed copy)')
+    ap.add_argument('--scenes', type=Path, default=scenes.TABLE,
+                    help='scene table (a plant passes a changed copy)')
     ap.add_argument('--shots', action='store_true', help='also write each snapshot as PNG')
     ap.add_argument('--counts', action='store_true',
                     help='also write per-byte execution counts (trace/counts-<module>.bin; S7j)')
@@ -180,6 +202,7 @@ def main() -> int:
             digest, key = line.split(None, 1)
             pins[key] = digest
     expected = dict(pins)  # what a seed must equal: the pins, or this invocation's output
+    table = scenes.load(args.scenes)
     results = {}
     pending = list(names)
     with ThreadPoolExecutor(args.jobs) as ex:
@@ -187,7 +210,7 @@ def main() -> int:
             wave = [n for n in pending if not set(writers(rows, n)) & set(pending)]
             if not wave:
                 ap.error('seed cycle among: ' + ' '.join(pending))
-            for name, (problems, actual, last) in zip(wave, ex.map(lambda n: run(base, rows, n, expected), wave)):
+            for name, (problems, actual, last) in zip(wave, ex.map(lambda n: run(base, rows, n, expected, table.get(n), pins), wave)):
                 for key, digest in actual.items():
                     if not args.print_manifest and pins.get(key) != digest:
                         problems.append(f'{key.split("/", 1)[1]} differs from its pin')

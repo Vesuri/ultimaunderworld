@@ -2,7 +2,8 @@
 """IRQ handler footprint proof (docs/irq-plan.md I2): gen time, generated code unchanged.
 
 Handlers: every one the game installs (HANDLERS: INT 08h at UW.EXE+2182A, INT 09h at
-+209CE; WC2's were INT 08h twice and INT 0Fh), each an abstract interpretation of the lifted IR
++209CE, INT 0Fh (the Sound Blaster's IRQ 7) at SBDIG.ADV+04C4 and +052D; WC2's were INT 08h
+twice and INT 0Fh), each an abstract interpretation of the lifted IR
 (translator/sem.py) over its CFG; one footprint for the set (merge). Values: constants,
 unsigned and signed ranges, byte pairs (`b`: a known byte under another), the
 interrupted registers (whole or halves), entry SP plus a displacement, segment
@@ -88,9 +89,14 @@ BIOS_INT15 = ("-", 0xFCBA0)          # the keyboard hook's chain (F000:CBA0, rt_
 # The hardware interrupt handlers the game installs -> vector (MEASURED, S7c: the vectors
 # set through INT 21h AH=25h, at UW.EXE+2196F and +20954, and the handlers the reference
 # traces entered: INT 08h at UW.EXE+2182A, INT 09h, its own keyboard handler reading port
-# 60h, at +209CE; docs/external-surface.md). Proved in S9c. WC2 also hooked INT 15h, the
-# keyboard intercept (ENTRY's form); UW does not.
-HANDLERS = {("UW.EXE", 0x2182A): 0x08, ("UW.EXE", 0x209CE): 0x09}
+# 60h, at +209CE; docs/external-surface.md), and SBDIG.ADV's IRQ 7 (INT 0Fh) handlers,
+# +04C4 while it finds the card's interrupt and +052D for its transfers. SBDIG.ADV sets
+# vector 0Fh without INT 21h (no AH=25h for it in any trace) and holds no constant vector
+# address (no 3Ch or 3Eh in its bytes, DERIVED), so it writes the table at a computed
+# address (INFERRED). Proved in S9c. WC2 also hooked INT 15h, the keyboard intercept
+# (ENTRY's form); UW does not.
+HANDLERS = {("UW.EXE", 0x2182A): 0x08, ("UW.EXE", 0x209CE): 0x09,
+            ("SBDIG.ADV", 0x004C4): 0x0F, ("SBDIG.ADV", 0x0052D): 0x0F}
 # Entry state of a handler beyond its vector's (WC2's INT 15h intercept: AX = 4Fh in AH and
 # the scan code in AL, CF set): {handler: ({register: class}, {flag: class})}
 ENTRY: dict = {}
