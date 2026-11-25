@@ -8,6 +8,14 @@
 /* PIC: the mask register (reference mask F8h: IRQ 0-2 enabled); the
  * non-specific EOI is answered in rt_out8 (rt_entry.s). */
 static uint8_t pic_mask = 0xf8;
+/* UW: the slave PIC's mask, DOSBox-X's 2Ch at the entry (MEASURED: SBDIG.ADV reads it and
+ * writes it back around its IRQ 7 setup); no slave IRQ is modelled */
+static uint8_t pic_mask2 = 0x2c;
+
+int rt_pic_masked(uint8_t irq)
+{
+    return pic_mask >> irq & 1;
+}
 
 /* PIT: per channel the access mode of its control word (1 lo, 2 hi, 3 lo/hi)
  * and the lo/hi toggle; channel 0's reload (0 = 65536) sets the tick rate.
@@ -27,6 +35,49 @@ uint32_t rt_pit_divisor = 0x10000;
 uint8_t rt_opl_index;
 uint8_t rt_opl[256];
 uint8_t rt_opl_keyon[9];
+
+/* UW: the OPL2 timers as the status port (228h) shows them, DOSBox-X's (adlib.cpp
+ * Chip::Write register 4, Chip::Read): a started timer that is not masked has
+ * overflowed at once here (bit 7 and its own bit 6 or 5, over the OPL2's 06h);
+ * plat_dsp_status adds the device's timing, which only delays the flags. */
+static uint8_t opl_enabled[2], opl_masked[2], opl_overflow[2];
+
+static void opl_timers(uint8_t v)
+{
+    rt_opl[4] = v;
+    if (v & 0x80) {
+        opl_overflow[0] = opl_overflow[1] = 0;
+        return;
+    }
+    for (int k = 0; k < 2; ++k) {
+        if (v & (1 << k)) {
+            if (!opl_enabled[k]) {
+                opl_overflow[k] = 0;
+            }
+            opl_enabled[k] = 1;
+        } else {
+            opl_enabled[k] = 0;
+        }
+        opl_masked[k] = (v & (0x40 >> k)) != 0;
+        if (opl_masked[k]) {
+            opl_overflow[k] = 0;
+        }
+    }
+}
+
+static uint8_t opl_status(void)
+{
+    uint8_t v = 0x06;
+    for (int k = 0; k < 2; ++k) {
+        if (opl_enabled[k] && !opl_masked[k]) {
+            opl_overflow[k] = 1;
+        }
+        if (opl_overflow[k]) {
+            v |= (uint8_t)(0x80 | 0x40 >> k);
+        }
+    }
+    return plat_dsp_status(0x228, v);
+}
 /* Music skip (annotations/hle.csv music_skip, rt_hle_music_skip): 1, a play
  * of a music record starts no song; 0 runs the guest code. Music stays
  * enabled by default (user 2026-10-15; docs/sound-plan.md). */
@@ -100,7 +151,10 @@ static void pit_data(uint8_t ch, uint8_t v)
  * answer as the model stands; plat_dsp_status adds the device's timing. */
 static uint8_t dsp_reset, dsp_ready;
 static uint8_t dsp_command, dsp_args, dsp_arg[2];   /* a command awaiting argument bytes */
-static uint8_t dsp_time_constant;
+/* UW: the block rate in Hz; DOSBox-X's DSP_Reset sets 22050 until a 40h time
+ * constant (SBDIG.ADV's IRQ test plays a 1-byte block before any; MEASURED:
+ * host-m01-title). */
+static uint32_t dsp_rate = 22050;
 uint8_t rt_sb_playing;      /* a block started and its IRQ 7 not yet taken (machine.c) */
 
 /* 8237 channel 1: base address and count (lo, hi through the flip-flop),
@@ -113,7 +167,13 @@ static uint8_t dsp_in(uint16_t port)
 {
     uint8_t v;
     switch (port) {
-    case 0x22e: v = dsp_ready ? 0xaa : 0x2a; break;   /* bit 7: data available */
+    case 0x22e:                                      /* bit 7: data available */
+        if (rt_irq7_line) {     /* acknowledges a raised IRQ 7 not yet taken (runtime.h) */
+            rt_irq7_line = 0;
+            rt_sb_playing = 0;
+        }
+        v = dsp_ready ? 0xaa : 0x2a;
+        break;
     case 0x22a:
         if (!dsp_ready) {
             rt_stop("DSP data read with none available", port, 0);
@@ -138,12 +198,8 @@ static void dsp_dma_block(uint32_t length)
     if (rt_sb_playing) {
         rt_stop("DSP block while one plays (length)", length, 0);
     }
-    if (dsp_time_constant == 0) {
-        rt_stop("DSP block without a time constant", length, 0);
-    }
     rt_sb_playing = 1;
-    plat_sb_block((uint32_t)dma_page << 16 | dma_address, length,
-                  1000000u / (256u - dsp_time_constant));
+    plat_sb_block((uint32_t)dma_page << 16 | dma_address, length, dsp_rate);
 }
 
 static void dsp_out(uint16_t port, uint8_t v)
@@ -154,6 +210,7 @@ static void dsp_out(uint16_t port, uint8_t v)
         } else if (v == 0 && dsp_reset) {
             dsp_reset = 0;
             dsp_ready = 1;
+            dsp_rate = 22050;
         } else {
             rt_stop("DSP reset sequence", v, dsp_reset);
         }
@@ -165,7 +222,7 @@ static void dsp_out(uint16_t port, uint8_t v)
             return;
         }
         if (dsp_command == 0x40) {
-            dsp_time_constant = dsp_arg[0];
+            dsp_rate = 1000000u / (256u - dsp_arg[0]);
         } else {            /* 14h: length - 1, lo then hi */
             dsp_dma_block((uint32_t)(dsp_arg[1] | dsp_arg[0] << 8) + 1);
         }
@@ -175,6 +232,19 @@ static void dsp_out(uint16_t port, uint8_t v)
     case 0x40: dsp_command = v; dsp_args = 1; return;    /* time constant */
     case 0x14: dsp_command = v; dsp_args = 2; return;    /* 8-bit single-cycle DMA output */
     case 0xd1: return;                                   /* speaker on */
+    case 0xd3: return;                                   /* UW: speaker off */
+    case 0xd0:          /* UW: halt DMA (DOSBox-X sblaster.cpp: MODE_DMA_PAUSE, the block's
+                         * end event removed, no IRQ 7); SBDIG.ADV +01AA halts a playing
+                         * block before the next 40h and 14h (MEASURED: host-m02-menu
+                         * sound.csv). Continue (D4h) is not modelled. */
+        if (rt_irq7_line) {
+            rt_stop("DSP halt DMA after the block's IRQ 7 was raised", v, 0);
+        }
+        if (rt_sb_playing) {
+            rt_sb_playing = 0;
+            plat_sb_halt();
+        }
+        return;
     }
     rt_stop("unsupported DSP command", v, 0);
 }
@@ -222,14 +292,93 @@ static uint8_t pit_read(uint8_t ch)
     return (uint8_t)(high ? pit_latched[ch] >> 8 : pit_latched[ch]);
 }
 
+/* UW: the keyboard controller for the game's LED update (UW.EXE+20989): status
+ * 64h reads 1Ch, with bit 0 while a byte waits in 60h; command EDh and its LED
+ * byte (bits 0-2) each answer FAh (MEASURED: host-m01-title ports.csv, the status
+ * 1Ch then 1Dh and FAh per byte). The reference delivers no IRQ 1 for the answers
+ * (interrupts.csv: no vector 09h), and its status reads 1Ch for some 240 polls
+ * before the answer: the delay is time, not modelled (the loop runs at cli). */
+static uint8_t kbc_data, kbc_full, kbc_led;
+
+static uint8_t kbc_in(uint16_t port)
+{
+    if (port == 0x64) {
+        return (uint8_t)(0x1c | kbc_full);
+    }
+    if (!kbc_full) {
+        rt_stop("keyboard data read with none waiting", port, 0);
+    }
+    kbc_full = 0;
+    return kbc_data;
+}
+
+/* UW: the byte IRQ 1 brings, for the program's own INT 09h handler (input.c
+ * rt_keyboard_latch): in 60h before the handler runs, status bit 0 until read. */
+void rt_kbc_latch(uint8_t v)
+{
+    if (kbc_full) {
+        rt_stop("keyboard byte latched over an unread one", v, kbc_data);
+    }
+    kbc_data = v;
+    kbc_full = 1;
+}
+
+static void kbc_out(uint8_t v)
+{
+    if (kbc_full) {
+        rt_stop("keyboard command with an answer waiting", v, kbc_data);
+    }
+    if (kbc_led) {
+        if (v & ~7u) {
+            rt_stop("keyboard LED byte", v, 0);
+        }
+        kbc_led = 0;
+    } else if (v == 0xed) {
+        kbc_led = 1;
+    } else {
+        rt_stop("unsupported keyboard command", v, 0);
+    }
+    kbc_data = 0xfa;
+    kbc_full = 1;
+}
+
+/* UW: port 61h for the INT 09h handler's acknowledge pulse (UW.EXE+209FD: in, set
+ * bit 7, out, clear it, out). DOSBox-X keyboard.cpp read_p61: the low four bits as
+ * written, bit 5 set while the timer 2 gate (bit 0) is off, bit 4 the refresh toggle
+ * (time-based: read here as 0; the handler only writes it back). The speaker bits
+ * (0, 1) are not modelled: setting either stops. */
+static uint8_t port61;
+
+static uint8_t p61_in(void)
+{
+    return (uint8_t)((port61 & 0x0f) | 0x20);
+}
+
+static void p61_out(uint8_t v)
+{
+    if (v & 3) {
+        rt_stop("PC speaker gate or output on (port 61h)", v, 0);
+    }
+    port61 = v;
+}
+
 uint32_t rt_port_in(uint32_t port, uint32_t width)
 {
     port &= 0xffff;
     if (width == 8) {
+        int vga = rt_vga_in(port);    /* UW: the VGA registers (vga.c) */
+        if (vga >= 0) {
+            return (uint32_t)vga;
+        }
         switch (port) {
         case 0x21: return pic_mask;
+        case 0xa1: return pic_mask2;
+        case 0x60: case 0x64: return kbc_in((uint16_t)port);
+        case 0x61: return p61_in();
         case 0x40: case 0x41: case 0x42: return pit_read((uint8_t)(port - 0x40));
         case 0x22a: case 0x22c: case 0x22e: return dsp_in((uint16_t)port);
+        case 0x228: return opl_status();
+        case 0x226: return 0xff;    /* UW: the reset port reads FFh (the reset's delay loop; MEASURED) */
         case 0x3c9: return rt_dac_in();
         case 0x3da: return plat_vga_status();
         case 0x201: return rt_joystick ? joystick_in() : 0xff;  /* reference: no joystick, axes never time out */
@@ -242,12 +391,28 @@ void rt_port_out(uint32_t port, uint32_t value, uint32_t width)
 {
     port &= 0xffff;
     uint8_t v = (uint8_t)value;
+    if (rt_vga_out(port, value, width)) {  /* UW: the VGA registers (vga.c) */
+        return;
+    }
     if (width == 8) {
         switch (port) {
         case 0x21: pic_mask = v; return;
+        case 0x60: kbc_out(v); return;
+        case 0x61: p61_out(v); return;
+        case 0xa1:
+            if (v != pic_mask2) {
+                rt_stop("slave PIC mask change", pic_mask2, v);
+            }
+            return;
         case 0x40: case 0x41: case 0x42: pit_data((uint8_t)(port - 0x40), v); return;
         case 0x43: pit_control(v); return;
         case 0x226: case 0x22c: dsp_out((uint16_t)port, v); return;
+        case 0x229:                 /* rt_out8 passes register 4 only */
+            if (rt_opl_index != 4) {
+                rt_stop("OPL data write outside rt_out8", rt_opl_index, v);
+            }
+            opl_timers(v);
+            return;
         case 0x02: case 0x03: case 0x0a: case 0x0b: case 0x0c: case 0x83:
             dma_out((uint16_t)port, v);
             return;

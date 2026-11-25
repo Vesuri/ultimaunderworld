@@ -156,6 +156,9 @@ static void add_key(uint16_t key)
  * the service's INT (CS:IP its return). */
 void rt_keyboard_drain(uint16_t cs, uint16_t ip)
 {
+    if (key_head != rt_key_tail && rt_guest_vector(0x09)) {   /* UW: not the BIOS's to take */
+        rt_stop("keyboard events drained with the program's INT 09h handler installed (CS, IP)", cs, ip);
+    }
     while (key_head != rt_key_tail) {
         rt_keyboard_irq(cs, ip);
     }
@@ -195,6 +198,22 @@ void rt_keyboard_irq(uint16_t cs, uint16_t ip)
         bios_int09(cs, ip, 0xe0);
     }
     bios_int09(cs, ip, (uint8_t)ev);
+}
+
+/* UW: an IRQ 1 the program's own INT 09h handler takes (machine.c): the next
+ * event's byte in the keyboard controller's output (ports.c rt_kbc_latch), one
+ * byte per interrupt as DOSBox-X posts them (a combined E0 event would be two). */
+void rt_keyboard_latch(uint16_t cs, uint16_t ip)
+{
+    if (key_head == rt_key_tail) {
+        rt_stop("IRQ 1 for the program's INT 09h handler with no keyboard event (CS, IP)", cs, ip);
+    }
+    uint16_t ev = rt_key_ring[key_head % RT_KEY_RING];
+    if (ev & RT_KEY_E0) {
+        rt_stop("combined E0 keyboard event for the program's INT 09h handler", ev, 0);
+    }
+    ++key_head;
+    rt_kbc_latch((uint8_t)ev);
 }
 
 /* DOSBox-X IRQ1_Handler for one scan byte (US layout, lock keys toggling on

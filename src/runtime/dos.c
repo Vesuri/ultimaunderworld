@@ -9,6 +9,9 @@
 #define FILES 16
 #define FIRST_FILE_SFT 3        /* reference: SFT 0-2 are AUX, CON, PRN */
 #define CON_SFT 1
+/* UW: the EMS driver's character device EMMXXXX0, open in an SFT entry like a file
+ * (the game's EMS check: open, IOCTL 4400h and 4407h, close; MEASURED, host-m01-title) */
+#define EMM_DEVICE (-2)
 
 static int32_t file_of_sft[FILES];   /* platform handle per SFT entry, -1 free */
 enum file_action { FILE_NONE, FILE_READ, FILE_WRITE };
@@ -135,7 +138,7 @@ static uint32_t jft(uint16_t handle)
     return lin(rt_psp(), 0x18) + handle;
 }
 
-static int32_t file_of(uint16_t handle)
+static int32_t sft_file(uint16_t handle)
 {
     if (handle >= HANDLES) {
         return -1;
@@ -144,22 +147,37 @@ static int32_t file_of(uint16_t handle)
     return sft < FILES && sft >= FIRST_FILE_SFT ? file_of_sft[sft] : -1;
 }
 
+static int emm_device(uint16_t handle)
+{
+    return sft_file(handle) == EMM_DEVICE;
+}
+
+/* The platform file of a handle, -1 if none; on EMMXXXX0 only open, IOCTL and close
+ * are modelled. */
+static int32_t file_of(uint16_t handle)
+{
+    if (emm_device(handle)) {
+        rt_stop("file operation on EMMXXXX0", handle, AH(rt_r.ax));
+    }
+    return sft_file(handle);
+}
+
 static void fail(uint16_t code)
 {
     rt_r.ax = code;
     set_cf(1);
 }
 
-/* The platform's file root is the game directory C:\WING2, the guest's
- * directory at the launch; AH=3Bh changes the current one (WC2: GAMEDAT).
- * "C:\WING2\DIR\NAME.EXT" -> "DIR/NAME.EXT" and "NAME.EXT" -> the current
- * directory's, upper case. Another drive, an absolute path outside WING2 and
+/* The platform's file root is the game directory C:\UW, the guest's
+ * directory at the launch; AH=3Bh changes the current one.
+ * "C:\UW\DIR\NAME.EXT" -> "DIR/NAME.EXT" and "NAME.EXT" -> the current
+ * directory's, upper case. Another drive, an absolute path outside UW and
  * "." or ".." components stop. */
 static char current_dir[64];    /* "" (the game directory) or "DIR" */
 
 static void path_of(uint32_t a, char *out, int size)
 {
-    static const char game[] = "WING2";
+    static const char game[] = "UW";
     int n = 0;
     if (rd8(a) && rd8(a + 1) == ':') {
         if ((rd8(a) | 0x20) != 'c') {
@@ -172,13 +190,13 @@ static void path_of(uint32_t a, char *out, int size)
         for (int k = 0; game[k]; ++k, ++a) {
             uint8_t c = rd8(a);
             if ((c >= 'a' && c <= 'z' ? c - 32 : c) != game[k]) {
-                rt_stop("absolute path outside C:\\WING2", rd8(a), (uint32_t)k);
+                rt_stop("absolute path outside C:\\UW", rd8(a), (uint32_t)k);
             }
         }
         if (rd8(a) == '\\' || rd8(a) == '/') {
             ++a;
         } else if (rd8(a)) {
-            rt_stop("absolute path outside C:\\WING2", rd8(a), 5);
+            rt_stop("absolute path outside C:\\UW", rd8(a), (uint32_t)(sizeof game - 1));
         }
     } else {
         for (const char *c = current_dir; *c && n < size - 2; ++c) {
@@ -215,6 +233,65 @@ static void change_dir(void)
     set_cf(0);
 }
 
+/* UW: AH=39h: the game makes its save directory SAVE0 at the start and copies
+ * the new game's files into it. As DOSBox-X: made, AX = 0005h ("ax destroyed")
+ * and CF clear (MEASURED: host-m01-title service 9355); an existing file or
+ * directory, error 5 (DOS_MakeDir's access denied). A directory the platform
+ * cannot make stops. */
+static void make_dir(void)
+{
+    char path[sizeof current_dir];
+    struct plat_file_info info;
+    path_of(lin(G_DS, rt_r.dx), path, sizeof path);
+    if (plat_file_info(path, &info) >= 0) {
+        fail(5);
+        return;
+    }
+    if (plat_make_dir(path) < 0) {
+        rt_stop("directory creation failed", 0, 0);
+    }
+    rt_r.ax = 0x0005;
+    set_cf(0);
+}
+
+/* UW: AH=36h: the free space of drive DL (0 the default, 3 C:) as the
+ * reference's drive answers: 64 sectors a cluster, F000h clusters free, 512
+ * bytes a sector, FFFFh clusters (MEASURED: host-m01-title service 9365). */
+static void disk_free(void)
+{
+    uint8_t drive = (uint8_t)rt_r.dx;
+    if (drive != 0 && drive != 3) {
+        rt_stop("free space of another drive than C:", drive, 0);
+    }
+    rt_r.ax = 0x0040;
+    rt_r.bx = 0xf000;
+    rt_r.cx = 0x0200;
+    rt_r.dx = 0xffff;
+}
+
+/* UW: AH=47h: the current directory of drive DL (0 the default, 3 C:) at
+ * DS:SI without the drive and the leading backslash, "UW" or "UW\\DIR";
+ * AX = 0100h as the reference answers (MEASURED: host-m01-title service 9311). */
+static void get_dir(void)
+{
+    uint8_t drive = (uint8_t)rt_r.dx;
+    if (drive != 0 && drive != 3) {
+        rt_stop("current directory of another drive than C:", drive, 0);
+    }
+    uint32_t a = lin(G_DS, rt_r.si);
+    wr8(a++, 'U');
+    wr8(a++, 'W');
+    if (current_dir[0]) {
+        wr8(a++, '\\');
+        for (const char *c = current_dir; *c; ++c) {
+            wr8(a++, *c == '/' ? '\\' : (uint8_t)*c);
+        }
+    }
+    wr8(a, 0);
+    rt_r.ax = 0x0100;
+    set_cf(0);
+}
+
 /* A free handle and SFT entry for platform file f (AX = handle), else error 4. */
 static void install(int32_t f)
 {
@@ -227,7 +304,9 @@ static void install(int32_t f)
         ++sft;
     }
     if (h == HANDLES || sft == FILES) {
-        plat_close(f);
+        if (f >= 0) {
+            plat_close(f);
+        }
         fail(4);
         return;
     }
@@ -247,6 +326,20 @@ static void open_file(uint16_t cs, uint16_t ip)
     uint8_t access = AL(rt_r.ax) & 7;
     if (access > 2) {
         rt_unsupported("file access mode", 0x21, cs, ip);
+    }
+    const char *base = path;
+    for (const char *c = path; *c; ++c) {
+        if (*c == '/') {
+            base = c + 1;
+        }
+    }
+    int device = 1;     /* DOS finds a device by its name in any directory */
+    for (int k = 0; k < 9 && device; ++k) {     /* the NUL included; stops at a mismatch */
+        device = base[k] == "EMMXXXX0"[k];
+    }
+    if (device) {
+        install(EMM_DEVICE);
+        return;
     }
     int32_t f = plat_open(path, access);
     if (f < 0) {
@@ -280,6 +373,28 @@ static void delete_file(void)
         return;
     }
     set_cf(0);
+}
+
+/* AH=09h (UW): the string at DS:DX up to its '$' to the console, as handle 1 shows it;
+ * AL = '$' (DOSBox-X dos.cpp). */
+static void write_string(void)
+{
+    uint8_t c, chunk[64];
+    uint32_t n = 0;
+    for (uint16_t k = 0; (c = rd8(lin(G_DS, (uint16_t)(rt_r.dx + k)))) != '$'; ++k) {
+        chunk[n++] = c;
+        if (n == sizeof chunk) {
+            plat_console(chunk, n);
+            n = 0;
+        }
+        if (k == 0xffff) {
+            rt_stop("AH=09h string without '$'", G_DS, rt_r.dx);
+        }
+    }
+    if (n) {
+        plat_console(chunk, n);
+    }
+    rt_r.ax = (uint16_t)((rt_r.ax & 0xff00) | '$');
 }
 
 /* AH=40h to a file handle (CX=0 truncates at the position) or to CON, the
@@ -321,6 +436,13 @@ static void write_file(uint16_t cs, uint16_t ip)
 
 static void close_file(void)
 {
+    if (emm_device(rt_r.bx)) {
+        file_of_sft[rd8(jft(rt_r.bx))] = -1;
+        wr8(jft(rt_r.bx), 0xff);
+        SET_AL(rt_r.ax, 1);
+        set_cf(0);
+        return;
+    }
     int32_t f = file_of(rt_r.bx);
     if (f < 0) {
         fail(6);
@@ -393,10 +515,20 @@ static void seek_file(void)
 
 static void ioctl(uint16_t cs, uint16_t ip)
 {
+    if (emm_device(rt_r.bx) && AL(rt_r.ax) <= 7 && AL(rt_r.ax) != 0 && AL(rt_r.ax) != 7) {
+        rt_unsupported("IOCTL subfunction on EMMXXXX0", 0x21, cs, ip);
+    }
+    if (emm_device(rt_r.bx) && AL(rt_r.ax) == 7) {
+        SET_AL(rt_r.ax, 0xff);      /* reference: output ready */
+        set_cf(0);
+        return;
+    }
     if (AL(rt_r.ax) != 0) {
         rt_unsupported("IOCTL subfunction", 0x21, cs, ip);
     }
-    if (rt_r.bx < 5) {
+    if (emm_device(rt_r.bx)) {
+        rt_r.ax = rt_r.dx = 0xc080; /* reference: character device, IOCTL supported */
+    } else if (rt_r.bx < 5) {
         rt_r.ax = rt_r.dx = 0x80d3;   /* reference: character device, CON */
     } else if (file_of(rt_r.bx) >= 0) {
         rt_r.ax = rt_r.dx = 0x0002;   /* drive C:, not written */
@@ -515,10 +647,7 @@ static void resize(uint16_t cs, uint16_t ip)
     } else {
         wr8(m, 'Z');
     }
-    wr16(m + 3, rt_r.bx);
-    if (seg == rt_psp()) {
-        wr16(lin(seg, 2), seg + rt_r.bx);   /* reference: PSP memory top follows */
-    }
+    wr16(m + 3, rt_r.bx);   /* the PSP's memory top stays (DOSBox-X DOS_ResizeMemory; MEASURED: host-d1) */
     rt_r.ax = seg;
     set_cf(0);
 }
@@ -674,7 +803,10 @@ static int find_next_entry(void)
         if (plat_file_info(path, &info) < 0) {
             continue;  /* gone since the snapshot */
         }
-        wr8(dta + DTA_ATTR, 0x20);  /* archive, as AH=43h */
+        if (info.attr == 0x10 && !(rd8(dta + DTA_SATTR) & 0x10)) {
+            continue;  /* a directory: only for a search that asks for them */
+        }
+        wr8(dta + DTA_ATTR, info.attr);  /* files archive, as AH=43h */
         wr16(dta + DTA_TIME, info.dos_time);
         wr16(dta + DTA_DATE, info.dos_date);
         wr32(dta + DTA_SIZE, info.size);
@@ -697,6 +829,11 @@ static void find_first(uint16_t cs, uint16_t ip)
     path_of(lin(G_DS, rt_r.dx), path, sizeof path);
     if (AL(rt_r.cx) & 0x08) {
         rt_unsupported("find first of a volume label", 0x21, cs, ip);
+    }
+    for (const char *c = path; *c; ++c) {   /* the "." and ".." entries are not modelled */
+        if ((AL(rt_r.cx) & 0x10) && (*c == '?' || *c == '*')) {
+            rt_unsupported("directory search with a wildcard", 0x21, cs, ip);
+        }
     }
     uint16_t checked = 0;
     while (checked < SEARCH_SLOTS && searches[next_search].active) {
@@ -796,11 +933,15 @@ void rt_int21(uint16_t cs, uint16_t ip)
         else
             rt_unsupported("DOS function", 0x21, cs, ip);
         break;
+    case 0x09: write_string(); break;
     case 0x35:
         rt_r.bx = rd16(AL(rt_r.ax) * 4);
         G_ES = rd16(AL(rt_r.ax) * 4 + 2);
         break;
+    case 0x36: disk_free(); break;
+    case 0x39: make_dir(); break;
     case 0x3b: change_dir(); break;
+    case 0x47: get_dir(); break;
     case 0x3c: create_file(); break;
     case 0x3d: open_file(cs, ip); break;
     case 0x3e: close_file(); break;

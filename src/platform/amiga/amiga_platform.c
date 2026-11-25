@@ -176,6 +176,17 @@ int32_t plat_write(int32_t handle, const void *buffer, uint32_t length)
     return n;
 }
 
+int32_t plat_make_dir(const char *path)
+{
+    amiga_io_begin();
+    BPTR lock = CreateDir((CONST_STRPTR)path);
+    if (lock) {
+        UnLock(lock);
+    }
+    amiga_io_end();
+    return lock ? 0 : -1;
+}
+
 int32_t plat_delete(const char *path)
 {
     amiga_io_begin();
@@ -258,7 +269,7 @@ int32_t plat_dir_names(const char *dir, char *buffer, uint32_t size)
             while (fib->fib_FileName[k] && k <= 12) {
                 ++k;
             }
-            if (fib->fib_DirEntryType >= 0 || k > 12) {  /* longer: not 8.3 */
+            if (k > 12) {  /* longer: not 8.3 */
                 continue;
             }
             if ((uint32_t)bytes + k + 1 <= size) {
@@ -285,8 +296,9 @@ int32_t plat_file_info(const char *path, struct plat_file_info *info)
     amiga_io_begin();
     BPTR lock = Lock((CONST_STRPTR)path, ACCESS_READ);
     struct FileInfoBlock *fib = AllocDosObject(DOS_FIB, 0);
-    if (lock && fib && Examine(lock, fib) && fib->fib_DirEntryType < 0) {
-        info->size = (uint32_t)fib->fib_Size;
+    if (lock && fib && Examine(lock, fib)) {
+        info->attr = fib->fib_DirEntryType < 0 ? 0x20 : 0x10;
+        info->size = fib->fib_DirEntryType < 0 ? (uint32_t)fib->fib_Size : 0;
         amiga_file_date(fib->fib_Date.ds_Days, fib->fib_Date.ds_Minute,
                         fib->fib_Date.ds_Tick, &info->dos_time, &info->dos_date);
         found = 0;
@@ -369,10 +381,11 @@ static void cia_load(uint32_t divisor)
 /* The DSP block's end (plat_sb_block) on CIA-B's other timer, one-shot, in
  * runs of at most FFFFh E-clocks: length / rate after the 14h command (the
  * reference acknowledged IRQ 7 within 3.0 ms of it, docs/pc-reference-loop.md).
- * Production then runs INT 0Fh's guest handler at once when the runtime allows
- * it (machine.c rt_irq7_ready), as cia_tick runs IRQ0's, else retries after
- * SB_RETRY E-clocks (about 1 ms); the sync bench posts vector 0Fh for the next
- * poll point. No sound yet (open-work 19). */
+ * Production raises IRQ 7 (runtime.h rt_irq7_line) and runs INT 0Fh's guest
+ * handler at once when the runtime allows it (machine.c rt_irq7_ready: the PIC
+ * leaves IRQ 7 unmasked, as cia_tick runs IRQ0's), else retries after SB_RETRY
+ * E-clocks (about 1 ms) until it is taken or a 22Eh read lowers it; the sync
+ * bench posts vector 0Fh for the next poll point. No sound yet (open-work 19). */
 #define SB_RETRY 709u
 static struct Interrupt sb_interrupt;
 static WORD sb_bit = -1;
@@ -415,6 +428,15 @@ static ULONG sb_timer(void)
     if (!sb_due) {
         return 0;
     }
+#ifndef UW_SYNC
+    if (!sb_tries) {
+        rt_irq7_line = 1;           /* the block ended: IRQ 7 raised (runtime.h) */
+    } else if (!rt_irq7_line) {
+        sb_due = 0;                 /* a 22Eh read acknowledged it untaken */
+        sb_tries = 0;
+        return 0;
+    }
+#endif
 #ifdef UW_SYNC
     sb_due = 0;
     rt_irq_ring[rt_irq_tail % RT_IRQ_RING] = 0x0f;
@@ -563,10 +585,32 @@ void plat_sb_block(uint32_t linear, uint32_t length, uint32_t rate)
     uint32_t ticks = length * ((eclock << 8) / rate) >> 8;
     Disable();
     sb_due = 1;
+#ifndef UW_SYNC
+    sb_tries = 0;                   /* a lowered IRQ 7 of the last block is gone */
+#endif
     sb_left = ticks;
     sb_arm();
     Enable();
     ++amiga_sb_blocks;
+#endif
+}
+
+/* UW: DSP D0h halted the playing block (ports.c): its end is not timed and
+ * raises no IRQ 7 (DOSBox-X sblaster.cpp removes END_DMA_Event). */
+void plat_sb_halt(void)
+{
+#ifndef UW_REPLAY
+    if (sb_bit >= 0) {
+        Disable();
+        volatile UBYTE *cr = sb_bit == CIAICRB_TA ? &CIAB->ciacra : &CIAB->ciacrb;
+        *cr &= sb_bit == CIAICRB_TA ? 0xc0 : 0x80;    /* stop; keep TOD/serial bits */
+        sb_left = 0;
+        sb_due = 0;
+#ifndef UW_SYNC
+        sb_tries = 0;
+#endif
+        Enable();
+    }
 #endif
 }
 
@@ -1028,7 +1072,9 @@ int amiga_guest_open(void)
         return 0;
     }
     rt_frame_cap = 1;       /* one game frame per field (runtime.h) */
-    rt_mouse_scale = 1;     /* flight mouse at a fixed frame time (runtime.h) */
+    /* rt_mouse_scale stays 0: UW moves its own pointer by AX=0Bh's motion on every
+     * screen (MEASURED: the reference's AX=0Bh reads from the first menu), so WC2's
+     * flight scaling would change the pointer's travel with the frame rate. */
     rt_mickeys_y = 1;       /* vertical counts 1:1, as a real PC mouse (runtime.h) */
 #endif
     /* Guest RAM, the state block below it and the EMS store after it; Fast RAM

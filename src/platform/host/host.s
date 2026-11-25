@@ -11,6 +11,7 @@
 	xdef	plat_create
 	xdef	plat_write
 	xdef	plat_delete
+	xdef	plat_make_dir
 	xdef	plat_seek
 	xdef	plat_calendar_date
 	xdef	plat_file_stamp
@@ -22,6 +23,7 @@
 	xdef	plat_vga_status
 	xdef	plat_dsp_status
 	xdef	plat_sb_block
+	xdef	plat_sb_halt
 	xdef	plat_mouse
 	xdef	plat_present
 	xdef	plat_palette
@@ -56,6 +58,8 @@ plat_write:	nop
 	rts
 plat_delete:	nop
 	rts
+plat_make_dir:	nop
+	rts
 plat_seek:	nop
 	rts
 plat_calendar_date:	nop
@@ -77,6 +81,8 @@ plat_vga_status:	nop
 plat_dsp_status:	nop
 	rts
 plat_sb_block:	nop
+	rts
+plat_sb_halt:	nop
 	rts
 plat_mouse:	nop
 	rts

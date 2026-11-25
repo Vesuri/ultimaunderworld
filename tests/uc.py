@@ -151,11 +151,16 @@ WATCH_LIB = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file_
 
 class Watch(C.Structure):
     _fields_ = [("top", C.c_uint64), ("size", C.c_uint64), ("mon", C.c_void_p),
-                ("machine", C.c_void_p), ("dead", C.c_void_p), ("vram", C.c_void_p),
+                ("machine", C.c_void_p), ("dead", C.c_void_p),
                 ("read_cb", C.c_void_p), ("write_cb", C.c_void_p), ("mem_read", C.c_void_p),
                 ("dead_flags", C.c_int64),
                 ("all", C.c_int64), ("rbits", C.c_int64), ("wbits", C.c_int64),
-                ("seen", C.c_int64 * 2), ("passed", C.c_int64 * 2)]
+                ("seen", C.c_int64 * 2), ("passed", C.c_int64 * 2),
+                ("reg_read", C.c_void_p), ("pc_reg", C.c_int64), ("gen_lo", C.c_uint64),
+                ("gen_hi", C.c_uint64), ("allowed", C.c_void_p), ("n_allowed", C.c_int64),
+                ("stray_pc", C.c_int64), ("stray_lin", C.c_int64), ("stray_write", C.c_int64),
+                ("dead_lin", C.c_int64), ("dead_size", C.c_int64), ("dead_at", C.c_int64),
+                ("rmw", C.c_int64)]
 
 
 def watch_lib():

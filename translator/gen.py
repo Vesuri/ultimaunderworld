@@ -38,9 +38,8 @@ from .sem import lift
 
 VERSION = "uw-gen 3 (ir, 68020)"
 # translator/irq.py's footprint proof of the game's handlers (INT 08h, 09h, 0Fh): it writes
-# irq-footprint.csv and gives the sync points. UW: off until S9c proves UW's handlers
-# (docs/open-work.md); until then the poll points are the loop heads only.
-IRQ_PROOF = False
+# irq-footprint.csv and gives the sync points.
+IRQ_PROOF = True
 AUDIT = image.REPO / "tests/audit.csv"
 SUPPORT = "support"
 POLLS = "poll-points.csv"
@@ -266,6 +265,10 @@ def coverage(units: dict[str, cfg.Unit]) -> int:
         if starts:
             print(f"{name:13} {len(starts):9} {tr:10} {sm:9} {hl:5} {un:8}")
     print(f"HLE table entries: {len(hle)}; traces: {len(traces)} (counts are instruction starts)")
+    import vga_sites    # UW: every traced video memory site has the device lowering
+    for m, o in vga_sites.missing(traces):
+        print(f"traced video memory site {m}+{o:05X} not in annotations/vga-sites.csv (tools/vga_sites.py)")
+        bad += 1
     return bad
 
 

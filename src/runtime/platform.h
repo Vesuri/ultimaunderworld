@@ -21,6 +21,8 @@ int32_t plat_read(int32_t handle, void *buffer, uint32_t length);
 int32_t plat_write(int32_t handle, const void *buffer, uint32_t length);
 /* < 0 if missing. */
 int32_t plat_delete(const char *path);
+/* UW: a new directory `path` (game-relative): 0, or < 0 if it cannot be made. */
+int32_t plat_make_dir(const char *path);
 /* whence 0 start, 1 current, 2 end; returns the new position, < 0 on error */
 int32_t plat_seek(int32_t handle, int32_t offset, int32_t whence);
 void plat_close(int32_t handle);
@@ -28,14 +30,15 @@ void plat_close(int32_t handle);
 uint32_t plat_calendar_date(void);
 /* Retain this explicit DOS timestamp when the open file is closed. */
 void plat_file_stamp(int32_t handle, uint32_t dos_time, uint32_t dos_date);
-/* The names of the files in directory `dir` (game-relative as above, "" the
- * game directory), up to 12 chars each, case as stored, NUL-terminated and
- * packed, in one directory pass: the bytes they need (0 for none or a missing
- * directory); only names that fit completely are written to buffer[size]. */
+/* The names of the files and subdirectories in directory `dir` (game-relative as
+ * above, "" the game directory), up to 12 chars each, case as stored,
+ * NUL-terminated and packed, in one directory pass: the bytes they need (0 for
+ * none or a missing directory); only names that fit completely are written to
+ * buffer[size]. */
 int32_t plat_dir_names(const char *dir, char *buffer, uint32_t size);
-/* Metadata of file `path` (local calendar, DOS packed time/date); < 0 if it is
- * missing or not a file. */
-struct plat_file_info { uint32_t size; uint16_t dos_time, dos_date; };
+/* Metadata of file or directory `path` (local calendar, DOS packed time/date;
+ * attr 20h a file, 10h a directory with size 0); < 0 if it is missing. */
+struct plat_file_info { uint32_t size; uint16_t dos_time, dos_date; uint8_t attr; };
 int32_t plat_file_info(const char *path, struct plat_file_info *info);
 /* PIT channel 0 now fires every `divisor` input clocks (1..65536, 1193182 Hz):
  * per period the platform posts vector 08h (runtime.h rt_irq_ring). */
@@ -50,11 +53,14 @@ uint8_t plat_vga_status(void);
  * `value` is the DSP model's answer (ports.c); the platform may report the
  * device still busy (22Ch bit 7 set) or its data not yet there (22Eh bit 7
  * clear), as the reference DSP's timing does. Returns the byte read. */
-uint8_t plat_dsp_status(uint32_t port, uint32_t value);
+uint8_t plat_dsp_status(uint32_t port, uint32_t value);   /* also the OPL status 228h (UW) */
 /* Sound Blaster block: `length` 8-bit unsigned mono samples at guest linear
  * `linear` (guest RAM order, runtime.h rd8) played at `rate` Hz; when the last
  * has played the platform posts vector 0Fh (IRQ 7, rt_irq_ring). */
 void plat_sb_block(uint32_t linear, uint32_t length, uint32_t rate);
+/* UW: the playing block halted (DSP D0h, DOSBox-X sblaster.cpp: MODE_DMA_PAUSE,
+ * its end event removed): no IRQ 7 for it. */
+void plat_sb_halt(void);
 /* Mouse counts since the last call (right and down positive) and the
  * buttons held (bit 0 left, 1 right, 2 middle). */
 uint32_t plat_mouse(int32_t *dx, int32_t *dy);

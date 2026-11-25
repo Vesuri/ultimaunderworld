@@ -19,3 +19,4 @@ dosbox-x-uw-idle-irq.patch
 dosbox-x-uw-snap-vga.patch
 dosbox-x-uw-vroomm.patch
 dosbox-x-uw-exec-counts.patch
+dosbox-x-uw-replay-ports.patch

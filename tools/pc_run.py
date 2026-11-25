@@ -73,6 +73,13 @@ def main() -> int:
                         help='write per-byte execution counts (trace/counts-<module>.bin, uint32)')
     parser.add_argument('--opl', action='store_true',
                         help='log every OPL register write with emulated ms (trace/opl.csv)')
+    parser.add_argument('--replay-ports', action='store_true',
+                        help='record the PIT, 3DAh and DSP status reads by module code, run-length '
+                             'coded per service event (trace/replay-ports.csv; host lockstep replays them)')
+    parser.add_argument('--rep-chunks', action='store_true',
+                        help="record DOSBox-X's slices of every REP at a poll point (trace/rep.csv)")
+    parser.add_argument('--polls', type=Path, default=None,
+                        help='hardware interrupts only at these poll points (build/gen/poll-points.csv)')
     parser.add_argument('--probes', default='',
                         help='MODULE+HEX:N=name,...: log entry ms and N far-call stack words')
     parser.add_argument('--sound', choices=['sb', 'adlib'], default='sb')
@@ -101,6 +108,12 @@ def main() -> int:
         env['UW_COUNTS'] = '1'
     if args.probes:
         env['UW_PROBES'] = args.probes
+    if args.replay_ports:
+        env['UW_REPLAY_PORTS'] = '1'
+    if args.rep_chunks:
+        env['UW_REP_CHUNKS'] = '1'
+    if args.polls is not None:
+        env['UW_POLLS'] = str(args.polls.resolve())
     if args.key_hold is not None:
         env['UW_KEY_HOLD'] = str(args.key_hold)
     machine = MACHINE if args.sound == 'sb' else ADLIB_MACHINE

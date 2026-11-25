@@ -36,6 +36,14 @@ Checks per milestone:
   `--print-manifest` too, so a re-record cannot accept a run that ends somewhere else.
 
 The instruction count is reported only.
+
+`--host` records host references for host lockstep (gate 5, tests/host_run.py): runs named
+host-<time>-<id>-<milestone>, with hardware interrupts taken only at the translator's poll
+points (build/gen/poll-points.csv, whose digest the run's summary records), the PIT, 3DAh
+and DSP status reads that host lockstep replays (`pc_run.py --replay-ports`), DOSBox-X's
+REP slices at poll points (`--rep-chunks`) and the DSP and DMA log (`--opl`, sound.csv).
+The poll gate moves the timing, so these runs are not held to the pins; every other check
+stands, the scene included. After Wing Commander 2's tools/reference.py `--host` (bd4f356).
 """
 
 from __future__ import annotations
@@ -61,6 +69,8 @@ PINS = REPO / 'manifest/milestones.sha256'
 SITES = {'menu': 'UW.EXE+20a8a'}
 PENDING_MAX = 4
 COUNTS = False       # --counts: pc_run.py --counts for every run
+HOST = False         # --host: host references (the module text)
+POLLS = REPO / 'build/gen/poll-points.csv'
 
 
 DGROUP_LINK = 0x5C0F  # DGROUP's link paragraph (the startup's DS, MEASURED: 6431h at load 822h)
@@ -137,6 +147,8 @@ def run(base: str, rows: dict[str, dict], name: str, pins: dict[str, str],
         cmd += ['--seed', str(path)]
     if COUNTS:
         cmd.append('--counts')
+    if HOST:
+        cmd += ['--polls', str(POLLS), '--replay-ports', '--rep-chunks', '--opl']
     status = subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT).returncode
     if status != 0:
         return [f'run status {status}'], {}, trace
@@ -184,18 +196,24 @@ def main() -> int:
     ap.add_argument('--scenes', type=Path, default=scenes.TABLE,
                     help='scene table (a plant passes a changed copy)')
     ap.add_argument('--shots', action='store_true', help='also write each snapshot as PNG')
+    ap.add_argument('--host', action='store_true',
+                    help='host references: poll-gated runs host-<time>-<id>-<milestone> (module text)')
     ap.add_argument('--counts', action='store_true',
                     help='also write per-byte execution counts (trace/counts-<module>.bin; S7j)')
     args = ap.parse_args()
-    global COUNTS
-    COUNTS = args.counts
+    global COUNTS, HOST
+    COUNTS, HOST = args.counts, args.host
+    if HOST and (args.print_manifest or args.name):
+        ap.error('--host takes neither --print-manifest nor --name')
+    if HOST and not POLLS.exists():
+        ap.error('--host needs build/gen/poll-points.csv (make gen)')
     with TABLE.open() as f:
         rows = {r['name']: r for r in csv.DictReader(f)}
     names = args.only or list(rows)
     unknown = [n for n in names if n not in rows]
     if unknown:
         ap.error('unknown milestones: ' + ' '.join(unknown))
-    base = args.name or 'ms-' + time.strftime('%Y%m%d-%H%M%S-') + uuid.uuid4().hex[:6]
+    base = args.name or ('host-' if HOST else 'ms-') + time.strftime('%Y%m%d-%H%M%S-') + uuid.uuid4().hex[:6]
     pins = {}
     if args.pins.exists():
         for line in args.pins.read_text().splitlines():
@@ -212,11 +230,11 @@ def main() -> int:
                 ap.error('seed cycle among: ' + ' '.join(pending))
             for name, (problems, actual, last) in zip(wave, ex.map(lambda n: run(base, rows, n, expected, table.get(n), pins), wave)):
                 for key, digest in actual.items():
-                    if not args.print_manifest and pins.get(key) != digest:
+                    if not args.print_manifest and not HOST and pins.get(key) != digest:
                         problems.append(f'{key.split("/", 1)[1]} differs from its pin')
                 if args.print_manifest:
                     expected.update(actual)
-                if actual and not problems and seeds.saves(name):
+                if actual and not problems and not HOST and seeds.saves(name):
                     seeds.keep(name, last.parent.parent / 'c/UW')
                 results[name] = problems, actual, last
             pending = [n for n in pending if n not in wave]

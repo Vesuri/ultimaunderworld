@@ -1,10 +1,10 @@
 /* Copied from Wing Commander 2 src/runtime/machine.c at bd4f356 (manifest/references.tsv). */
 /* Machine model: the guest memory and CPU state the reference machine
- * (DOSBox-X, reference/dosbox-x.conf) presents at the WC2.EXE entry, the
- * EXEC of WC2.EXE, interrupt/fault delivery and the dispatch lookup. Values
- * marked "reference" are DOSBox-X's (MEASURED in the m0 host reference's entry
- * snapshot, `tools/reference.py --host m0`) and are checked by tests/host_run.py
- * against the m1 snapshot and the service log. */
+ * (DOSBox-X, tools/dos_reference.py MACHINE) presents at the UW.EXE entry, the
+ * EXEC of UW.EXE, interrupt/fault delivery and the dispatch lookup. Values
+ * marked "reference" are DOSBox-X's (MEASURED in the m00-entry snapshot of the
+ * reference set, `make dos-reference`) and are checked by tests/host_run.py
+ * against later snapshots and the service log. */
 #include "runtime.h"
 #include "platform.h"
 
@@ -14,7 +14,7 @@ uint16_t rt_entry_cs, rt_entry_ip;
 uint16_t rt_deliver_cs, rt_deliver_ip;
 void *rt_deliver_code;      /* the handler's translated entry (rt_lookup, far) */
 
-/* The reference launch (`WC2` in C:\\WING2, tools/pc_run.py) has no
+/* The reference launch (`uw` in C:\\UW, tools/pc_run.py) has no
  * arguments: an empty command tail and blank FCBs. Environment of the
  * reference shell (its BLASTER line from reference/dosbox-x.conf), then the
  * program path. */
@@ -23,47 +23,74 @@ static const char environment[] =
     "COMSPEC=Z:\\COMMAND.COM\0"
     "PROMPT=$P$G\0"
     "BLASTER=A220 I7 D1 P330 T3\0"
-    "\0\1\0C:\\WING2\\WC2.EXE\0OM";  /* reference: residue of the shell's own path */
+    "\0\1\0C:\\UW\\UW.EXE\0NT.COM";  /* reference: residue of the shell's own path */
 
 #define ENV_PARAS 0x49
 #define TOP_SEG 0x9fff          /* reference: first segment past DOS memory */
 #define PARENT_PSP 0x0701       /* reference: COMMAND.COM */
 
-/* Reference interrupt vectors the game reads (INT 21h AH=35h, or through a far
- * pointer still null in the intro: WC2.EXE+4FD75, +4FE2E compare the words at
- * 0000:0047, 0000:001D; host-m2) or chains to. */
+/* Reference interrupt vectors: every non-null one at the UW.EXE entry (MEASURED,
+ * the m00-entry snapshot's 0000:0000-03FF). The game reads some (INT 21h AH=35h)
+ * and chains to others; DOSBox-X's BIOS mouse handler takes IRQ 12 (INT 74h). */
 #define MOUSE_INT74_SEG 0xf000
-#define MOUSE_INT74_OFF 0xcfa0
+#define MOUSE_INT74_OFF 0xd000
 
 static const struct { uint8_t vector; uint16_t seg, off; } vectors[] = {
-    {0x00, 0xf000, 0xca60}, {0x04, 0x0070, 0x000e}, {0x05, 0xf000, 0xff54},
-    {0x06, 0xf000, 0xca60}, {0x07, 0xf000, 0xca60}, {0x08, 0xf000, 0xfea5},
-    {0x09, 0xf000, 0xe987}, {0x0f, 0x0070, 0x000e}, {0x10, 0xc000, 0x00ee},
-    {0x11, 0xf000, 0xcb20}, {0x12, 0xf000, 0xcb40}, {0x13, 0xf000, 0xcee0},
-    {0x15, 0xf000, 0xcba0}, {0x16, 0xf000, 0xcf40}, {0x1a, 0xf000, 0xcbe0},
-    {0x1b, 0xf000, 0xd140}, {0x1c, 0xf000, 0xcc00}, {0x21, 0xf000, 0xd080},
-    {0x22, 0xf000, 0xdac8}, {0x23, 0x0701, 0x0128}, {0x24, 0x0701, 0x0110},
-    {0x2f, 0xf000, 0xd1a0}, {0x33, 0xc402, 0x0010}, {0x34, 0xf000, 0xca60},
-    {0x3f, 0xf000, 0xca60}, {0x67, 0xc401, 0x0004}, {0x74, MOUSE_INT74_SEG, MOUSE_INT74_OFF},
+    {0x00, 0xf000, 0xca60}, {0x01, 0x0070, 0x000e}, {0x02, 0x0070, 0x000e}, {0x03, 0x0070, 0x000e},
+    {0x04, 0x0070, 0x000e}, {0x05, 0xf000, 0xff54}, {0x06, 0xf000, 0xca60}, {0x07, 0xf000, 0xca60},
+    {0x08, 0xf000, 0xfea5}, {0x09, 0xf000, 0xe987}, {0x0a, 0xf000, 0xff55}, {0x0b, 0xf000, 0xce60},
+    {0x0c, 0xf000, 0xce60}, {0x0d, 0xf000, 0xce60}, {0x0e, 0xf000, 0xccc0}, {0x0f, 0x0070, 0x000e},
+    {0x10, 0xc000, 0x00ee}, {0x11, 0xf000, 0xcb00}, {0x12, 0xf000, 0xcb20}, {0x13, 0xf000, 0xcf40},
+    {0x14, 0xf000, 0xcb60}, {0x15, 0xf000, 0xcb80}, {0x16, 0xf000, 0xcfa0}, {0x17, 0xf000, 0xcba0},
+    {0x18, 0xf000, 0xcce0}, {0x19, 0xf000, 0xcc40}, {0x1a, 0xf000, 0xcbc0}, {0x1b, 0xf000, 0xd1a0},
+    {0x1c, 0xf000, 0xcbe0}, {0x1d, 0xf000, 0xc958}, {0x1e, 0xfc94, 0x0002}, {0x1f, 0xc000, 0x05e9},
+    {0x20, 0xf000, 0xd0c0}, {0x21, 0xf000, 0xd0e0}, {0x22, 0xf000, 0xdac8}, {0x23, 0x0701, 0x0128},
+    {0x24, 0x0701, 0x0110}, {0x25, 0xf000, 0xd100}, {0x26, 0xf000, 0xd120}, {0x27, 0xf000, 0xd140},
+    {0x28, 0xf000, 0xd160}, {0x29, 0xf000, 0xd180}, {0x2a, 0xf000, 0xd220}, {0x2b, 0xf000, 0xca60},
+    {0x2c, 0xf000, 0xca60}, {0x2d, 0xf000, 0xca60}, {0x2e, 0x0701, 0x0118}, {0x2f, 0xf000, 0xd200},
+    {0x30, 0x00d1, 0xc0ea}, {0x31, 0xf000, 0xcaf0}, {0x32, 0xf000, 0xca60}, {0x33, 0xc401, 0x0010},
+    {0x34, 0xf000, 0xca60}, {0x35, 0xf000, 0xca60}, {0x36, 0xf000, 0xca60}, {0x37, 0xf000, 0xca60},
+    {0x38, 0xf000, 0xca60}, {0x39, 0xf000, 0xca60}, {0x3a, 0xf000, 0xca60}, {0x3b, 0xf000, 0xca60},
+    {0x3c, 0xf000, 0xca60}, {0x3d, 0xf000, 0xca60}, {0x3e, 0xf000, 0xca60}, {0x3f, 0xf000, 0xca60},
+    {0x40, 0xf000, 0xca60}, {0x41, 0xf000, 0xcf60}, {0x42, 0xf000, 0xca60}, {0x43, 0xc000, 0x01e9},
+    {0x44, 0xf000, 0xca60}, {0x45, 0xf000, 0xca60}, {0x46, 0xf000, 0xcf80}, {0x47, 0xf000, 0xca60},
+    {0x48, 0xf000, 0xca60}, {0x49, 0xf000, 0xca60}, {0x4a, 0xf000, 0xca60}, {0x4b, 0xf000, 0xd240},
+    {0x4c, 0xf000, 0xca60}, {0x4d, 0xf000, 0xca60}, {0x4e, 0xf000, 0xca60}, {0x4f, 0xf000, 0xca60},
+    {0x50, 0xf000, 0xca60}, {0x51, 0xf000, 0xca60}, {0x52, 0xf000, 0xca60}, {0x53, 0xf000, 0xca60},
+    {0x54, 0xf000, 0xca60}, {0x55, 0xf000, 0xca60}, {0x56, 0xf000, 0xca60}, {0x57, 0xf000, 0xca60},
+    {0x58, 0xf000, 0xca60}, {0x59, 0xf000, 0xca60}, {0x5a, 0xf000, 0xca60}, {0x5b, 0xf000, 0xca60},
+    {0x5c, 0xf000, 0xca60}, {0x5d, 0xf000, 0xca60}, {0x5e, 0xf000, 0xca60}, {0x5f, 0xf000, 0xca60},
+    {0x66, 0xf000, 0xca60}, {0x67, 0xc400, 0x0004}, {0x68, 0xf000, 0xca60}, {0x69, 0xf000, 0xca60},
+    {0x6a, 0xf000, 0xca60}, {0x6b, 0xf000, 0xca60}, {0x6c, 0xf000, 0xca60}, {0x6d, 0xf000, 0xca60},
+    {0x6e, 0xf000, 0xca60}, {0x6f, 0xf000, 0xca60}, {0x70, 0xf000, 0xcc00}, {0x71, 0xf000, 0xcc20},
+    {0x72, 0xf000, 0xce60}, {0x73, 0xf000, 0xce60}, {0x74, 0xf000, 0xd000}, {0x76, 0xf000, 0xcc80},
+    {0x77, 0xf000, 0xcca0},
 };
 
-/* The BIOS data area at the WC2.EXE entry, reference (MEASURED: the m0
- * snapshot's 0040:0000-00FF, non-zero runs): ports, equipment, the keyboard
- * buffer, the video mode and its CRTC base 03D4h, EGA/VGA fields. */
-static const struct { uint16_t at; uint8_t n; uint8_t bytes[19]; } bda[] = {
+/* The BIOS data area at the UW.EXE entry, reference (MEASURED: the m00-entry
+ * snapshot's 0040:0000-00FF, non-zero runs): ports, equipment, 640 KiB, the
+ * keyboard buffer, the video mode and its CRTC base 03D4h, EGA/VGA fields. */
+static const struct { uint16_t at; uint8_t n; uint8_t bytes[5]; } bda[] = {
     {0x400, 4, {0xf8, 0x03, 0xf8, 0x02}},
     {0x408, 2, {0x78, 0x03}},
-    {0x410, 5, {0x67, 0x44, 0x00, 0x80, 0x02}},
-    {0x41a, 3, {0x1e, 0x00, 0x1e}},
+    {0x410, 2, {0x67, 0x44}},
+    {0x413, 2, {0x80, 0x02}},
+    {0x41a, 1, {0x1e}},
+    {0x41c, 1, {0x1e}},
     {0x449, 2, {0x03, 0x50}},
     {0x44d, 1, {0x10}},
-    {0x451, 1, {0x05}},
-    {0x460, 7, {0x07, 0x06, 0x00, 0xd4, 0x03, 0x29, 0x30}},
+    {0x451, 1, {0x04}},
+    {0x460, 2, {0x07, 0x06}},
+    {0x463, 4, {0xd4, 0x03, 0x29, 0x30}},
     {0x475, 1, {0x02}},
-    {0x478, 19, {0x0a, 0x0a, 0x0a, 0x00, 0x0a, 0x0a, 0x01, 0x01, 0x1e, 0x00, 0x3e, 0x00,
-                 0x18, 0x10, 0x00, 0x60, 0xf9, 0x51, 0x0b}},
+    {0x478, 3, {0x0a, 0x0a, 0x0a}},
+    {0x47c, 5, {0x0a, 0x0a, 0x01, 0x01, 0x1e}},
+    {0x482, 1, {0x3e}},
+    {0x484, 2, {0x18, 0x10}},
+    {0x487, 4, {0x60, 0xf9, 0x51, 0x0b}},
     {0x496, 2, {0x10, 0x10}},
-    {0x4a8, 4, {0xff, 0x30, 0x00, 0xc0}},
+    {0x4a8, 2, {0xe8, 0x31}},
+    {0x4ab, 1, {0xc0}},
 };
 
 /* INT 15h AH=C0h: the BIOS configuration table at F000:C930 (FC93:0000):
@@ -123,23 +150,23 @@ static void psp(uint16_t seg)
 static void fail_read(int32_t got, int32_t want)
 {
     if (got != want) {
-        rt_stop("WC2.EXE short read", (uint32_t)got, (uint32_t)want);
+        rt_stop("UW.EXE short read", (uint32_t)got, (uint32_t)want);
     }
 }
 
-/* EXEC WC2.EXE at PSP + 10h (the reference load segment). */
+/* EXEC UW.EXE at PSP + 10h (the reference load segment). */
 static void exec_root(uint16_t psp_seg)
 {
     uint8_t h[0x1c];
     uint16_t load = psp_seg + 0x10;
-    int32_t f = plat_open("WC2.EXE", 0);
+    int32_t f = plat_open("UW.EXE", 0);
     if (f < 0) {
-        rt_stop("WC2.EXE not found", 0, 0);
+        rt_stop("UW.EXE not found", 0, 0);
     }
     fail_read(plat_read(f, h, sizeof h), sizeof h);
 #define HW(o) ((uint16_t)(h[o] | h[(o) + 1] << 8))
     if (HW(0) != 0x5a4d) {
-        rt_stop("WC2.EXE is not MZ", HW(0), 0);
+        rt_stop("UW.EXE is not MZ", HW(0), 0);
     }
     /* DOSBox-X reads whole pages: the last-page count (1E0h) is not applied, so
      * the 20h bytes after the load module (the FBOV header) are in RAM too
@@ -201,21 +228,21 @@ void rt_start(uint8_t *mem)
         wr16(vectors[k].vector * 4, vectors[k].off);
         wr16(vectors[k].vector * 4 + 2, vectors[k].seg);
     }
-    put_bytes(lin(0xc401, 0x0a), "EMMXXXX0", 8);  /* EMS driver name at INT 67h:000Ah */
+    put_bytes(lin(0xc400, 0x0a), "EMMXXXX0", 8);  /* EMS driver name at INT 67h:000Ah */
     for (uint32_t k = 0; k < sizeof bda / sizeof bda[0]; ++k) {
         put_bytes(bda[k].at, bda[k].bytes, bda[k].n);
     }
     put_bytes(lin(CONFIG_SEG, 0), config_table, sizeof config_table);
     uint16_t psp_seg = (uint16_t)load_segment - 0x10;
-    mcb(RT_ENV_SEG - 1, 'M', psp_seg, ENV_PARAS, "WC2\0\0\0\0\0");
+    mcb(RT_ENV_SEG - 1, 'M', psp_seg, ENV_PARAS, "UW\0\0\0\0\0\0");
     put_bytes(lin(RT_ENV_SEG, 0), environment, sizeof environment);
-    mcb(psp_seg - 1, 'Z', psp_seg, TOP_SEG - psp_seg, "WC2\0\0\0\0\0");
-    mcb(TOP_SEG, 'M', 0x0008, 0x2c00, "SC      ");  /* reference: link to upper memory */
+    mcb(psp_seg - 1, 'Z', psp_seg, TOP_SEG - psp_seg, "UW\0\0\0\0\0\0");  /* reference: no upper memory link */
     wr8(lin(MEDIA_SEG, MEDIA_OFF), 0xf8);          /* reference: drive C: media descriptor */
     wr8(lin(0xf000, 0xfffe), 0xfc);                /* reference: the BIOS model byte (AT) */
     psp(psp_seg);
     rt_dos_init();
     rt_input_init();
+    rt_video_init();
     exec_root(psp_seg);
     rt_set_flags_word(0x7202);
 }
@@ -305,7 +332,7 @@ uint16_t rt_hook_cs, rt_hook_ip;
 uint8_t rt_hook_al, rt_hook_cf;
 #define BIOS_SEG 0xf000
 #define BIOS_INT09_INT15 0xe98f     /* CB_IRQ1's return from its INT 15h */
-#define BIOS_INT15_OFF 0xcba0       /* the BIOS INT 15h (the IVT's, the chain's target) */
+#define BIOS_INT15_OFF 0xcb80       /* the BIOS INT 15h (the IVT's, the chain's target) */
 
 /* On the interrupted stack as the reference's: the IRQ frame, the stub's push
  * ax, then the INT 15h frame with IF and TF clear and CF set; AH = 4Fh, AL the
@@ -574,6 +601,9 @@ uint32_t rt_irq_c(uint32_t d6, uint32_t ip)
             if (!rt_sb_playing) {
                 rt_stop("IRQ 7 without a DSP block playing (CS, IP)", cs, ip);
             }
+            if (rt_pic_masked(7)) {
+                rt_stop("IRQ 7 taken while the PIC masks it (CS, IP)", cs, ip);
+            }
             rt_sb_playing = 0;
         }
         if (vector == 8 && guest_vector(vector)) {
@@ -581,6 +611,9 @@ uint32_t rt_irq_c(uint32_t d6, uint32_t ip)
             return 1;               /* rt_irq_async (I4) */
         }
         if (guest_vector(vector)) {
+            if (vector == 9) {
+                rt_keyboard_latch(cs, (uint16_t)ip);   /* UW: the handler reads 60h */
+            }
             uint32_t frame = deliver(vector, cs, (uint16_t)ip);
             irq_settle();
             return frame;
@@ -654,15 +687,17 @@ int rt_irq0_take(void)
  * pushes the interrupted registers and loads DS itself (WC2.EXE +6F3F) and is
  * in the handler footprint (build/gen/irq-footprint.csv). */
 volatile uint32_t rt_irq7_runs;
+volatile uint8_t rt_irq7_line;
 
 int rt_irq7_ready(void)
 {
-    return rt_sb_playing && G_IF && !rt_irq0_running && !rt_irq_mask && !rt_opl_pair &&
+    return rt_irq7_line && rt_sb_playing && !rt_pic_masked(7) && G_IF && !rt_irq0_running && !rt_irq_mask && !rt_opl_pair &&
            !rt_irq_hold && irq_head == rt_irq_tail && !rt_bench && guest_vector(0x0f);
 }
 
 void rt_irq7_enter(void)
 {
+    rt_irq7_line = 0;
     rt_sb_playing = 0;
     deliver(0x0f, RT_IRQ_SS, RT_IRQ_SP);
     G_IRQ = 0;

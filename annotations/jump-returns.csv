@@ -1,1 +1,2 @@
 module,offset,reason
+UW.EXE,0x127f2,"the C start-up's argument parser (entered at +126E3 by the start-up table walker's call word es:[bx+2] at +0EE66) pops its return IP into ds:[207Ch] at +126E3 and returns by this jmp after building argv on the stack (DERIVED, by reading; MEASURED: host-m01-title, the walker's ret at +0EE6D then met the call's return address)"

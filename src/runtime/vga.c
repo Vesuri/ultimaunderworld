@@ -1,0 +1,323 @@
+/* Adapted from Secret Weapons of the Luftwaffe src/runtime/ega.c at b6fbf17 (manifest/references.tsv). */
+/* VGA memory and registers for UW's unchained mode 13h (docs/map.md, video):
+ * four 64 KiB planes behind A0000h-AFFFFh, as DOSBox-X's src/hardware/
+ * vga_memory.cpp (the reference) addresses them: chained (sequencer memory
+ * mode bit 3, the BIOS mode set's 0Eh) byte a is plane a & 3 at offset a & ~3,
+ * no latch; unchained (06h, the game's +3D26) byte a is offset a in the
+ * planes the map mask selects, every read loading the four latches and
+ * answering the read map's plane, every write through the graphics
+ * controller's write mode 0 (set/reset, rotate, function, bit mask; the game's
+ * bit mask 00h copies the latches). Registers the game writes (MEASURED: the
+ * surface, docs/external-surface.md VGA): sequencer 02h and 04h; graphics 04h,
+ * 05h (40h), 06h (05h) and 08h; CRTC 09h (41h), 0Ch/0Dh (the start address,
+ * the two pages), 14h (00h) and 17h (E3h). Any other register or value stops.
+ *
+ * Generated code reaches the model through rt_entry.s rt_ega_* at the
+ * video memory sites the reference traced (translator/lower.py, the VGA
+ * device lowering; translator/emit.py vga_sites): an operand's guest RAM
+ * bytes are the bounce (a read puts the model's byte there, a write takes
+ * the byte the instruction stored), string instructions run here element by
+ * element. A word is two byte accesses, low first, as DOSBox-X's. */
+#include "runtime.h"
+#include "platform.h"
+
+#define VGA_BASE 0xa0000u
+#define VGA_WINDOW 0x10000u
+
+__attribute__((aligned(4))) uint8_t *rt_vga_planes;
+struct rt_vga_regs rt_vga_regs;
+
+static inline int in_window(uint32_t a)
+{
+    return a - VGA_BASE < VGA_WINDOW;
+}
+
+static inline int chained(void)
+{
+    return rt_vga_regs.memory_mode & 8;
+}
+
+static uint8_t vga_read(uint32_t off)
+{
+    struct rt_vga_regs *g = &rt_vga_regs;
+    if (chained()) {
+        return rt_vga_planes[(off & 3) << 16 | (off & ~3u)];
+    }
+    for (int p = 0; p < 4; ++p) {
+        g->latch[p] = rt_vga_planes[(uint32_t)p << 16 | off];
+    }
+    if (!(g->mode & 8)) {
+        return g->latch[g->read_map & 3];
+    }
+    uint8_t differ = 0;      /* read mode 1: 1 where every cared plane equals colour compare */
+    for (int p = 0; p < 4; ++p) {
+        if (g->color_dont_care >> p & 1) {
+            differ |= (uint8_t)(g->latch[p] ^ (g->color_compare >> p & 1 ? 0xff : 0));
+        }
+    }
+    return (uint8_t)~differ;
+}
+
+static uint8_t alu(uint8_t d, uint8_t latch, uint8_t function, uint8_t mask)
+{
+    switch (function) {
+    case 0: return (uint8_t)((d & mask) | (latch & ~mask));
+    case 1: return (uint8_t)((d | ~mask) & latch);
+    case 2: return (uint8_t)((d & mask) | latch);
+    default: return (uint8_t)((d & mask) ^ latch);
+    }
+}
+
+static void vga_write(uint32_t off, uint8_t v)
+{
+    struct rt_vga_regs *g = &rt_vga_regs;
+    if (chained()) {
+        rt_vga_planes[(off & 3) << 16 | (off & ~3u)] = v;
+        return;
+    }
+    uint8_t function = (uint8_t)(g->data_rotate >> 3 & 3), count = g->data_rotate & 7;
+    uint8_t rotated = (uint8_t)(v >> count | v << ((8 - count) & 7));
+    for (int p = 0; p < 4; ++p) {
+        if (!(g->map_mask >> p & 1)) {
+            continue;
+        }
+        uint8_t d = g->enable_set_reset >> p & 1 ? (g->set_reset >> p & 1 ? 0xff : 0) : rotated;
+        rt_vga_planes[(uint32_t)p << 16 | off] = alu(d, g->latch[p], function, g->bit_mask);
+    }
+}
+
+/* rt_ega_read8/16 (rt_entry.s): the n bytes from linear `a`; those in the
+ * window hold the model's read afterwards. */
+void rt_ega_read_c(uint32_t a, uint32_t n)
+{
+    for (; n; --n, ++a) {
+        if (in_window(a)) {
+            *(rt_guest - a) = vga_read(a - VGA_BASE);
+        }
+    }
+}
+
+/* rt_ega_write8/16: the bytes the instruction stored at `a`, through the
+ * model's write logic. */
+void rt_ega_write_c(uint32_t a, uint32_t n)
+{
+    for (; n; --n, ++a) {
+        if (in_window(a)) {
+            vga_write(a - VGA_BASE, *(rt_guest - a));
+        }
+    }
+}
+
+static uint8_t get(uint32_t a)
+{
+    return in_window(a) ? vga_read(a - VGA_BASE) : rd8(a);
+}
+
+static void put(uint32_t a, uint8_t v)
+{
+    if (in_window(a)) {
+        vga_write(a - VGA_BASE, v);
+    } else {
+        wr8(a, v);
+    }
+}
+
+enum { OP_MOVS, OP_STOS, OP_LODS, OP_CMPS, OP_SCAS };
+
+/* rt_ega_string: d = op | width << 8 | rep << 16 | source segment << 24
+ * (translator/lower.py EGA_STRING; 0-3 DS, ES, SS, CS). 0: no element
+ * reaches the window (the instruction then runs as lowered); else it ran,
+ * the registers in rt_r. */
+int rt_ega_string_c(uint32_t d)
+{
+    uint8_t op = (uint8_t)d, w = (uint8_t)(d >> 8), rep = (uint8_t)(d >> 16), seg = (uint8_t)(d >> 24);
+    uint16_t n = rep ? rt_r.cx : 1;
+    int src = op == OP_MOVS || op == OP_LODS || op == OP_CMPS, dst = op != OP_LODS;
+    uint16_t sseg = seg == 0 ? G_DS : seg == 1 ? G_ES : seg == 2 ? G_SS : 0;
+    int16_t step = (int16_t)(G_DF ? -w : w);
+    int reaches = 0;
+    for (uint16_t k = 0, si = rt_r.si, di = rt_r.di; k < n && !reaches; ++k) {
+        for (uint8_t b = 0; b < w; ++b) {
+            reaches |= (src && in_window(lin(sseg, (uint16_t)(si + b)))) ||
+                       (dst && in_window(lin(G_ES, (uint16_t)(di + b))));
+        }
+        si = (uint16_t)(si + step);
+        di = (uint16_t)(di + step);
+    }
+    if (!reaches) {
+        return 0;
+    }
+    if (seg == 3 || op == OP_CMPS || op == OP_SCAS) {
+        rt_stop("VGA string instruction outside the surface (op, descriptor)", op, d);
+    }
+    for (; n; --n) {
+        uint8_t v[2];
+        for (uint8_t b = 0; b < w; ++b) {
+            v[b] = op == OP_STOS ? (uint8_t)(rt_r.ax >> (8 * b)) : get(lin(sseg, (uint16_t)(rt_r.si + b)));
+        }
+        if (op == OP_LODS) {
+            rt_r.ax = w == 1 ? (uint16_t)((rt_r.ax & 0xff00) | v[0]) : (uint16_t)(v[1] << 8 | v[0]);
+        } else {
+            for (uint8_t b = 0; b < w; ++b) {
+                put(lin(G_ES, (uint16_t)(rt_r.di + b)), v[b]);
+            }
+        }
+        if (src) {
+            rt_r.si = (uint16_t)(rt_r.si + step);
+        }
+        if (dst) {
+            rt_r.di = (uint16_t)(rt_r.di + step);
+        }
+    }
+    if (rep) {
+        rt_r.cx = 0;
+    }
+    return 1;
+}
+
+/* Sequencer (3C4h/3C5h), graphics controller (3CEh/3CFh) and CRTC (3D4h/3D5h). */
+static void sequencer(uint8_t v)
+{
+    struct rt_vga_regs *g = &rt_vga_regs;
+    if (g->seq_index == 2 && !(v & 0xf0)) {
+        g->map_mask = v;
+    } else if (g->seq_index == 4 && (v == 0x06 || v == 0x0e)) {
+        g->memory_mode = v;
+    } else {
+        rt_stop("VGA sequencer register outside the surface (index, value)", g->seq_index, v);
+    }
+}
+
+static void graphics(uint8_t v)
+{
+    struct rt_vga_regs *g = &rt_vga_regs;
+    switch (g->gc_index) {
+    case 4:
+        if (v <= 3) {
+            g->read_map = v;
+            return;
+        }
+        break;
+    case 5:
+        if (v == 0x40) {
+            g->mode = v;
+            return;
+        }
+        break;
+    case 6:
+        if (v == 0x05) {
+            g->misc = v;
+            return;
+        }
+        break;
+    case 8:
+        g->bit_mask = v;
+        return;
+    }
+    rt_stop("VGA graphics register outside the surface (index, value)", g->gc_index, v);
+}
+
+static void crtc(uint8_t v)
+{
+    struct rt_vga_regs *g = &rt_vga_regs;
+    switch (g->crtc_index) {
+    case 0x09: if (v == 0x41) { g->max_scan = v; return; } break;
+    case 0x0c: g->start = (uint16_t)((g->start & 0x00ff) | v << 8); return;
+    case 0x0d: g->start = (uint16_t)((g->start & 0xff00) | v); rt_video_start(); return;
+    case 0x14: if (v == 0x00) { g->underline = v; return; } break;
+    case 0x17: if (v == 0xe3) { g->mode_control = v; return; } break;
+    }
+    rt_stop("VGA CRTC register outside the surface (index, value)", g->crtc_index, v);
+}
+
+/* 1 if `port` is the model's; a word out is the index, then the data. */
+int rt_vga_out(uint32_t port, uint32_t value, uint32_t width)
+{
+    struct rt_vga_regs *g = &rt_vga_regs;
+    uint8_t v = (uint8_t)value, hi = (uint8_t)(value >> 8);
+    switch (port) {
+    case 0x3c4: g->seq_index = v; if (width == 16) sequencer(hi); return 1;
+    case 0x3ce: g->gc_index = v; if (width == 16) graphics(hi); return 1;
+    case 0x3d4: g->crtc_index = v; if (width == 16) crtc(hi); return 1;
+    case 0x3c5: if (width == 8) { sequencer(v); return 1; } break;
+    case 0x3cf: if (width == 8) { graphics(v); return 1; } break;
+    case 0x3d5: if (width == 8) { crtc(v); return 1; } break;
+    }
+    return 0;
+}
+
+/* The data registers the game reads back (its read-modify-writes at +3B40
+ * and +3D28..+3D6F); -1 for another port or register. */
+int rt_vga_in(uint32_t port)
+{
+    struct rt_vga_regs *g = &rt_vga_regs;
+    switch (port) {
+    case 0x3c5: if (g->seq_index == 4) return g->memory_mode; break;
+    case 0x3cf:
+        if (g->gc_index == 5) return g->mode;
+        if (g->gc_index == 6) return g->misc;
+        break;
+    case 0x3d5:
+        if (g->crtc_index == 0x09) return g->max_scan;
+        if (g->crtc_index == 0x14) return g->underline;
+        if (g->crtc_index == 0x17) return g->mode_control;
+        break;
+    default:
+        return -1;
+    }
+    rt_stop("VGA register read outside the surface (port, index)", port,
+            port == 0x3c5 ? g->seq_index : port == 0x3cf ? g->gc_index : g->crtc_index);
+}
+
+/* The displayed page as 320x200 chunky pixels: chained, byte y * 320 + x;
+ * unchained (byte mode, CRTC 14h 00h, 17h E3h), plane x & 3 at start +
+ * y * 80 + x / 4 (the offset register 28h as the mode set leaves it). */
+void rt_vga_frame(uint8_t *out)
+{
+    struct rt_vga_regs *g = &rt_vga_regs;
+    if (chained()) {
+        for (uint32_t a = 0; a < 64000; ++a) {
+            out[a] = rt_vga_planes[(a & 3) << 16 | (a & ~3u)];
+        }
+        return;
+    }
+    if (g->underline != 0x00 || g->mode_control != 0xe3) {
+        rt_stop("VGA unchained display outside byte mode (14h, 17h)", g->underline, g->mode_control);
+    }
+    for (uint32_t y = 0; y < 200; ++y) {
+        uint32_t row = (uint32_t)(g->start + y * 80u);
+        for (uint32_t x = 0; x < 320; ++x) {
+            out[y * 320 + x] = rt_vga_planes[(x & 3) << 16 | ((row + (x >> 2)) & 0xffff)];
+        }
+    }
+}
+
+/* INT 10h AX=0013h: the planes cleared, the registers as DOSBox-X's mode set
+ * leaves them (chained, map mask 0Fh, graphics mode 40h, misc 05h, bit mask
+ * FFh, CRTC 09h 41h, 14h 40h, 17h A3h, start 0; MEASURED: the reads at +3B40
+ * and +3D28..+3D6F); the latches as they were. */
+void rt_vga_mode(void)
+{
+    if (!rt_vga_planes) {
+        rt_vga_planes = plat_alloc(4 * VGA_WINDOW);
+        if (!rt_vga_planes) {
+            rt_stop("no memory for the VGA planes", 4 * VGA_WINDOW, 0);
+        }
+    }
+    for (uint32_t k = 0; k < 4 * VGA_WINDOW; ++k) {
+        rt_vga_planes[k] = 0;
+    }
+    struct rt_vga_regs *g = &rt_vga_regs;
+    g->map_mask = 0x0f;
+    g->memory_mode = 0x0e;
+    g->set_reset = g->enable_set_reset = g->color_compare = g->data_rotate = 0;
+    g->read_map = 0;
+    g->mode = 0x40;
+    g->misc = 0x05;
+    g->color_dont_care = 0x0f;
+    g->bit_mask = 0xff;
+    g->max_scan = 0x41;
+    g->underline = 0x40;
+    g->mode_control = 0xa3;
+    g->start = 0;
+}

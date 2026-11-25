@@ -1,0 +1,2 @@
+module,offset,cs,evidence
+UW.EXE,0x128a0,0x0ec5,"the root's far pointer 0EC5:3C50 at 5A4C:0026 (its segment word relocated) names the retf at 128A:0000 through the entry's segment; the overlay manager's lcall [26h] at +39DBB, +39F3C, +3A3CB takes it (MEASURED: host-m01-title, UW_STOP dispatch: no translated entry at CS:IP 16E9:3C50)"

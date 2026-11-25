@@ -40,6 +40,10 @@ G_DS	equ	1
 	xdef	rt_dispatch_far
 	xdef	rt_stop_unknown
 	xdef	rt_run_guest
+	xdef	rt_ega_read8,rt_ega_read16,rt_ega_write8,rt_ega_write16,rt_ega_string
+	xref	rt_ega_read_c
+	xref	rt_ega_write_c
+	xref	rt_ega_string_c
 	xdef	rt_vram_mark
 	xdef	rt_ems_es
 	xdef	rt_ems_seg
@@ -519,12 +523,13 @@ port_in:
 	movem.l	(a7)+,d0-d1/a1
 	rts
 
-; AdLib byte writes (and per channel the key-on edges, B0-B8 bit 5 rising)
+; OPL byte writes at the Sound Blaster's 228h/229h (UW: SBFM.ADV; and per channel
+; the key-on edges, B0-B8 bit 5 rising; the timer control register 4 in ports.c)
 ; and the PIC's non-specific EOI here (ports.c); d7 and a0 clobbered.
 rt_out8:
-	cmp.w	#$389,d7
+	cmp.w	#$229,d7
 	beq.s	.opl_data
-	cmp.w	#$388,d7
+	cmp.w	#$228,d7
 	beq.s	.opl_index
 	cmp.w	#$20,d7
 	bne.s	.port
@@ -539,6 +544,8 @@ rt_out8:
 .opl_handler:
 	rts
 .opl_data:
+	cmp.b	#4,rt_opl_index
+	beq.s	.port			; the timers' control (ports.c opl_timers)
 	tst.b	rt_irq0_running
 	bne.s	.opl_pair_done
 	sf	rt_opl_pair
@@ -655,6 +662,88 @@ rt_stop_unknown:
 	move.l	d6,-(a7)
 	move.l	d7,-(a7)
 	jsr	rt_stop_unknown_c
+
+; UW: the VGA device entries (vga.c), from Secret Weapons of the Luftwaffe's
+; rt_entry.s at b6fbf17 (its EGA model's).
+; EGA memory operands of the EGA driver (translator/lower.py ega_operand,
+; the EGA model ega.c): a0 = the operand's first byte (linear address
+; a6 - a0). A read puts the model's bytes (latches loaded) there before the
+; instruction, a write passes the bytes it stored to the model; an operand
+; outside A0000h-AFFFFh returns at once. Every register and the CCR kept.
+rt_ega_read8:
+	move.w	ccr,-(a7)
+	move.l	d7,-(a7)
+	moveq	#1,d7
+	bra.s	ega_read
+rt_ega_read16:
+	move.w	ccr,-(a7)
+	move.l	d7,-(a7)
+	moveq	#2,d7
+ega_read:
+	movem.l	d0-d1/a0-a1,-(a7)
+	move.l	a6,d0
+	sub.l	a0,d0			; linear
+	move.l	d0,d1
+	sub.l	#$9ffff,d1		; a word at 9FFFFh reaches the window
+	cmp.l	#$10001,d1
+	bcc.s	ega_done
+	move.l	d7,-(a7)
+	move.l	d0,-(a7)
+	jsr	rt_ega_read_c
+	addq.l	#8,a7
+	bra.s	ega_done
+rt_ega_write8:
+	move.w	ccr,-(a7)
+	move.l	d7,-(a7)
+	moveq	#1,d7
+	bra.s	ega_write
+rt_ega_write16:
+	move.w	ccr,-(a7)
+	move.l	d7,-(a7)
+	moveq	#2,d7
+ega_write:
+	movem.l	d0-d1/a0-a1,-(a7)
+	move.l	a6,d0
+	sub.l	a0,d0
+	move.l	d0,d1
+	sub.l	#$9ffff,d1
+	cmp.l	#$10001,d1
+	bcc.s	ega_done
+	move.l	d7,-(a7)
+	move.l	d0,-(a7)
+	jsr	rt_ega_write_c
+	addq.l	#8,a7
+ega_done:
+	movem.l	(a7)+,d0-d1/a0-a1
+	move.l	(a7)+,d7
+	move.w	(a7)+,ccr
+	rts
+
+; A string instruction of the EGA driver with a segment that may reach EGA
+; memory: d7 = op | width << 8 | rep << 16 | source segment << 24, a0 = the
+; instruction as lowered. ega.c runs it when an element reaches A0000h-
+; AFFFFh (AX, CX, SI, DI updated; other registers and the CCR kept), else
+; it continues at a0 with every register and the CCR as at entry.
+rt_ega_string:
+	move.w	ccr,-(a7)
+	movem.l	d0-d7/a0-a6,-(a7)
+	bsr	save_regs
+	move.l	d7,-(a7)
+	jsr	rt_ega_string_c
+	addq.l	#4,a7
+	tst.l	d0
+	movem.l	(a7)+,d0-d7/a0-a6	; the CCR stays tst's
+	beq.s	.plain
+	move.w	rt_r,d0			; AX, CX, SI, DI as the instruction left them
+	move.w	rt_r+2,d1
+	movea.w	rt_r+12,a4
+	movea.w	rt_r+14,a5
+	move.w	(a7)+,ccr
+	rts
+.plain:
+	move.w	(a7)+,ccr
+	addq.l	#4,a7			; the return address (no CCR change)
+	jmp	(a0)
 
 ; Enter the guest at rt_entry_cs:rt_entry_ip with the registers in rt_r and
 ; the state block. Returns only if the guest's outermost frame returns.

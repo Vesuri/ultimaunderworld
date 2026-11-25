@@ -95,3 +95,12 @@ whdload,2,tools/test_whdload.py whdload/* ~/.local/share/amiga/WHDLoad/C/WHDLoad
 sab-whdload,2,tools/test_whdload.py whdload/* ~/.local/share/amiga/WHDLoad/C/WHDLoad ~/.local/share/amiga/WHDLoad/Src/sources/whdload/kick31.s tools/install-data/* manifest/dos-disk-files.sha256 manifest/dos-installed.sha256 ~/.local/share/amiga/Kickstarts/kick40068.A1200 ~/.local/share/amiga/Workbenchv2.04rev37.67Workbench.adf @toolchain @make,,1
 release-installer,2,tools/test_release_installer.py tools/install-data/test_install.py tools/dos_inspect.py tools/package_release.py tools/_amigaxdev.py release/**/* VERSION ~/.local/share/amiga/pylib/amigaxdev/release.py whdload/* ~/.local/share/amiga/WHDLoad/C/WHDLoad ~/.local/share/amiga/WHDLoad/Src/sources/whdload/kick31.s tools/install-data/* manifest/dos-disk-files.sha256 manifest/dos-installed.sha256 tmp/dos/disks/*.img tmp/dos/installed/UW/**/* ~/.local/share/amiga/Kickstarts/kick40068.A1200 ~/.local/share/amiga/Workbenchv2.04rev37.67Workbench.adf ~/.local/share/amiga/Installer43/Installer @toolchain @make,,1
 sab-release-installer,2,tools/test_release_installer.py tools/install-data/test_install.py tools/dos_inspect.py tools/package_release.py tools/_amigaxdev.py release/**/* VERSION ~/.local/share/amiga/pylib/amigaxdev/release.py whdload/* ~/.local/share/amiga/WHDLoad/C/WHDLoad ~/.local/share/amiga/WHDLoad/Src/sources/whdload/kick31.s tools/install-data/* manifest/dos-disk-files.sha256 manifest/dos-installed.sha256 tmp/dos/disks/*.img tmp/dos/installed/UW/**/* ~/.local/share/amiga/Kickstarts/kick40068.A1200 ~/.local/share/amiga/Workbenchv2.04rev37.67Workbench.adf ~/.local/share/amiga/Installer43/Installer @toolchain @make,,1
+host-m01-title,2,@hostlock ref/dosbox/runs/host-*-m01-title/trace/*,,
+host-m02-menu,2,@hostlock ref/dosbox/runs/host-*-m02-menu/trace/*,,
+host-m03-chargen,2,@hostlock ref/dosbox/runs/host-*-m03-chargen/trace/*,,
+host-m04-character,2,@hostlock ref/dosbox/runs/host-*-m04-character/trace/*,,
+host-m05-level1,2,@hostlock ref/dosbox/runs/host-*-m05-level1/trace/*,,
+sab-host-m01-title,2,@hostlock ref/dosbox/runs/host-*-m01-title/trace/*,,
+sab-host-m05-level1,2,@hostlock ref/dosbox/runs/host-*-m05-level1/trace/*,,
+unit-test_irq_footprint,1,tests/test_irq_footprint.py tests/irq_monitor.py @translator,,
+sab-irq,1,tests/test_irq_footprint.py tests/irq_monitor.py @translator,,

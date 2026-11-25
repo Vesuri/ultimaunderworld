@@ -46,7 +46,7 @@ traces (indirect targets with no static source), each one an `entries.csv` row.
   `06E7:{03F8 09E5 28EB 28ED 3FF7 5BD1 692C}`. The traced divide fault, at UW.EXE+BC3A, goes
   to `06E7:5BD1` (UW.EXE+CA41).
 
-## Self-modifying code (`annotations/self-modifying.csv`, 79 rows)
+## Self-modifying code (`annotations/self-modifying.csv`, 88 rows)
 
 - **48 operand patches**: immediates and displacements the renderer stores before a loop
   (MEASURED, code writes).
@@ -64,6 +64,15 @@ traces (indirect targets with no static source), each one an `entries.csv` row.
   and al,ch ss:xlat push cx pop cx ret` (by reading the generators; 209 executed starts
   there, MEASURED). The sweep classes the buffer as a cell walk (class 8): any sequence of
   those cells.
+- **The planar row copy** UW.EXE+14EC..162C: 80 `movsb`/`add si,3` pairs and a `ret`,
+  called once per plane for each row of the 3D view. +1454 plants a `ret` (C3h) at
+  CS:0BECh+BX, the view's width from a C argument, and +1444 restores the `movsb` at the
+  previous width (DERIVED); the reference runs it only to +1598, the planted `ret` at width
+  172 (MEASURED, m05). The stores come before the region first runs, so the trace's code
+  writes, which record stores into executed paragraphs, miss them; the snapshots' last
+  writers show them (`writes.csv`, writer +1454). A cell walk over `movsb`, `add si,3` and
+  `ret`. Over the reference set no other executed byte has a writer of its own module
+  outside a listed region except the overlay manager's loads (MEASURED, S9).
 
 ## The CPU (MEASURED, the executed census)
 
@@ -141,14 +150,18 @@ over the reference set).
   code, which cfg proves position-independent), and any other bytes stop. CS stores into
   decoded code outside a listed region fail generation (`cfg.check_code_stores`).
 - The generated scaler (+283A..+34B9) runs as an exact walk over its 14 listed cells
-  (`smc.cells`), with any other byte a stop.
+  (`smc.cells`), with any other byte a stop; the planar row copy (+14EC..+162C) the same
+  over its three.
 - The two-form cells (the hidden IRETs, the TEST skip at +CD54) are generated as both
   instructions.
 - The INT 0 thunk is a far jump over its code variable's seven targets and stops on any
   other target.
-- The sync set is the 1,166 loop heads (`tests/sync-set.csv`, `test_sync_set`): the
-  footprint proof (`gen.IRQ_PROOF`) is off until S9c proves UW's handlers.
+- The sync set is 1,962 poll points (`tests/sync-set.csv`, `test_sync_set`): the loop
+  heads, and with the footprint proof on (`gen.IRQ_PROOF`, S9) the IF transitions, the
+  INT sites and the sync accesses of `annotations/irq-sync.csv`. A guarded region's poll
+  comes before its guard, so every form polls.
 
 The guards and the walk cost time on every entry. Interrupts reach translated code only at
 poll points, so the reference's returns into the middle of the scaler and the slot (the
-IRQ0 handler's IRET) have no counterpart; S9's lockstep shows whether that matters.
+IRQ0 handler's IRET) have no counterpart; host lockstep m01-m05 (S9) matches the
+reference with them.

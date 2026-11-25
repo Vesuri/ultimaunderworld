@@ -26,6 +26,7 @@
 static uint16_t ems_free = RT_EMS_PAGES;
 static uint16_t pages[EMS_HANDLES];   /* 0: free; handle 0 is the operating system's */
 static uint8_t page_of[EMS_HANDLES][RT_EMS_PAGES], used[RT_EMS_PAGES];
+static uint8_t names[EMS_HANDLES][8];   /* AH=53h: each handle's name, DOSBox-X's */
 uint16_t rt_ems_mapped[EMS_PHYS];     /* store page + 1, 0: none */
 uint8_t rt_ems_live[EMS_PHYS];        /* the frame page holds the mapped page's bytes */
 #define mapped rt_ems_mapped
@@ -288,6 +289,9 @@ void rt_int67(void)
         ems_free += pages[rt_r.dx];
         pages[rt_r.dx] = 0;
         saved[rt_r.dx] = 0;
+        for (int k = 0; k < 8; ++k) {
+            names[rt_r.dx][k] = 0;
+        }
         break;
     case 0x46:  /* version 4.0 */
         rt_r.ax = 0x0040;
@@ -315,6 +319,40 @@ void rt_int67(void)
             saved[rt_r.dx] = 0;
             for (int k = 0; k < EMS_PHYS; ++k) {
                 map_slot((uint8_t)k, saved_map[rt_r.dx][k]);
+            }
+        }
+        break;
+    case 0x50:  /* UW: map CX (logical, physical) word pairs at DS:SI for handle DX, in order,
+                 * up to the first failure (AL=00h: physical page numbers; DOSBox-X ems.cpp) */
+        if (AL(rt_r.ax) != 0) {
+            rt_unsupported("EMS function", 0x67, 0, 0);
+            return;
+        }
+        for (uint16_t k = 0; k < rt_r.cx; ++k) {
+            uint16_t page = rd16(lin(G_DS, (uint16_t)(rt_r.si + 4 * k)));
+            uint16_t phys = rd16(lin(G_DS, (uint16_t)(rt_r.si + 4 * k + 2)));
+            uint8_t status = phys >= EMS_PHYS ? 0x8b : map((uint8_t)phys, page, rt_r.dx);
+            if (status) {
+                SET_AH(rt_r.ax, status);
+                return;
+            }
+        }
+        break;
+    case 0x53:  /* UW: handle DX's name, 8 bytes, AL=00h to ES:DI, AL=01h from DS:SI
+                 * (DOSBox-X: any handle in use, the operating system's included) */
+        if (rt_r.dx >= EMS_HANDLES || (rt_r.dx && !pages[rt_r.dx])) {
+            SET_AH(rt_r.ax, 0x83);
+            return;
+        }
+        if (AL(rt_r.ax) > 1) {
+            rt_unsupported("EMS function", 0x67, 0, 0);
+            return;
+        }
+        for (uint16_t k = 0; k < 8; ++k) {
+            if (AL(rt_r.ax) == 0) {
+                wr8(lin(G_ES, (uint16_t)(rt_r.di + k)), names[rt_r.dx][k]);
+            } else {
+                names[rt_r.dx][k] = rd8(lin(G_DS, (uint16_t)(rt_r.si + k)));
             }
         }
         break;

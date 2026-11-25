@@ -1,0 +1,2 @@
+module,offset,reason
+UW.EXE,0x21828,"the sound drivers' call gate (+21812, 2142:03F2; reached by push cs/call and from the API stubs' jmp 3F2h) looks a function up and jumps to it by push dx/push ax/retf, leaving its caller's return address for the function's own retf (DERIVED, by reading; the traced targets are SBFM.ADV and SBDIG.ADV entries and UW.EXE+2182A; MEASURED: host-m01-title, lowered as a return it took its caller's native frame and the function's retf stopped at 2966:0AB7)"

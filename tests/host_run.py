@@ -62,6 +62,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tools"))
 import uc as U  # noqa: E402
 import rep_replay  # noqa: E402
 import irq_monitor  # noqa: E402
+import reference  # noqa: E402
+import uw_model  # noqa: E402
 from translator import emit, image  # noqa: E402
 
 REPO = image.REPO
@@ -168,7 +170,7 @@ REGS = ("ax", "cx", "dx", "bx", "sp", "bp", "si", "di")
 DEAD_STACK = 0x60
 
 TABLE = REPO / "reference/milestones.csv"
-RUNS = REPO / "tmp/pc-runs"
+RUNS = REPO / "ref/dosbox/runs"
 ROM = (0xF0000, 0x100000)
 POLLS = REPO / "build/gen/poll-points.csv"
 
@@ -317,7 +319,7 @@ SABOTAGE = {
     "ax": "AX of the tenth service result off by one",
     "psp": "one PSP byte changed at the guest entry",
     "dac": "one DAC gun off at each DAC change",
-    "vram": "stores to video memory not marked (rt_vram_mark returns at once)",
+    "vga-site": "the video memory sites' byte writes skip the VGA model (rt_ega_write8 returns at once)",
     "far": "every dispatch row near-only (rt_dispatch_far must stop, R14e)",
     "retrace": "one VGA status read answered with bit 3 flipped",
     "irq-stack": "rt_irq_async runs the IRQ0 handler on the interrupted stack (private SS:SP not set, I4)",
@@ -327,9 +329,13 @@ SABOTAGE = {
     "keyon": "rt_out8 counts no AdLib key-on edge (its addq dropped)",
     "overlay": "the overlay stub table zeroed (machine.c overlay_row finds no overlay CS)",
     "pit": "the sixth PIT latch answered one above the fifth: a full period gone, STRAX's delay loop ends 5 latches early",
-    "irq-footprint": "the monitor's footprint without the INT 08h handler's tick-count write row (I3)",
+    "irq-footprint": "the monitor's footprint without the INT 08h handler's busy-word write row (I3)",
     "irq-sync": "the monitor's footprint without sync rows (I3)",
     "irq-bounds": "the monitor's irq-bounds.csv bounds one lower at their top (I3)",
+    "irq-stale": "the monitor's irq-stale.csv bounds empty (UW, I3)",
+    "irq-far": "the monitor's far pointer tables' offset bounds empty (UW, I3)",
+    "irq-save": "the monitor expects the handler's saved interrupted SS one above the private stack's (UW, I4)",
+    "dead-rmw": "a read-modify-write of dead stack bytes clears their mask (memwatch.c rmw ignored; UW m01: UW.EXE+715DA)",
     "sb-block": "the second DSP block's length one byte long (the block oracle)",
     "sb-irq": "an IRQ 7 posted with the first replayed interrupt, no DSP block playing",
     "dsp-status": "the model's 22Eh status reporting no data after the DSP reset",
@@ -347,6 +353,9 @@ SABOTAGE = {
 # buffer: the first INT 16h that finds it in the reference finds none (the run
 # stops at that service's return).
 SABOTAGE_CATCH = {"sb-block": "SB blocks", "sb-irq": "IRQ 7 without a DSP block",
+                  "irq-save": "saved interrupted stack", "dead-rmw": "ram 6D64F",
+                  "irq-footprint": "outside the footprint", "irq-sync": "not a sync access",
+                  "irq-bounds": "irq-bounds.csv", "irq-stale": "irq-stale.csv", "irq-far": "far table load",
                   "dsp-status": "the model's 2a", "key-hook": "keyboard intercept",
                   "hook-cf": "svc_ret int 16", "int16-zf": "zf=", "pit": "PIT",
                   "idle": "console read with no key buffered", "idle-stack": "idle wait: stack",
@@ -447,6 +456,7 @@ class Host:
         self.key_sent = self.key_posted = 0
         self.rom: bytes | None = None   # F0000h..FFFFFh before the first guest instruction
         self.root = ref_root
+        self.made_dirs: set[str] = set()   # UW: plat_make_dir
         self.file_clock = None
         self.calendar_date = None
         self.sabotage = sabotage
@@ -475,8 +485,8 @@ class Host:
         self.stall = 300                  # seconds without progress (run's watchdog)
         self.stubs = {self.syms[n]: n for n in ("plat_alloc", "plat_free", "plat_open", "plat_create", "plat_read", "plat_write",
                                                 "plat_delete", "plat_seek",
-                                                "plat_calendar_date", "plat_file_stamp", "plat_close", "plat_dir_names", "plat_file_info", "plat_timer_rate", "plat_pit_count", "plat_mouse", "plat_present", "plat_palette",
-                                                "plat_service", "plat_vga_status", "plat_dsp_status", "plat_sb_block",
+                                                "plat_calendar_date", "plat_file_stamp", "plat_close", "plat_make_dir", "plat_dir_names", "plat_file_info", "plat_timer_rate", "plat_pit_count", "plat_mouse", "plat_present", "plat_palette",
+                                                "plat_service", "plat_vga_status", "plat_dsp_status", "plat_sb_block", "plat_sb_halt",
                                                 "plat_log", "plat_console",
                                                 "plat_exit")}
         # VGA status replay: (service events, value, reads) runs of trace/retrace.csv
@@ -490,11 +500,11 @@ class Host:
         self.dsp = {port: [list(runs), 0, 0] for port, runs in (dsp or {}).items()}
         self.dsp_reads = 0
         self.blocks: list[tuple[int, int, int]] = []   # plat_sb_block: linear, length, rate
+        self.halts = 0                                 # UW: plat_sb_halt
         self.mouse_dx = self.mouse_dy = self.mouse_buttons = 0
         self.presents = 0
-        # D9 display: every byte the guest stores to the frame is inside the
-        # rectangles of the next present (the runtime's marks vs the stores)
-        self.vram_written = bytearray(64000)
+        # UW: a VGA window access by generated code outside the video memory sites
+        # (memwatch.c watch_window; vga_allowed)
         self.display_miss: str | None = None
         # memwatch.c: the memory hooks in C, passing on only the accesses the
         # checks act on (the Python hooks below keep their own tests)
@@ -505,16 +515,23 @@ class Host:
         self.watch_lib = U.watch_lib()
         w = self.watch = U.Watch()
         self.watch_bufs = [(ctypes.c_char * len(b)).from_buffer(b)
-                           for b in (self.machine, self.dead_bytes, self.vram_written)]
+                           for b in (self.machine, self.dead_bytes)]
         w.top, w.size = TOP, GUEST_BYTES
-        w.machine, w.dead, w.vram = (ctypes.addressof(b) for b in self.watch_bufs)
+        w.machine, w.dead = (ctypes.addressof(b) for b in self.watch_bufs)
+        w.gen_lo, w.gen_hi, pairs = vga_allowed(self.syms)
+        self.vga_pairs = (ctypes.c_uint32 * len(pairs))(*pairs)
+        w.allowed, w.n_allowed = ctypes.addressof(self.vga_pairs), len(pairs) // 2
+        w.reg_read = ctypes.cast(U.uc.uc_reg_read, ctypes.c_void_p).value
+        w.pc_reg = U.M68K["pc"]
+        w.stray_pc = w.stray_lin = w.stray_write = -1
         w.mem_read = ctypes.cast(U.uc.uc_mem_read, ctypes.c_void_p).value
         w.dead_flags = -1
+        w.dead_lin = w.dead_at = -1
         w.rbits, w.wbits = irq_monitor.WRITTEN, irq_monitor.ACCESSED | irq_monitor.BUFFER
         self.watch_ptr = ctypes.addressof(w)
         e.write(self.syms["rt_present_due"], b"\1")  # a vertical blank is always due
-        if sabotage == "vram":
-            e.write(self.syms["rt_vram_mark"], b"\x4e\x75")  # rts
+        if sabotage == "vga-site":      # the sites' byte writes skip the model
+            e.write(self.syms["rt_ega_write8"], b"\x4e\x75")  # rts
         if sabotage in ("irq-stack", "irq-state", "irq-sentinel", "irq-offset"):
             a = self.syms["rt_irq_async"]
             code = e.read(a, self.syms["rt_irq_async_back"] + 0x40 - a)
@@ -560,9 +577,9 @@ class Host:
             for k in range(rows):
                 e.write(self.syms["dispatch_table"] + 12 * k + 6, b"\0\0")
 
-        # the frame exists in mode 13h only (memwatch.c watch_vram)
-        e.hook_native(U.HOOK_MEM_WRITE, self.native("watch_vram"), self.watch_ptr,
-                      TOP - 0xA0000 - 63999, TOP - 0xA0000)
+        # UW: the VGA window (memwatch.c watch_window)
+        e.hook_native(U.HOOK_MEM_READ | U.HOOK_MEM_WRITE, self.native("watch_window"), self.watch_ptr,
+                      TOP - 0xAFFFF, TOP - 0xA0000)
 
         @U.CODE_CB
         def stub(h, addr, size, user):
@@ -684,16 +701,16 @@ class Host:
         a = self.syms["rt_int"]
         e.hook_range(U.HOOK_CODE, int_entry, a, a)
 
-        # AdLib writes as the guest makes them (check_opl)
+        # OPL writes as the guest makes them (check_opl; UW: SBFM.ADV's 228h/229h)
         self.opl: list[tuple[int, int]] = []
         self.opl_ports: list[tuple[int, int]] = []
 
         @U.CODE_CB
         def out8(h, addr, size, user):
             port, v = self.r("d7") & 0xFFFF, self.r("d6") & 0xFF
-            if port in (0x388, 0x389):
+            if port in (0x228, 0x229):
                 self.opl_ports.append((port, v))
-            if port == 0x389:
+            if port == 0x229:
                 reg = self.mem(self.syms["rt_opl_index"], 1)[0]
                 self.opl.append((reg, v))
 
@@ -749,9 +766,13 @@ class Host:
                 self.dead_flags = None
             elif (not self.in_service and self.masked
                   and not self.masked.isdisjoint(span)
-                  and not self.frame_writer[0] <= self.r("pc") < self.frame_writer[1]):
+                  and not self.frame_writer[0] <= self.r("pc") < self.frame_writer[1]
+                  and not (self.watch.rmw and self.sabotage != "dead-rmw")):
                 # The interrupt frame belongs to the runtime. Preserve only
                 # the existing dead-stack mask; all other writes still clear it.
+                # UW: but a read-modify-write of dead bytes (memwatch.c rmw) keeps
+                # their mask: UW.EXE+715DA's AND on an uninitialized local whose
+                # bit 7 is the reference's IRQ0 handler residue (+71F0B tests it).
                 self.masked.difference_update(span)
             return True
 
@@ -829,6 +850,10 @@ class Host:
     def problem_now(self) -> str | None:
         """A problem the checks after the run will report (stop_early)."""
         mon = getattr(getattr(self, "irq", None), "problems", None)
+        w = self.watch
+        if w.stray_pc >= 0 and not self.display_miss:
+            self.display_miss = (f"VGA window {'write' if w.stray_write else 'read'} at {w.stray_lin:05X} "
+                                 f"outside the video memory sites, by {self.where(w.stray_pc)}")
         return self.services.bad or self.irq_lost or self.retrace_bad or self.display_miss or \
             (mon[0] if mon else None)
 
@@ -839,6 +864,12 @@ class Host:
             self.sym_sorted = sorted((a, n) for n, a in self.syms.items())
         k = max((i for i in range(len(self.sym_sorted)) if self.sym_sorted[i][0] <= pc), default=None)
         return f"{self.sym_sorted[k][1]}+{pc - self.sym_sorted[k][0]:x}" if k is not None else f"{pc:x}"
+
+    def vga_state(self) -> tuple[bytes | None, int]:
+        """UW: the VGA model's planes (None before the mode set) and CRTC start."""
+        base = int.from_bytes(self.mem(self.syms["rt_vga_planes"], 4), "big")
+        regs = self.mem(self.syms["rt_vga_regs"], 20)
+        return (self.mem(base, 0x40000) if base else None), int.from_bytes(regs[18:20], "big")
 
     def native(self, name: str) -> int:
         return ctypes.cast(getattr(self.watch_lib, name), ctypes.c_void_p).value
@@ -909,7 +940,7 @@ class Host:
         sp = self.r("a7")
         args = struct.unpack(">IIII", self.mem(sp + 4, 16))
         res = 0
-        if n in ("plat_open", "plat_dir_names", "plat_file_info", "plat_create", "plat_delete"):
+        if n in ("plat_open", "plat_dir_names", "plat_file_info", "plat_create", "plat_delete", "plat_make_dir"):
             name = self.cstr(args[0])
             path = self.root
             for part in filter(None, name.split("/")):
@@ -935,12 +966,20 @@ class Host:
                     self.free_spans.append((previous, size+length))
                 else:
                     self.free_spans.append((address, length))
+        elif n == "plat_make_dir":   # UW: in memory, as the written files
+            exists = path.exists() or name in self.made_dirs or name in self.written
+            parent = name.rsplit("/", 1)[0] if "/" in name else ""
+            if exists or (parent and parent not in self.made_dirs and not (self.root / parent).is_dir()):
+                res = -1
+            else:
+                self.made_dirs.add(name)
+                res = 0
         elif n == "plat_dir_names":
             prefix = name + "/" if name else ""
             disk = {p.name for p in path.iterdir()
-                    if p.is_file() and len(p.name) <= 12 and prefix + p.name.upper() not in self.deleted} \
+                    if (p.is_file() or p.is_dir()) and len(p.name) <= 12 and prefix + p.name.upper() not in self.deleted} \
                 if path.is_dir() else set()
-            disk.update(w[len(prefix):] for w in self.written
+            disk.update(w[len(prefix):] for w in list(self.written) + list(self.made_dirs)
                         if w.startswith(prefix) and "/" not in w[len(prefix):])
             packed = b"".join(n.encode() + b"\0" for n in sorted(disk))
             fit = packed[:args[2]]
@@ -949,10 +988,14 @@ class Host:
                 self.e.write(args[1], fit)
             res = len(packed)
         elif n == "plat_file_info":
-            if name in self.written:
-                self.e.write(args[1], struct.pack(">IHH", len(self.written[name]), *self.file_stamps[name]))
+            if name in self.made_dirs:
+                self.e.write(args[1], struct.pack(">IHHB", 0, *dos_file_stamp(self.file_clock if self.file_clock is not None else time.time()), 0x10))
+            elif name in self.written:
+                self.e.write(args[1], struct.pack(">IHHB", len(self.written[name]), *self.file_stamps[name], 0x20))
             elif on_disk:
-                self.e.write(args[1], struct.pack(">IHH", path.stat().st_size, *dos_file_stamp(path.stat().st_mtime)))
+                self.e.write(args[1], struct.pack(">IHHB", path.stat().st_size, *dos_file_stamp(path.stat().st_mtime), 0x20))
+            elif path.is_dir() and name and name not in self.deleted:
+                self.e.write(args[1], struct.pack(">IHHB", 0, *dos_file_stamp(path.stat().st_mtime), 0x10))
             else:
                 res = -1
         elif n == "plat_open":
@@ -1016,16 +1059,6 @@ class Host:
             res = self.mouse_buttons & (3 if self.sabotage == "mouse-buttons" else 7)
         elif n == "plat_present":
             self.presents += 1
-            shown = bytearray(64000)
-            for k in range(args[2]):
-                x0, y0, x1, y1 = struct.unpack(">4H", self.mem(args[1] + 8 * k, 8))
-                for y in range(y0, y1):
-                    shown[y * 320 + x0:y * 320 + x1] = b"\1" * (x1 - x0)
-            miss = outside(self.vram_written, shown)
-            if miss and not self.display_miss:
-                self.display_miss = f"present {self.presents}: {len(miss)} stored pixels outside " \
-                    f"its rectangles, first x={miss[0] % 320} y={miss[0] // 320}"
-            ctypes.memset(self.watch_bufs[2], 0, 64000)
             self.e.write(self.syms["rt_present_due"], b"\1")
         elif n == "plat_palette":
             if self.sabotage == "dac":
@@ -1037,6 +1070,8 @@ class Host:
         elif n == "plat_sb_block":
             length = args[1] + (self.sabotage == "sb-block" and len(self.blocks) == 1)
             self.blocks.append((args[0], length, args[2]))
+        elif n == "plat_sb_halt":
+            self.halts += 1         # UW: DSP D0h during a block (the replay posts no IRQ 7 for it)
         elif n == "plat_pit_count":
             if args[0] != 0:
                 self.retrace_bad = self.retrace_bad or f"PIT latch of channel {args[0]}"
@@ -1099,7 +1134,8 @@ class Host:
         svc, value, _ = runs[i]
         if self.sabotage == "dsp-status" and port == 0x22E and model == 0xAA:
             model = 0x2A     # the model's 22Eh reporting no data after the reset
-        timing = value == (model | 0x80 if port == 0x22C else model & 0x7F)
+        # UW: the OPL status (228h): the timer flags not yet set
+        timing = value == (model | 0x80 if port == 0x22C else model & 0x1F if port == 0x228 else model & 0x7F)
         if svc != n or (value != model and not timing):
             self.retrace_bad = self.retrace_bad or \
                 f"DSP status {port:X}h read {self.dsp_reads} at service event {n}: the reference's " \
@@ -1462,7 +1498,9 @@ def milestone_script(name: str) -> dict:
     rows = {r["name"]: r for r in csv.DictReader(TABLE.open())}
     r = rows[name]
     keys = []
-    for k in filter(None, r["keys"].split(";")):
+    # UW: the tracer's keys are those of the `after` chain, then the row's own, the `menu`
+    # alias expanded (tools/reference.py keys and site)
+    for k in reference.keys(rows, name):
         # a per-key hold (KEY*N) is the recorder's: the release replays from the
         # reference's key_up event (KeyRelease), whatever the hold
         k, _, hold = k.partition("*")
@@ -1470,9 +1508,8 @@ def milestone_script(name: str) -> dict:
             raise SystemExit(f"{name}: invalid per-key hold *{hold}")
         spec, _, key = k.rpartition("=")
         keys.append((trigger(spec), key if key.startswith(("mx", "my", "mb")) else key_code(key)))
-    return {"keys": keys, "snapshots": [trigger(t) for t in r["snapshots"].split()],
-            "launch": r["launch"].partition(" ")[2] and r["launch"],
-            "frame": r["vga_mode"] == "13", "speech": "0f" in r["irqs"].split()}
+    return {"keys": keys, "snapshots": [trigger(reference.site(t)) for t in r["snapshots"].split()],
+            "launch": "", "frame": r["vga_mode"] == "13", "speech": False}
 
 
 def reference_hooks(trace: Path) -> Counter:
@@ -1490,18 +1527,19 @@ def reference_hooks(trace: Path) -> Counter:
 def reference_rom() -> bytes:
     """The reference machine's BIOS ROM: the m0 snapshot's F0000h..FFFFFh (the
     WC2.EXE entry; byte-identical in every reference snapshot, m0 to m6: MEASURED)."""
-    ram = RUNS / "ref-m0-a/trace/snap-m0-0/ram.bin"
-    if not ram.exists():
-        raise SystemExit("no m0 reference for the BIOS ROM: python3 tools/reference.py m0")
+    runs = uw_model.runs("reference:m00-entry")
+    if not runs:
+        raise SystemExit("no reference set for the BIOS ROM: make dos-reference")
+    ram = runs[0] / "snap-m00-entry-0/ram.bin"
     return ram.read_bytes()[ROM[0]:ROM[1]]
 
 
 def host_reference(milestone: str) -> Path:
     """The host reference run's trace (tools/reference.py --host)."""
-    run = RUNS / f"host-{milestone}"
-    if not (run / "trace").is_dir():
+    runs = sorted(p for p in RUNS.glob(f"host-*-{milestone}") if (p / "trace/exit.txt").is_file())
+    if not runs:
         raise SystemExit(f"no host reference for {milestone}: python3 tools/reference.py --host {milestone}")
-    return run / "trace"
+    return runs[-1] / "trace"
 
 
 def reference_blocks(trace: Path) -> tuple[list[tuple[int, int, int]], list[float]]:
@@ -1511,7 +1549,7 @@ def reference_blocks(trace: Path) -> tuple[list[tuple[int, int, int]], list[floa
     (the handler's next 22Eh acknowledge read) the time from its last length byte
     to that read minus length / rate, in ms."""
     blocks, late = [], []
-    flip, addr, count, page, tc, command, args, start = 0, 0, 0, 0, 0, None, [], None
+    flip, addr, count, page, rate, command, args, start = 0, 0, 0, 0, 22050, None, [], None
     with (trace / "sound.csv").open() as f:
         for r in csv.DictReader(f):
             port, v, ms = int(r["port"], 16), int(r["value"], 16), float(r["ms"])
@@ -1532,11 +1570,13 @@ def reference_blocks(trace: Path) -> tuple[list[tuple[int, int, int]], list[floa
             elif port == 0x22C and command is not None:
                 args.append(v)
                 if command == 0x40:
-                    tc, command = v, None
+                    rate, command = 1000000 // (256 - v), None
                 elif len(args) == 2:
-                    length, rate = (args[0] | args[1] << 8) + 1, 1000000 // (256 - tc)
+                    length = (args[0] | args[1] << 8) + 1
                     blocks.append((page << 16 | addr, length, rate))
                     start, command = (ms, length / rate), None
+            elif port == 0x226 and v == 0:
+                rate = 22050      # UW: DOSBox-X's DSP_Reset rate until a 40h
             elif port == 0x22C and v in (0x40, 0x14):
                 command, args = v, []
     return blocks, late
@@ -1556,6 +1596,7 @@ class NoMonitor:
 
     def deliver(self): pass
     def returned(self): pass
+    def saved_stack(self, ram): return set(), None
     def read(self, lin, size): pass
     def write(self, lin, size, value=None): pass
 
@@ -1602,6 +1643,16 @@ def undefined_flags() -> dict:
     return out
 
 
+def dead_inputs() -> dict:
+    """UW: annotations/dead-inputs.csv: (vector, AH or None for `*`) -> {register: 0xFFFF}, a
+    register the service neither reads nor sets, not compared at it."""
+    out: dict = {}
+    for r in image.rows("dead-inputs.csv"):
+        out.setdefault((int(r["vector"], 16), None if r["ah"] == "*" else int(r["ah"], 16)),
+                       {})[r["register"]] = 0xFFFF
+    return out
+
+
 class ServiceCheck:
     """One service event at a time against the reference's (compare_services).
     CF/ZF: services read no flags, so the state block may hold dead ones at
@@ -1614,16 +1665,19 @@ class ServiceCheck:
 
     def __init__(self, masks: dict | None = None, applied: list | None = None):
         self.masks = undefined_flags() if masks is None else masks
+        self.dead = dead_inputs() if masks is None else {}
         self.applied = applied
         self.entry: list = []
 
     def add(self, k: int, got, want) -> str | None:
         (gk, g), (wk, w) = got, want
         g, diff = relocated(g)
-        if gk == "svc":
-            mask = self.masks.get(w.get("site"), {})
-        else:
-            mask = self.masks.get(self.entry[-1][1].get("site"), {}) if self.entry else {}
+        at = w if gk == "svc" else (self.entry[-1][1] if self.entry else {})
+        mask = dict(self.masks.get(at.get("site"), {}))
+        dead = {**self.dead.get((at.get("vector"), None), {}),
+                **self.dead.get((at.get("vector"), at.get("ax", 0) >> 8), {})}
+        for n, m in dead.items():
+            mask[n] = mask.get(n, 0) | m
         for n in self.KEYS:
             m = mask.get(n, 0)
             if (g[n] ^ w[n]) & ~m & 0xFFFF:
@@ -1695,8 +1749,9 @@ def compare_ram(ram: bytes, ref: bytes, residency: Path, masked: set[int]) -> li
             if ram[k] == ref[k] or k in masked:
                 k += 1
                 continue
-            j = k
-            while j < hi and (ram[j] != ref[j] or j + 1 < hi and ram[j + 1] != ref[j + 1]):
+            j = k     # a run of differing unmasked bytes (one equal byte bridged)
+            while j < hi and j not in masked and (ram[j] != ref[j] or j + 1 < hi and ram[j + 1] != ref[j + 1]
+                                                  and j + 1 not in masked):
                 j += 1
             total += j - k
             where = image.M.locate(rows, k)
@@ -1710,13 +1765,68 @@ def compare_ram(ram: bytes, ref: bytes, residency: Path, masked: set[int]) -> li
     return bad
 
 
-def compare_frame(ram: bytes, dac: bytes, snap: Path, size: int = FRAME[1] - FRAME[0]) -> list[str]:
+def vga_allowed(syms: dict[str, int]) -> tuple[int, int, list[int]]:
+    """UW: (generated code lo, hi, sorted [lo, hi) pairs) for memwatch.c watch_window:
+    the code of each video memory site (annotations/vga-sites.csv), from its label
+    (and its `_`-suffixed cold labels; the self-modified region's walk or guard labels
+    when the site is in one) to the next symbol."""
+    from translator import emit, image
+    tags = tuple(f"{t}_" for t in emit.TAG.values())
+    gen = sorted(a for n, a in syms.items() if n.startswith(tags))
+    order = sorted(set(syms.values()))
+    regions = [(m, lo, hi) for m, lo, hi in list(image.walk_forms()) + list(image.guard_forms())]
+    prefixes = set()
+    for r in image.rows("vga-sites.csv"):
+        m, o = r["module"], int(r["offset"], 16)
+        prefixes.add(emit.label(m, o))
+        for rm, lo, hi in regions:
+            if rm == m and lo <= o <= hi:
+                prefixes |= {emit.walk_label(m, lo), emit.label(m, lo) + "_g"}
+    pairs = []
+    for n, a in syms.items():
+        if any(n == q or n.startswith(q + "_") or (q.endswith("_g") and n.startswith(q)) for q in prefixes):
+            k = __import__("bisect").bisect_right(order, a)
+            pairs.append((a, order[k] if k < len(order) else a + 0x1000))
+    flat = [x for lo, hi in sorted(set(pairs)) for x in (lo, hi)]
+    end = __import__("bisect").bisect_right(order, gen[-1])
+    return gen[0], order[end] if end < len(order) else gen[-1] + 0x1000, flat
+
+
+def reference_page(snap: Path) -> bytes:
+    """The page on the reference's screen, 320x200 (tools/snap_png.py's reading)."""
     planes = (snap / "vram.bin").read_bytes()
-    lo = FRAME[0]
-    ref = bytes(planes[((a & ~3) << 2) | (a & 3)] for a in range(size))
-    bad = [a for a in range(size) if ram[lo + a] != ref[a]]
-    out = [f"frame: {len(bad)} bytes differ, first at A000:{bad[0]:04X} ours "
-           f"{ram[lo + bad[0]]:02x} reference {ref[bad[0]]:02x}"] if bad else []
+    regs = dict(f.split("=") for f in (snap / "regs.txt").read_text().split() if "=" in f)
+    if int(regs["seq_memory_mode"], 16) & 0x08:
+        return bytes(planes[((a & ~3) << 2) | (a & 3)] for a in range(64000))
+    start, pitch = int(regs["crtc_start"], 16), 2 * int(regs["crtc_offset"], 16)
+    return bytes(planes[(((start + y * pitch + (x >> 2)) & 0xFFFF) << 2) | (x & 3)]
+                 for y in range(200) for x in range(320))
+
+
+def compare_frame(planes: bytes | None, start: int | None, dac: bytes, snap: Path,
+                  shown: bytes | None = None) -> list[str]:
+    """UW: the model's four planes (plane p at p << 16) and CRTC start against the
+    snapshot's (DOSBox-X: plane p of byte a at vram[a * 4 + p]); or, with `shown`,
+    a 320x200 picture against the reference's page on screen; and the DAC."""
+    out = []
+    if shown is not None:
+        ref = reference_page(snap)
+        bad = [a for a in range(64000) if shown[a] != ref[a]]
+        if bad:
+            out.append(f"frame: {len(bad)} pixels differ, first x={bad[0] % 320} y={bad[0] // 320} "
+                       f"ours {shown[bad[0]]:02x} reference {ref[bad[0]]:02x}")
+    else:
+        vram = (snap / "vram.bin").read_bytes()
+        regs = dict(f.split("=") for f in (snap / "regs.txt").read_text().split() if "=" in f)
+        if planes is None:
+            return ["frame: no VGA planes (no mode set)"]
+        bad = [k for k in range(0x40000) if planes[k] != vram[(k & 0xFFFF) << 2 | k >> 16]]
+        if bad:
+            k = bad[0]
+            out.append(f"frame: {len(bad)} plane bytes differ, first plane {k >> 16} at {k & 0xFFFF:04X} "
+                       f"ours {planes[k]:02x} reference {vram[(k & 0xFFFF) << 2 | k >> 16]:02x}")
+        if start != int(regs["crtc_start"], 16):
+            out.append(f"frame: CRTC start {start:04x} reference {regs['crtc_start']}")
     want = (snap / "dac.bin").read_bytes()
     bad = [k for k in range(256) if dac[k * 3:k * 3 + 3] != want[k * 3:k * 3 + 3]]
     if bad:
@@ -1732,7 +1842,6 @@ def compare_shown(capture: Path, bytes_per_row: int, snap: Path) -> list[str]:
     if not bytes_per_row:
         return ["amiga: no screen shown"]
     planes = [(capture / f"plane{k}.bin").read_bytes() for k in range(8)]
-    lo, hi = FRAME
     shown = bytearray(320 * 200)
     for y in range(200):
         for xb in range(40):
@@ -1745,8 +1854,7 @@ def compare_shown(capture: Path, bytes_per_row: int, snap: Path) -> list[str]:
     if words[0] != 256 << 16:
         out.append(f"amiga: LoadRGB32 header {words[0]:08x}")
     dac = bytes(dac)
-    ram = bytes(lo) + bytes(shown) + bytes(hi - lo - len(shown))
-    out += [f"amiga shown: {p}" for p in compare_frame(ram, dac, snap, len(shown))]
+    out += [f"amiga shown: {p}" for p in compare_frame(None, None, dac, snap, shown=bytes(shown))]
     return out
 
 
@@ -1765,14 +1873,14 @@ def compare_video(png: Path, snap: Path) -> list[str]:
     if picture.size != VIDEO_SIZE:
         return [f"video: screenshot size {picture.size}, expected {VIDEO_SIZE}"]
     px = picture.load()
-    planes = (snap / "vram.bin").read_bytes()
+    page = reference_page(snap)
     dac = (snap / "dac.bin").read_bytes()
     rgb = [tuple(g << 2 | g >> 4 for g in dac[3 * k:3 * k + 3]) for k in range(256)]
     ox, oy = VIDEO_ORIGIN
     bad = []
     for a in range(320 * 200):
         x, y = a % 320, a // 320
-        want = rgb[planes[((a & ~3) << 2) | (a & 3)]]
+        want = rgb[page[a]]
         if any(px[ox + 2 * x + i, oy + 2 * y + j] != want for i in (0, 1) for j in (0, 1)):
             bad.append(a)
     if not bad:
@@ -1797,10 +1905,14 @@ def check_capture(tag, regs, state, ram, dac, ref_regs, ref, snap, h, irq=None) 
             problems.append(f"{tag}: register {n} {regs[n]:04x} reference {ref_regs[n]}")
     dead = sum(ram[a] != ref[a] for a in h.masked if a < len(ref))
     print(f"{tag}: dead stack {len(h.masked)} bytes masked, {dead} of them differ")
+    saved, bad = h.irq.saved_stack(ram)     # UW: the handler's interrupted SS:SP slot (I4)
+    if bad:
+        problems.append(f"{tag}: {bad}")
     problems += [f"{tag}: {p}" for p in compare_ram(ram, ref, snap / "residency.csv",
-                                                     h.masked)]
+                                                     h.masked | saved)]
     if dac is not None:
-        problems += [f"{tag}: {p}" for p in compare_frame(ram, dac, snap)]
+        planes, start = h.vga_state()
+        problems += [f"{tag}: {p}" for p in compare_frame(planes, start, dac, snap)]
     reads = sorted(a for a in h.machine_reads if a < len(ref) and ram[a] != ref[a])
     print(f"{tag}: machine bytes read by the guest {len(h.machine_reads)}, {len(reads)} differ")
     for a in reads[:20]:
@@ -1817,6 +1929,9 @@ def main(argv=None) -> int:
     ap.add_argument("--timeout", type=int, default=1800, help="seconds of emulation before failing")
     ap.add_argument("--stale-polls", action="store_true",
                     help="diagnostic: run on a reference recorded with other poll points (never passes)")
+    ap.add_argument("--collect-sync", action="store_true",
+                    help="diagnostic: main accesses meeting the footprint do not stop the run; "
+                         "the monitor lists the irq-sync.csv rows they need (never passes)")
     ap.add_argument("--stall", type=int, default=300,
                     help="seconds without a service event or replayed interrupt before failing")
     ap.add_argument("--amiga", type=Path, help="also check this A1200-model capture")
@@ -1853,7 +1968,7 @@ def main(argv=None) -> int:
         print("not caught: " + ", ".join(missed) if missed else "all sabotages caught")
         return 1 if missed else 0
     problems = check(args.milestone, args.timeout, args.amiga, None, stall=args.stall,
-                     stale_polls=args.stale_polls)
+                     stale_polls=args.stale_polls, collect_sync=args.collect_sync)
     for p in problems:
         print(p)
     print(f"host run to {args.milestone}: {'ok' if not problems else 'FAIL'}")
@@ -1926,18 +2041,19 @@ def rearm_problems() -> list[str]:
 
 
 def check_opl(h, trace: Path, counts: bool = True) -> list[str]:
-    """The host's AdLib writes, per port and value, are the reference's
+    """The host's OPL writes (UW: the Sound Blaster's 228h index, 229h data),
+    per port and value, are the reference's
     (ports.csv of the same run); rt_opl and rt_opl_keyon hold the registers and
     key-on edges (B0-B8 bit 5 rising) of the host's write sequence."""
     want: dict[tuple[int, int], int] = {}
     for r in csv.DictReader((trace / "ports.csv").open()):
-        if r["direction"] == "out" and r["port"] in ("0x0388", "0x0389"):
+        if r["direction"] == "out" and r["port"] in ("0x0228", "0x0229"):
             k = (int(r["port"], 16), int(r["value"], 16))
             want[k] = want.get(k, 0) + int(r["count"])
     got: dict[tuple[int, int], int] = {}
     for port, v in h.opl_ports:
         got[(port, v)] = got.get((port, v), 0) + 1
-    data = sum(n for (p, _), n in want.items() if p == 0x389)
+    data = sum(n for (p, _), n in want.items() if p == 0x229)
     print(f"OPL: {len(h.opl)} writes, {data} in the reference")
     if counts and got != want:
         diff = sorted(k for k in set(got) | set(want) if got.get(k) != want.get(k))
@@ -1968,12 +2084,14 @@ def reference_clocks(trace):
     if 'dos_date' in detail:
         y, m, d = map(int, detail['dos_date'].split('-'))
         calendar = y << 16 | m << 8 | d
-    source = trace.parent / 'clock-inputs.json'
-    clock = None
-    if source.exists():
-        fields = json.loads(source.read_text())
-        assert fields['basis'] == 'local calendar'
-        clock = time.mktime(time.strptime(fields['host_file_clock'], '%Y-%m-%dT%H:%M:%S'))
+    # UW: the date patch fixes the DOS date; pc_run.py's UW_FIXED_FILE_CLOCK stamps every
+    # file the guest writes 1991-01-01 12:00 local (dosbox-x-uw-host-clock.patch)
+    fields = json.loads((trace.parent / 'clock-inputs.json').read_text())
+    assert fields['basis'] == 'tools/patches/dosbox-x-uw-date.patch', fields['basis']
+    if calendar is None:
+        y, m, d = map(int, fields['dos_date'].split('-'))
+        calendar = y << 16 | m << 8 | d
+    clock = time.mktime((1991, 1, 1, 12, 0, 0, 0, 0, -1))
     return calendar, clock
 
 
@@ -1999,7 +2117,7 @@ def frame_view(ram: bytes, pages: dict) -> bytes:
 
 def check(milestone: str, timeout: int, amiga: Path | None, sabotage: str | None,
           trace: Path | None = None, elf: Path | None = None, stall: int = 300,
-          stale_polls: bool = False) -> list[str]:
+          stale_polls: bool = False, collect_sync: bool = False) -> list[str]:
     script = milestone_script(milestone)
     frame = script["frame"]
     trace = trace or host_reference(milestone)
@@ -2011,7 +2129,7 @@ def check(milestone: str, timeout: int, amiga: Path | None, sabotage: str | None
     script["rep"] = rep
     h = Host(image.M.REF, sabotage, elf=elf or rep_replay.host_image(rep.labels),
              retrace=port_runs(trace, (0x3DA,)), pit=port_runs(trace, (0x40,)),
-             dsp={port: port_runs(trace, (port,)) for port in (0x22C, 0x22E)})
+             dsp={port: port_runs(trace, (port,)) for port in (0x22C, 0x22E, 0x228)})
     h.calendar_date, h.file_clock = reference_clocks(trace)
     h.launch = script["launch"]
     h.rom = reference_rom()
@@ -2031,6 +2149,9 @@ def check(milestone: str, timeout: int, amiga: Path | None, sabotage: str | None
         # interrupt, so a run still finds the next problems (collect the
         # annotations for one re-recording); it can never pass
         problems.append("diagnostic only: the reference has other poll points (--stale-polls)")
+    if collect_sync:
+        h.irq.collect = True
+        problems.append("diagnostic only: --collect-sync")
     want = reference_services(trace)
     h.services = ServiceLog(h, want)
     h.stall = 20 if sabotage == "stall" else stall
@@ -2044,6 +2165,7 @@ def check(milestone: str, timeout: int, amiga: Path | None, sabotage: str | None
         problems.append(h.stalled)
     elif h.early:
         print(f"stopped early: {h.early}")
+        problems.append(f"stopped early: {h.early}")
     try:
         rep.complete()
     except ValueError as error:
@@ -2064,7 +2186,7 @@ def check(milestone: str, timeout: int, amiga: Path | None, sabotage: str | None
         k = next((k for k, (a, b) in enumerate(zip(h.blocks, done)) if a != b), min(len(h.blocks), len(done)))
         problems.append(f"SB blocks: {len(h.blocks)} started, the reference {len(done)}; first difference "
                         f"#{k}: {h.blocks[k:k + 1]} vs {done[k:k + 1]}")
-    print(f"SB blocks: {len(h.blocks)} started, {len(want_blocks)} in the reference" +
+    print(f"SB blocks: {len(h.blocks)} started ({h.halts} halted), {len(want_blocks)} in the reference" +
           (f"; reference IRQ 7 acknowledged {min(late):+.1f}..{max(late):+.1f} ms from length/rate"
            if late else ""))
     want_hooks = reference_hooks(trace)
@@ -2088,15 +2210,6 @@ def check(milestone: str, timeout: int, amiga: Path | None, sabotage: str | None
     problems += h.irq.finish(REPO / "tmp/test" / f"irq-monitor-{milestone}{'-' + sabotage if sabotage else ''}.json")
     if h.stopped_at == label:
         problems += check_opl(h, trace)
-    marked = bytearray(64000)  # stored since the last present: still marked (rt_vram_rows)
-    rows = h.mem(h.syms["rt_vram_rows"], 800)
-    for y in range(200):
-        lo, hi = struct.unpack_from(">2H", rows, 4 * y)
-        marked[y * 320 + lo:y * 320 + hi] = b"\1" * max(0, hi - lo)
-    unmarked = outside(h.vram_written, marked)
-    if unmarked:
-        problems.append(f"{len(unmarked)} pixels stored since the last present and not marked, "
-                        f"first x={unmarked[0] % 320} y={unmarked[0] // 320}")
     print(f"frame presents: {h.presents}")
     print(f"hardware interrupts: {h.irq_i} replayed, {len(script['irqs'])} in the reference")
     print(f"VGA status reads: {sum(r[2] for r in h.retrace)} in the reference")

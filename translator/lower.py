@@ -129,9 +129,11 @@ class Ctx:
     manager: bool = False                     # PLINK manager call: return skips `dw id`
     far_return: bool = False                  # `push cs; call near`: the callee returns far
     push_call: bool = False                   # direct near call pushing a continuation (push-calls.csv)
+    far_jump: bool = False                    # UW: a retf that is a far jump (far-jumps.csv)
     jump_return: bool = False                 # indirect near jmp that is a near return (jump-returns.csv)
     program: bool = False                     # program mode (return checks, runtime calls)
     vram: bool = False                        # graphics driver: stores to A000h mark rows (D9)
+    ega: bool = False                         # UW: a video memory site (vga-sites.csv): ES/DS operands may be VGA memory
     ems: bool = False                         # EMS model: ES accesses guarded, DS/SS loads checked
     driver_call: bool = False                 # D9: PLINK thunk jump or far call into the graphics driver
     ret_mismatch: str = "rt_ret_mismatch"     # a return check's mismatch branch (emit.py: local)
@@ -584,7 +586,12 @@ class Lowering:
         if self.c.vram and op not in STRING_OPS:
             for m in mem_dests(i):
                 self.vram_mark(m)
+        ega = self.ega_operand() if self.c.ega else None
+        if ega is not None:
+            self.ega_pre(ega)
         fn()
+        if ega is not None:
+            self.ega_post(ega)
         if "CF" in writes(i)[1] and not self.cf_result:
             self.x_cf = False
         if self.c.code_regions:
@@ -594,6 +601,108 @@ class Lowering:
         self.out, compact_stats = compact(self.out)
         self.stats.update(compact_stats)
         return self.out
+
+    # -- VGA device lowering (from Secret Weapons of the Luftwaffe's EGA device
+    # lowering at b6fbf17): UW's video memory sites (annotations/vga-sites.csv,
+    # Ctx.ega). Their ES/DS operands may address VGA memory (A0000h-AFFFFh);
+    # CS and SS operands never do (code, stack). The model is vga.c. A segment from 9001h to AFFFh
+    # may reach the window: the runtime's rt_ega_* entries then go through the
+    # EGA model (ega.c), with the operand's guest RAM bytes as the bounce:
+    # rt_ega_read8/16 (a0 = the operand's first byte, ea().at(8)) put the
+    # model's read (latches loaded) there before the instruction, which then
+    # runs as lowered; rt_ega_write8/16 pass the bytes it stored to the
+    # model's write logic. A linear address outside the window leaves RAM as
+    # it is. rt_ega_string (d7 = op | width << 8 | rep << 16 | source segment
+    # << 24, 0-3 DS, ES, SS, CS; a0 = the instruction as lowered) runs a whole
+    # string instruction with a possible EGA segment, or, if no element
+    # reaches the window, returns to a0 (the CCR as at entry). They keep every
+    # register (rt_ega_string updates the guest registers as the instruction
+    # does) and the CCR, X included.
+    EGA_STRING = {"movs": 0, "stos": 1, "lods": 2, "cmps": 3, "scas": 4}
+
+    def ega_operand(self):
+        """('string', segments) for a string instruction, (m, read, write) for
+        an ES/DS memory operand, else None."""
+        i = self.i
+        if i.op in STRING_OPS:
+            segs = ["es"] if i.op in ("stos", "scas", "cmps", "movs") else []
+            if i.op in ("movs", "cmps", "lods"):
+                segs.append(i.seg or "ds")
+            return ("string", [s for s in dict.fromkeys(segs) if s in ("es", "ds")])
+        if i.op == "xlat":
+            raise LowerError(f"{i}: VGA site xlat not lowered")
+        mems = [o for o in i.operands if isinstance(o, Mem) and o.seg in ("es", "ds")]
+        if not mems or i.op == "lea":
+            return None
+        m = mems[0]
+        if len(mems) > 1 or m.width not in (8, 16):
+            raise LowerError(f"{i}: VGA site operand form not lowered")
+        write = bool(mem_dests(i))
+        read = not (i.op in ("mov", "pop") and write)
+        if write and i.op == "xchg":
+            r = next(o for o in i.operands if isinstance(o, Reg))
+            if {HALF.get(r.name, (r.name, 0))[0]} & {m.base, m.index}:
+                raise LowerError(f"{i}: VGA write after its address register changes")
+        return (m, read, write)
+
+    def ega_test(self, seg: str, target: str, hit: bool) -> None:
+        """Branch to `target` if `seg` may reach A0000h-AFFFFh (9001h-AFFFh),
+        `hit`, or if it may not. Clobbers d7 and the CCR."""
+        self.e(f"move.w {SEGSLOT[seg]}(a6),d7")
+        self.e("sub.w #$9001,d7")
+        self.e("cmp.w #$1fff,d7")
+        self.e(f"{'bcs' if hit else 'bcc.s'} {target}")
+
+    def ega_call(self, m: Mem, entry: str) -> None:
+        """rt_ega_<entry><width> on `m` if its segment may reach EGA memory."""
+        skip = self.local()
+        self.ega_test(m.seg, skip, hit=False)
+        self.e(f"lea {self.ea(m).at(8)},a0")
+        self.e(f"jsr rt_ega_{entry}{m.width}")
+        self.at(skip)
+
+    def ega_pre(self, ega) -> None:
+        keep = bool(self.c.ccr_in or self.c.x_in)
+        if keep:
+            self.e("move ccr,d6")
+        if ega[0] == "string":
+            i = self.i
+            if not ega[1]:
+                return
+            hit, plain = f"{self.c.label}_ega", f"{self.c.label}_egap"
+            self.ega_end = f"{self.c.label}_egax"
+            for s in ega[1]:
+                self.ega_test(s, hit, hit=True)
+            self.e(f"bra {plain}")
+            rep = 0 if not i.rep else 2 if i.rep == "repne" else 1
+            src = ("ds", "es", "ss", "cs").index(i.seg or "ds")
+            self.cold += [f"{hit}:",
+                          f"\tmove.l #{hx(self.EGA_STRING[i.op] | i.width // 8 << 8 | rep << 16 | src << 24)},d7",
+                          f"\tlea {plain},a0", "\tjsr rt_ega_string"] + (["\tmove d6,ccr"] if keep else []) + [
+                          f"\tbra {self.ega_end}"]
+            self.at(plain)
+        else:
+            m, read, _ = ega
+            if read:
+                self.ega_call(m, "read")
+        if keep:
+            self.e("move d6,ccr")
+        self.stats["VGA operand"] += 1
+
+    def ega_post(self, ega) -> None:
+        if ega[0] == "string":
+            if ega[1]:
+                self.at(self.ega_end)
+            return
+        m, _, write = ega
+        if not write:
+            return
+        keep = bool(self.ccr)
+        if keep:
+            self.e("move ccr,d6")
+        self.ega_call(m, "write")
+        if keep:
+            self.e("move d6,ccr")
 
     # -- EMS model: the frame's pages are copied in on first access (ems.c) --
     def ems_guard(self) -> None:
@@ -2291,6 +2400,14 @@ class Lowering:
             self.pop("d7")
         if i.operands:
             self.sub_const(i.operands[0].value, "d4")
+        if far and self.c.far_jump:
+            # UW: push seg/push off/retf, a far jump: through the far rows, the native
+            # frames untouched (the target's own return finds its caller's)
+            for line in ("moveq #0,d6", "swap d7", "move.w d7,d6", "clr.w d7", "swap d7"):
+                self.e(line)
+            self.e("jmp rt_dispatch_far")
+            self.stats["dispatcher exit"] += 1
+            return
         self.e("rts")
 
     def op_iret(self):

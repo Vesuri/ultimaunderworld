@@ -81,6 +81,28 @@ static void bda_mode(uint8_t mode, uint16_t columns, uint16_t page_size, uint16_
     wr16(BDA_CHAR_H, char_h);
 }
 
+/* UW: the attribute controller's 16 palette registers and the overscan register
+ * (AX=1009h). At launch the reference is in text mode 3: palette 00h-05h, 14h,
+ * 07h, 38h-3Fh (MEASURED: host-m01-title, the AX=1015h reads of each register's
+ * DAC entry), overscan 0 (INFERRED: VGA text mode); mode 13h maps them one to one. */
+static uint8_t attr_palette[17] = {
+    0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x14, 0x07,
+    0x38, 0x39, 0x3a, 0x3b, 0x3c, 0x3d, 0x3e, 0x3f, 0x00,
+};
+
+/* UW: the text mode DAC at launch: the 64 EGA colours, entry bits rgbRGB, 2Ah for
+ * a primary bit and 15h for its secondary (MEASURED: host-m01-title, the 16
+ * AX=1015h answers); entries 64-255 zero (INFERRED; nothing reads them before
+ * mode 13h). */
+void rt_video_init(void)
+{
+    for (int k = 0; k < 64; ++k) {
+        rt_dac[k * 3 + 0] = (uint8_t)((k & 4 ? 0x2a : 0) + (k & 0x20 ? 0x15 : 0));
+        rt_dac[k * 3 + 1] = (uint8_t)((k & 2 ? 0x2a : 0) + (k & 0x10 ? 0x15 : 0));
+        rt_dac[k * 3 + 2] = (uint8_t)((k & 1 ? 0x2a : 0) + (k & 0x08 ? 0x15 : 0));
+    }
+}
+
 static void set_mode(void)
 {
     if (AL(rt_r.ax) != 0x13) {
@@ -90,9 +112,14 @@ static void set_mode(void)
     for (uint32_t a = 0xa0000; a < 0xb0000; ++a) {
         wr8(a, 0);
     }
+    rt_vga_mode();
     for (int k = 0; k < 248 * 3; ++k) {
         rt_dac[k] = default_palette[k];
     }
+    for (int k = 0; k < 16; ++k) {
+        attr_palette[k] = (uint8_t)k;
+    }
+    attr_palette[16] = 0;
 }
 
 /* Changed columns [lo, hi) per row (hi 0: none) over rows [top, bottom);
@@ -184,24 +211,23 @@ static void present(void)
     published = 0;
     ready = 0;
     rt_present_due = 0;
-    if (n && rd8(BDA_MODE) == 0x13) {
-        /* Rows are whole 32-pixel groups and guest memory is reversed at a
-         * long-aligned TOP + 1 (runtime.h): each long, byte-swapped, is four
-         * pixels in guest order. */
-        for (int32_t k = 0; k < n; ++k) {
-            uint32_t w = (uint32_t)(rects[k].x1 - rects[k].x0) / 4;
-            for (uint16_t y = rects[k].y0; y < rects[k].y1; ++y) {
-                uint32_t o = y * 320u + rects[k].x0;
-                const uint32_t *s = (const uint32_t *)rt_span(0xa0000 + o, w * 4);
-                uint32_t *d = frame + o / 4 + w;
-                for (uint32_t c = w; c; --c) {
-                    *--d = __builtin_bswap32(*s++);
-                }
-            }
-        }
+    if (rd8(BDA_MODE) == 0x13 && rt_vga_planes) {
+        /* UW: the displayed page whole, from the VGA planes (vga.c); which
+         * rows changed is not tracked (the presentation is S11a's). */
+        rt_vga_frame((uint8_t *)frame);
+        rects[0] = (struct plat_rect){0, 0, 320, 200};
         rt_pointer_mask((uint8_t *)frame);
-        plat_present((const uint8_t *)frame, rects, n);
+        plat_present((const uint8_t *)frame, rects, 1);
     }
+}
+
+/* UW: the CRTC start written (vga.c): the game flips to the page it drew,
+ * shown at once. */
+void rt_video_start(void)
+{
+    set_busy(1);
+    present();
+    set_busy(0);
 }
 
 #ifdef UW_REPLAY
@@ -355,6 +381,14 @@ void rt_int10(void)
         rt_r.bx = 0x0003;
         rt_r.cx = 0x0f09;
         break;
+    case 0x1a:  /* UW: display combination code: AX=001Ah, BX=0008h (VGA colour
+                 * active, none alternate; MEASURED: host-m01-title) */
+        if (AL(rt_r.ax) != 0x00) {
+            rt_unsupported("video BIOS display combination set", 0x10, 0, 0);
+        }
+        rt_r.ax = 0x001a;
+        rt_r.bx = 0x0008;
+        break;
     case 0x0f:  /* current mode, columns, page */
         rt_r.ax = (uint16_t)(rd8(BDA_COLUMNS) << 8 | rd8(BDA_MODE));
         SET_AH(rt_r.bx, rd8(BDA_PAGE));
@@ -365,6 +399,14 @@ void rt_int10(void)
             plat_palette(rt_dac);
         } else if (AL(rt_r.ax) == 0x17) {
             dac_block(0);
+        } else if (AL(rt_r.ax) == 0x09) {   /* UW: all palette registers and overscan */
+            for (uint32_t k = 0; k < 17; ++k) {
+                wr8(lin(G_ES, (uint16_t)(rt_r.dx + k)), attr_palette[k]);
+            }
+        } else if (AL(rt_r.ax) == 0x15) {   /* UW: one DAC register: DH red, CH green, CL blue */
+            const uint8_t *c = &rt_dac[(uint8_t)rt_r.bx * 3];
+            SET_AH(rt_r.dx, c[0]);
+            rt_r.cx = (uint16_t)(c[1] << 8 | c[2]);
         } else {
             rt_unsupported("video BIOS palette function", 0x10, 0, 0);
         }

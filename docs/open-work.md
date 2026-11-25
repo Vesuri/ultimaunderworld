@@ -11,16 +11,15 @@ checks are green for the current inputs.
 
 - **0.1 pre-alpha** (owner decision 2026-11-25, [design](design.md)): it comes before
   S10 and the rest of S9 and S12. In order:
-  1. host lockstep m00–m05 clean, the host references recorded once, the sync set fixed
-     (`tests/sync-set.csv`);
-  2. the Amiga image running the game live under FS-UAE to the 3D view, then playable;
-  3. play-tested on the host and on one Amiga configuration (a fast CPU, PreLoad on), each
+  1. the Amiga image running the game live under FS-UAE to the 3D view, then playable
+     (the title and the introduction run live from generated code, MEASURED);
+  2. play-tested on the host and on one Amiga configuration (a fast CPU, PreLoad on), each
      loud stop fixed in the translator, annotations or runtime, with a lockstep milestone
      where a fix needs proof: save-game writes, EMS, INT 33h and the keyboard;
-  4. the release ([release](release.md), [whdload](whdload.md); the tooling is imported):
-     the slave's run mode and Fast/Chip measured with MemFree once item 2 runs (both
+  3. the release ([release](release.md), [whdload](whdload.md); the tooling is imported):
+     the slave's run mode and Fast/Chip measured with MemFree once item 1 runs (both
      PROVISIONAL in `whdload/UwSlave.s`), the ReadMe's "What has been checked" true after
-     item 3, then `make release` from a committed tree with its audit.
+     item 2, then `make release` from a committed tree with its audit.
 
   Acceptance: an archive labelled pre-alpha that installs from the owner's floppies and
   plays from the entry into the first level on that one configuration; the release audit
@@ -39,19 +38,15 @@ checks are green for the current inputs.
   Acceptance: m37–m39 in the reference set, their scenes in `reference/scenes.csv` held
   with the player alive, `make test-map` green over the set with them.
 
-- **S9.** P5, the vertical slice: host lockstep from the entry to the 3D view (the synced
-  host references recorded once; `machine.c`'s launch environment, BIOS data area and
-  memory chain and `dos.c`'s game directory re-derived), the Amiga replay to the 3D view
-  drawn by generated code, the IRQ footprint proofs (`test_irq_footprint`, `t-sab-irq`; SBDIG.ADV's IRQ 7 handlers among
-  them, installed by its own vector-table store, [drivers](drivers.md)),
-  lazy EMS pages measured, the first profile on six workloads (standing, walking,
-  turning, combat, inventory, a cut scene) and the cost meter's baseline. The host tests
-  deferred to S9 in [upstream](upstream.md) join `make test`, `test_undefined_flags` with
-  UW's own rows. From S8 ([map](map.md#how-the-translation-covers-it-s8)): the footprint
-  proof back on (`gen.IRQ_PROOF`) once it proves UW's handlers, then the sync set
-  re-fixed and `tests/sync-set.csv` updated before the first long reference; whether the
-  reference's interrupt returns into the scaler and the 3D slot matter in lockstep; the
-  guards' and the cell walk's cost in the profile.
+- **S9.** P5, the vertical slice, after the pre-alpha: host lockstep from the entry to the
+  3D view passes (`make test-host`: m01–m05 against host references recorded once with the
+  sync set of `tests/sync-set.csv`, the footprint proof on, its plants caught). Left: the
+  Amiga replay to the 3D view drawn by generated code, lazy EMS pages measured, the first
+  profile on six workloads (standing, walking, turning, combat, inventory, a cut scene)
+  and the cost meter's baseline; the host tests deferred to S9 in [upstream](upstream.md)
+  into `make test`, `test_undefined_flags` with UW's own rows; WC2's host plants that do
+  not fit UW (`keyon`, `overlay`, `pit`, `stall` at R_0FA8F) adapted; the guards' and the
+  cell walks' cost in the profile.
 
   Acceptance: gate 5.
 

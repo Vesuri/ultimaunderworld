@@ -1,0 +1,84 @@
+Adapted from Wing Commander 2 tools/patches/dosbox-x-wc2-trace.patch at bd4f3566d8e5fe41f941f71039bbf4f322d27b55: replay-ports.csv (UW_REPLAY_PORTS; with the OPL status 228h) and sound.csv (with UW_OPL) for host lockstep.
+--- a/src/misc/uw_trace.cpp
++++ b/src/misc/uw_trace.cpp
+@@ -163,6 +163,22 @@
+ /* OPL log (UW_OPL=1): every AdLib register write (index at 388h, data at
+  * 389h) with the emulated time in ms. */
+ FILE *opl = nullptr;
++/* With UW_OPL also sound.csv (after Wing Commander 2's trace patch): Sound Blaster
++ * DSP (22x) and DMA (00h-0Fh, 83h) accesses with the emulated ms. */
++FILE *sound = nullptr;
++/* UW_REPLAY_PORTS=1 (after Wing Commander 2's trace patch): module reads of the PIT
++ * counter (40h-42h), the VGA input status (3DAh), the OPL status at the Sound Blaster (228h:
++ * its timer flags) and the SB DSP status (22Ch, 22Eh),
++ * run-length coded per service event, which host lockstep replays (tests/host_run.py). */
++FILE *replay_ports = nullptr;
++struct PortRun { uint64_t service = 0; uint16_t port = 0; uint32_t value = 0; uint64_t count = 0; };
++PortRun port_run;
++void FlushPortRun() {
++	if (replay_ports && port_run.count)
++		fprintf(replay_ports, "%llu,0x%04x,0x%02x,%llu\n", (unsigned long long)port_run.service,
++		        port_run.port, port_run.value, (unsigned long long)port_run.count);
++	port_run.count = 0;
++}
+ uint8_t opl_index = 0;
+ /* Call probes (UW_PROBES=MODULE+HEX:N=name,...): at each entry, the emulated
+  * ms and the N stack words above a far return address (probe.csv). */
+@@ -536,6 +552,11 @@
+ 	rep_chunks = nullptr;
+ 	if (events && pclose(events)) LOG_MSG("UW: events.csv.gz pipe failed");
+ 	events = nullptr;
++	if (sound) fclose(sound);
++	sound = nullptr;
++	FlushPortRun();
++	if (replay_ports && fclose(replay_ports)) E_Exit("UW: cannot flush replay-ports.csv");
++	replay_ports = nullptr;
+ 	if (opl) fclose(opl);
+ 	opl = nullptr;
+ 	if (probe_log) fclose(probe_log);
+@@ -642,6 +663,12 @@
+         if (!joystick_ports) E_Exit("UW: cannot open joystick.csv");
+         fputs("service,write,width,value,repeat\n", joystick_ports);
+     }
++    if (const char *v = getenv("UW_REPLAY_PORTS")) {
++        if (strcmp(v, "1")) E_Exit("UW: UW_REPLAY_PORTS must be 1 when set");
++        replay_ports = fopen(Path("replay-ports.csv").c_str(), "w");
++        if (!replay_ports) E_Exit("UW: cannot open replay-ports.csv");
++        fputs("service,port,value,count\n", replay_ports);
++    }
+     if (const char *v = getenv("UW_RETRACE")) {
+         if (strcmp(v, "1")) E_Exit("UW: UW_RETRACE must be 1 when set");
+         retrace_ports = fopen(Path("retrace.csv").c_str(), "w");
+@@ -693,6 +720,9 @@
+ 	if (const char *v = getenv("UW_OPL"); v && *v && strcmp(v, "0") != 0) {
+ 		opl = fopen(Path("opl.csv").c_str(), "w");
+ 		if (opl) fputs("ms,reg,value\n", opl);
++		sound = fopen(Path("sound.csv").c_str(), "w");
++		if (!sound) E_Exit("UW: cannot open sound.csv");
++		fputs("ms,direction,port,value,module,offset\n", sound);
+ 	}
+ 	for (const auto &spec : Split(getenv("UW_PROBES"), ',')) {
+ 		const auto plus = spec.find('+'), colon = spec.find(':'), eq = spec.find('=');
+@@ -1106,7 +1136,22 @@
+ 		else if (port == 0x389)
+ 			fprintf(opl, "%.6f,0x%02x,0x%02x\n", (double)PIC_FullIndex(), opl_index,
+ 			        (unsigned)(value & 0xff));
++	}
++	if (sound && ((port >= 0x222 && port <= 0x227) || (port >= 0x22a && port <= 0x22f) ||
++	              port <= 0x0f || port == 0x83)) {
++		const auto at = CurrentLocation();
++		fprintf(sound, "%.6f,%s,0x%03x,0x%02x,%s,0x%05x\n", (double)PIC_FullIndex(),
++		        write ? "out" : "in", port, (unsigned)(value & 0xff), modules[at.module].name.c_str(),
++		        at.offset);
+ 	}
++	if (replay_ports && !write && ((port >= 0x40 && port <= 0x42) || port == 0x3da || port == 0x228 ||
++	                               port == 0x22c || port == 0x22e) && CurrentLocation().module) {
++		if (port_run.count && (port_run.service != service_events || port_run.port != port ||
++		                       port_run.value != value))
++			FlushPortRun();
++		if (!port_run.count) port_run = PortRun{service_events, (uint16_t)port, value, 0};
++		++port_run.count;
++	}
+ }
+ 
+ void UW_DosOpen(const char *name, const bool ok, const uint16_t handle, const uint8_t mode) {

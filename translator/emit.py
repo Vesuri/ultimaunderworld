@@ -54,7 +54,7 @@ TERMINAL = {"jmp", "jmpf", "ret", "retf", "iret", "hlt"}
 RUNTIME = ("rt_int", "rt_irq", "rt_fault", "rt_halt", "rt_trap", "rt_in8", "rt_in16", "rt_out8", "rt_out16",
            "rt_ret_mismatch", "rt_ret_far_mismatch", "rt_dispatch_near", "rt_dispatch_far", "rt_stop_unknown",
            "rt_vram_mark", "rt_vdrv_depth", "rt_vdrv_return", "rt_irq_pending", "rt_ems_es", "rt_ems_seg",
-           "rt_irq_hold")
+           "rt_irq_hold", "rt_ega_read8", "rt_ega_read16", "rt_ega_write8", "rt_ega_write16", "rt_ega_string")
 # G3 native replacements (annotations/hle.csv): runtime service rt_hle_<service>
 # at a range's first instruction; NE skips the range to the instruction after
 # `last`, EQ runs the guest code. `args`: up to two guest word registers, in
@@ -463,6 +463,14 @@ class Program:
             i = self.units[mod].insns.get(off) if mod in self.units else None
             if i is None or i.op != "jmp" or isinstance(i.operands[0], Rel):
                 raise LowerError(f"jump-returns.csv: {mod}+{off:05X} is no indirect near jmp")
+        # UW: RETFs that are far jumps (far-jumps.csv)
+        self.far_jumps = {(r["module"], int(r["offset"], 16)) for r in image.rows("far-jumps.csv")}
+        for mod, off in self.far_jumps:
+            i = self.units[mod].insns.get(off) if mod in self.units else None
+            if i is None or i.op != "retf" or i.operands:
+                raise LowerError(f"far-jumps.csv: {mod}+{off:05X} is no retf")
+        # UW: the video memory sites (vga-sites.csv): the VGA device lowering
+        self.vga_sites = {(r["module"], int(r["offset"], 16)) for r in image.rows("vga-sites.csv")}
         # near calls that push a continuation the callee consumes (push-calls.csv)
         self.push_calls = {(r["module"], int(r["offset"], 16)) for r in image.rows("push-calls.csv")}
         for mod, off in self.push_calls:
@@ -563,6 +571,11 @@ class Program:
         walks = {k: v for k, v in image.walk_forms().items() if k[0] in image.SCOPE}
         self.smc_forms = {k: v for k, v in walks.items() if set(v) <= set(smc.FORMS)}
         self.smc_cells = {k: v for k, v in walks.items() if k not in self.smc_forms}
+        for mod, off in self.vga_sites:
+            u = self.units.get(mod)
+            if u is None or (off not in u.insns and not any(
+                    m == mod and lo <= off <= hi for m, lo, hi in list(self.smc_cells) + list(self.smc_guard))):
+                raise LowerError(f"vga-sites.csv: {mod}+{off:05X} is no instruction or self-modified cell")
         self.smc_operands = {(r["module"], int(r["first"], 16), int(r["last"], 16))
                              for r in image.rows("self-modifying.csv")
                              if r["kind"] == "operand" and r["module"] in image.SCOPE}
@@ -746,7 +759,9 @@ class Program:
                 s: list = []
                 op = i.op
                 t = i.operands[0] if i.operands else None
-                if op in ("ret", "retf") or n in self.jump_returns:
+                if n in self.far_jumps:
+                    s = [UNKNOWN]   # a far jump through the far rows
+                elif op in ("ret", "retf") or n in self.jump_returns:
                     s = [RET]
                 elif op in ("iret", "hlt"):
                     s = []
@@ -819,13 +834,15 @@ class Program:
 
     def is_ret(self, n) -> bool:
         """A return: RET, RETF or a near return by jump (jump-returns.csv)."""
-        return self.node_insn(n).op in ("ret", "retf") or n in self.jump_returns
+        return (self.node_insn(n).op in ("ret", "retf") and n not in self.far_jumps) \
+            or n in self.jump_returns
 
     def dispatch_key(self, n) -> int | None:
         """The rows an unresolved transfer at n may reach through the runtime
         table: a near one looks up its own CS (the link CS), a far one any far
         row (None)."""
-        return None if self.node_insn(n).op in ("jmpf", "callf") else self.units[n[0]].cs[n[1]]
+        return None if self.node_insn(n).op in ("jmpf", "callf") or n in self.far_jumps \
+            else self.units[n[0]].cs[n[1]]
 
     def returns(self) -> None:
         """ret node -> the return sites it can continue at."""
@@ -1052,10 +1069,47 @@ class Program:
             seg = (o.stub >> 4) if o is not None else u.cs[off] + DRIVER_SEG.get(mod, 0)
             out.append((seg, u.ip_of(off), self.ovl_id[o.stub] if o is not None else 0,
                         int((mod, off) in self.far_rows), label(mod, off)))
+        out += self.alias_rows()
         for o in self.ovls:
             out.append((o.stub >> 4, 0, 0, 1, cell_label(o, None)))
             out += [(o.stub >> 4, 0x20 + 5 * k, 0, 1, cell_label(o, k)) for k in range(len(o.entries))]
         return [(f"LOADSEG+{hx(seg)}", ip, oid, far, lab) for seg, ip, oid, far, lab in sorted(out)]
+
+    def alias_rows(self) -> list[tuple[int, int, int, int, str]]:
+        """UW (S9a): annotations/far-aliases.csv: a far entry the program reaches through
+        another segment than the one its code is translated under (a far pointer naming it
+        by an earlier segment base) gets a second dispatch row to the same code. Allowed
+        only where that code cannot tell the CS apart: its instructions up to the first
+        retf, iret or direct far jmp read no CS (no CS override or operand), push no
+        return address and take no near transfer."""
+        out = []
+        for r in image.rows("far-aliases.csv"):
+            mod, off, cs = r["module"], int(r["offset"], 16), int(r["cs"], 16)
+            u = self.units.get(mod)
+            if u is None:
+                continue
+            if off not in u.insns or self.overlay(mod, off) is not None:
+                raise LowerError(f"far-aliases.csv: {mod}+{off:05X} is no root or driver instruction")
+            ip = u.module.to_link(off) - cs * 16
+            if not 0 <= ip <= 0xFFFF or cs == u.cs[off]:
+                raise LowerError(f"far-aliases.csv: {mod}+{off:05X} is not in segment {cs:04X} "
+                                 f"or is its own ({u.cs[off]:04X})")
+            at = off
+            while True:
+                i = u.insns.get(at)
+                if i is None:
+                    raise LowerError(f"far-aliases.csv: {mod}+{off:05X} runs into no instruction")
+                if i.seg == "cs" or any(getattr(o, "name", None) == "cs" or getattr(o, "seg", None) == "cs"
+                                        for o in i.operands):
+                    raise LowerError(f"far-aliases.csv: {mod}+{at:05X} reads CS")
+                if i.op in ("retf", "iret") or (i.op == "jmpf" and not any(isinstance(o, Mem) for o in i.operands)):
+                    break
+                if i.op in ("call", "callf", "int", "into", "ret", "jmp", "jmpf", "jcc", "loop", "loope",
+                            "loopne", "jcxz", "hlt") or i.op.startswith("push") and "cs" in str(i):
+                    raise LowerError(f"far-aliases.csv: {mod}+{at:05X}: {i} under another CS")
+                at += i.size
+            out.append((cs + DRIVER_SEG.get(mod, 0), ip, 0, 1, label(mod, off)))
+        return out
 
     def program_text(self, files: list[str]) -> str:
         """Assembly root of the Amiga/host link: equates, runtime imports, the module
@@ -1213,10 +1267,11 @@ class Program:
                                             for lo, hi in smc_t)),
                    code_regions=() if slot else self.code_regions(cs), seg_limit=self.smc_limit,
                    seg_repeat=label(mod, off) in self.seg_repeat,
-                   program=True, vram=mod in VRAM_MODULES, ems=True,
+                   program=True, vram=mod in VRAM_MODULES, ems=True, ega=(mod, off) in self.vga_sites,
                    far_return=i.op == "call" and (mod, off) in self.far_calls,
                    jump_return=(mod, off) in self.jump_returns,
                    push_call=(mod, off) in self.push_calls,
+                   far_jump=(mod, off) in self.far_jumps,
                    driver_call=(mod == M.ROOT and off in self.driver_jumps) or (mod, off) in self.driver_calls,
                    ret_mismatch=RM,
                    far_ret_mismatch=RMF,
@@ -1343,15 +1398,17 @@ class Program:
             if ((mod, o) in self.hle or (mod, o) in self.hle_resumes or (mod, o) in self.entry_of) \
                     and lw.ccr_only:
                 raise LowerError(f"{mod}+{o:05X}: HLE hook where the CCR holds live flags")
-            if (mod, o) in self.guard_nodes:   # before a poll point's test (its stub returns past it)
+            if (mod, o) in self.loop_heads:
+                visit(o)
+            if (mod, o) in self.guard_nodes:   # after a poll point's test: every form polls
+                # (UW.EXE+7016: the reference took IRQ0 there in its 29C0 form, MEASURED
+                # m05 host lockstep), and the stub's return to `_np` re-reads the form.
                 if comp is not None or lw.ccr_only:
                     raise LowerError(f"{mod}+{o:05X}: a guarded region in a copy or with live "
                                      "flags in the CCR")
                 hot, cold = self.guard_text(mod, o, stats)
                 lines += hot
                 stubs += cold
-            if (mod, o) in self.loop_heads:
-                visit(o)
             if (mod, o) in self.held:   # the CIA tick waits across it (st/sf keep the CCR)
                 from .irq import hold_span
                 k = hold_span(lw.out)
@@ -1509,7 +1566,8 @@ class Program:
             spans = [(lo + p, lo + p + n - 1) for p, n in image.form_operands(form)]
             if spans:
                 i = self.rt_operands(mod, lo, dataclasses.replace(i, raw=code), spans)
-            ctx = dataclasses.replace(self.ctx(mod, lo, stats, insn=i), label=f"{lab}{k}f")
+            ctx = dataclasses.replace(self.ctx(mod, lo, stats, insn=i), label=f"{lab}{k}f",
+                                      ega=any(m == mod and lo <= o <= hi for m, o in self.vga_sites))
             lw, = plan([i], [set(ALL)], {0}, lambda _: ctx, program=True)
             cold += lw.out + lw.cold
             stats.update(lw.stats)
@@ -1546,6 +1604,7 @@ class Program:
                 i = dataclasses.replace(i, operands=i.operands[:-1] + (
                     RtImm(o.width, f"{wl}_imm", 1, i.width == 16),))
             ctx = dataclasses.replace(self.ctx(mod, lo, stats, insn=i), label=f"{wl}_c{k}",
+                                      ega=any(m == mod and lo <= o <= hi for m, o in self.vga_sites),
                                       reloc=frozenset(), code_regions=())
             lw, = plan([i], [set(ALL)], {0}, lambda _: ctx, program=True)
             if lw.ccr_only:

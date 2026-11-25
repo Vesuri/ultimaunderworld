@@ -18,8 +18,9 @@ extern uint8_t *rt_guest;          /* a6: TOP, guest linear 0 (reversed); state 
 
 #define RT_GUEST_BYTES 0x110000u   /* 1 MiB + HMA (A20 on) */
 #define RT_STATE_BYTES 16u
-/* EMS logical pages after guest RAM (ems.c); reference: 16 KiB pages, memsize = 4 */
-#define RT_EMS_PAGES 0x00a4u
+/* EMS logical pages after guest RAM (ems.c); reference: 16 KiB pages, memsize = 4 and
+ * no XMS: 188 free at the entry (MEASURED: host-m01-title, INT 67h AH=42h BX = DX = 00BCh) */
+#define RT_EMS_PAGES 0x00bcu
 #define RT_EMS_PAGE 0x4000u
 #define RT_EMS_BYTES (RT_EMS_PAGES * RT_EMS_PAGE)
 
@@ -158,6 +159,7 @@ void rt_int10(void);
 extern uint8_t rt_dac[768];      /* video.c: 6-bit R, G, B */
 void rt_dac_out(uint16_t port, uint8_t v);  /* video.c: ports 3C7h-3C9h */
 uint8_t rt_dac_in(void);
+void rt_video_init(void);          /* video.c: the launch's text mode palette */
 /* video.c: set to 1 (with RT_RAISE_IRQ) at each vertical blank by a platform
  * without a field task (rt_video_refresh at the next poll point; the host);
  * a published frame's changed rows are presented at the game's mouse poll,
@@ -167,6 +169,25 @@ extern volatile uint8_t rt_present_due;
 void rt_video_refresh(void);
 void rt_video_frame(void);      /* INT 33h AX=3: the game's frame boundary */
 void rt_video_flush(void);      /* diagnostic replay only (UW_REPLAY): pending rows shown */
+void rt_video_start(void);      /* vga.c: the CRTC start address written (a page flip) */
+/* UW: the VGA (vga.c). rt_vga_planes: 4 x 64 KiB, plane p at p << 16 (allocated
+ * at the mode set); rt_vga_regs as tests/host_run.py reads them (VGA_REGS). */
+struct rt_vga_regs {
+    uint8_t seq_index, map_mask, memory_mode, gc_index, set_reset, enable_set_reset,
+            color_compare, data_rotate, read_map, mode, misc, color_dont_care, bit_mask;
+    uint8_t crtc_index, max_scan, underline, mode_control, pad;
+    uint16_t start;
+    uint8_t latch[4];
+};
+extern uint8_t *rt_vga_planes;
+extern struct rt_vga_regs rt_vga_regs;
+void rt_vga_mode(void);
+int rt_vga_out(uint32_t port, uint32_t value, uint32_t width);
+int rt_vga_in(uint32_t port);
+void rt_vga_frame(uint8_t *out);
+void rt_ega_read_c(uint32_t a, uint32_t n);
+void rt_ega_write_c(uint32_t a, uint32_t n);
+int rt_ega_string_c(uint32_t descriptor);
 /* Production platforms with a vertical blank counter (rt_fields) set
  * rt_frame_cap: the frame boundary returns at most once per field, so each
  * frame takes at least one field of mouse motion (translator-design D9). Sync
@@ -217,6 +238,13 @@ void rt_irq_interrupt(void);
 extern volatile uint32_t rt_irq7_runs;
 int rt_irq7_ready(void);
 void rt_irq7_interrupt(void);
+/* The DSP's IRQ 7 line in production (as X-Wing's d4c6f34, DERIVED from DOSBox-X):
+ * raised by the platform's block timer at the block's end, taken while the PIC
+ * leaves IRQ 7 unmasked, latched while it masks it (SBDIG.ADV's stop masks it under
+ * CLI, +03FA, and its next block start unmasks it, +03E5), lowered by a 22Eh read
+ * (ports.c) or the delivery. Lockstep posts the reference's IRQ 7 instead. */
+extern volatile uint8_t rt_irq7_line;
+int rt_pic_masked(uint8_t irq);
 void rt_irq_abort(void) __attribute__((noreturn));
 /* IRQ0 entry (rt_entry.s rt_irq_async, docs/irq-plan.md I4): the guest handler
  * of IVT 08h runs on a private guest stack, below a frame whose CS:IP is this
@@ -259,6 +287,10 @@ extern volatile uint8_t rt_key_tail;
 void rt_input_init(void);
 void rt_keyboard_irq(uint16_t cs, uint16_t ip);
 void rt_keyboard_drain(uint16_t cs, uint16_t ip);
+/* UW: IRQ 1 to the program's own INT 09h handler (UW.EXE+209xx reads 60h): the
+ * next event's byte latched in the keyboard controller first (ports.c) */
+void rt_keyboard_latch(uint16_t cs, uint16_t ip);
+void rt_kbc_latch(uint8_t v);
 /* The BIOS INT 09h's call of a guest INT 15h keyboard intercept (machine.c,
  * rt_entry.s rt_key_hook): the interrupted CS:IP and the scan code in, AL and
  * CF out; the handler runs as a hardware interrupt's (rt_irq0_running). */

@@ -57,9 +57,15 @@ context counts. Runtime classes are only located at run time (I3). A sync access
 handler-written byte must lower to one 68k instruction that touches memory, or to
 straight-line code the emitter runs under rt_irq_hold (Proof.held, irq-hold.csv), and
 no compute row may contain a sync access, else Violation; main writes of bounded
-variables are checked by I3 at every handler entry.
+variables are checked by I3 whenever a handler reads them.
 Output build/gen/irq-footprint.csv: kind (mem, port, if, hook, runtime, exit, extent,
-stack, sync), class, first, last, access, where.
+stack, save, stale, sync), class, first, last, access, where.
+
+UW additions: the runtime's port answers (PORT_IN), listed vectors through segment 0
+(IVT), flags of interrupted state an error only where read, a computed paragraph in a
+segment register an error only where used, constant-address stores that set memory
+facts, and private stacks (STACKS) with the interrupted SS:SP saved in module memory
+(SAVE; `save` rows, whose bytes host lockstep does not compare).
 """
 
 from __future__ import annotations
@@ -76,12 +82,98 @@ from .sem import lift
 
 M = image.M
 # Ports the handlers may touch (MEASURED in the traces, external-surface.md): the PIC
-# EOI, STRAX's OPL writes and its delay loop's PIT counter reads, and the IRQ 7
-# handler's Sound Blaster DSP and DMA channel 1 programming
-PORTS = {0x20: "PIC EOI", 0x40: "PIT counter 0", 0x43: "PIT control", 0x388: "OPL index",
-         0x389: "OPL data", 0x22A: "SB DSP read", 0x22C: "SB DSP write", 0x22E: "SB DSP status",
+# EOI and masks, the PIT, the OPL at the Sound Blaster, and SBDIG.ADV's DSP and DMA
+# channel 1 programming (its DSP ports, IRQ and channel through irq-bounds.csv)
+PORTS = {0x20: "PIC EOI", 0x21: "PIC mask", 0xA1: "PIC mask (second)", 0x40: "PIT counter 0",
+         0x60: "keyboard data", 0x61: "keyboard acknowledge (port B)", 0x64: "keyboard status",
+         0x43: "PIT control", 0x228: "OPL index", 0x229: "OPL data", 0x226: "SB DSP reset",
+         0x22A: "SB DSP read", 0x22C: "SB DSP write", 0x22E: "SB DSP status",
          0x02: "DMA address 1", 0x03: "DMA count 1", 0x0A: "DMA mask", 0x0B: "DMA mode",
          0x0C: "DMA flip-flop", 0x83: "DMA page 1"}
+OPL_PORTS = (0x228, 0x229)
+# UW: what the runtime's device model answers (DERIVED from src/runtime/ports.c dsp_in):
+# the DSP write status 22Ch always reads 2Ah, ready for a byte, so SBDIG.ADV's write
+# timeout (+01A5, +01BB; its PIT beep and DSP reset, never traced) cannot run
+PORT_IN = {0x22C: 0x2A}
+# UW: interrupt vector table entries a handler may access through segment 0 (offsets
+# first..last): SBDIG.ADV's IRQ 7 handler restores vector 0Fh at +0449 and its probe
+# saves and sets it at +03B3 (the IRQ in 843D:00F5, irq-bounds.csv)
+IVT = {(0x3C, 0x3F): "INT 0Fh, SBDIG.ADV's IRQ 7 vector"}
+# UW: private stacks a handler switches to (`mov ss,<class>` then `mov sp,imm`): class ->
+# (lowest byte, top). The INT 08h handler saves SS:SP at 2142:03B4 (+21846), runs its
+# timer clients on 2142:01B4..03B3 and restores SS:SP from the save (+218CA); 'Test' at
+# 01B0h below it (the image's; no store addresses it, DERIVED) is its canary (+218EA).
+# Offsets on one are ('sp', PRIV + offset); its bytes are handler-written memory.
+STACKS = {"2142": (0x1B4, 0x3B4)}
+PRIV = -0x100000
+# UW: a constant-address store of the interrupted SS or SP to a module class is a save,
+# kept (as a slot SAVE - k) across calls; a load of it gives the value back, a store
+# that may meet it kills it, and any other handler write of its bytes is an error
+SAVE = -(1 << 40)
+_SAVES: dict = {}
+
+
+# UW: the sound drivers' call gate (UW.EXE+21812, far-jumps.csv +21828): entered with
+# the AIL function number in AX, it looks the number up in the driver's function table
+# and jumps there by push dx/push ax/retf. The proof takes AX at the entry (kept in
+# GATE_SLOT) and jumps to that function in each driver's table (DERIVED: the tables in
+# the images, uw_model.driver_table; no store in a driver addresses its table)
+GATES = {("UW.EXE", 0x21812): ("UW.EXE", 0x21828)}
+GATE_DRIVERS = ("SBFM.ADV", "SBDIG.ADV")
+GATE_SLOT = SAVE - (1 << 20)
+
+
+def gate_targets(prog, fn: int) -> list[tuple[str, int]]:
+    return [(m, off) for m in GATE_DRIVERS if m in prog.units
+            for f, off in M.driver_table(prog.units[m].module.data) if f == fn]
+
+
+# UW: the drivers' far pointer advance (SBFM.ADV+02B3D..+02B6F and 11 more): `mov R,DS|ES`,
+# the paragraph shifted into CX:R, offset and a 32-bit count added, shifted back and
+# loaded by `mov DS|ES,R`: the new segment is the old one's classes a forward paragraph
+# step (any; the monitor checks every access, I3)
+IDIOM_SLOT = SAVE - (1 << 21)
+
+
+def advance_idioms(prog) -> dict:
+    """end node (`mov DS|ES,R`) -> start node (`mov R,DS|ES`), straight-line code."""
+    out = {}
+    for mod, u in prog.units.items():
+        offs = sorted(u.insns)
+        for k, off in enumerate(offs):
+            i = u.insns[off]
+            if i.op != "mov" or not (isinstance(i.operands[0], Reg) and i.operands[0].name in ("ds", "es")
+                                     and isinstance(i.operands[1], Reg)):
+                continue
+            r = i.operands[1].name
+            prev = [u.insns[o] for o in offs[max(0, k - 8):k]]
+            if sum(1 for j in prev if j.op == "rcr" and j.operands[0] == Reg(r)) != 4:
+                continue
+            for b in range(k - 1, max(-1, k - 45), -1):
+                j = u.insns[offs[b]]
+                if j.op in ("jmp", "jcc", "call", "callf", "jmpf", "ret", "retf", "iret", "int", "loop",
+                            "jcxz"):
+                    break
+                if j.op == "mov" and j.operands[0] == Reg(r) and isinstance(j.operands[1], Reg) and \
+                        j.operands[1].name in ("ds", "es"):
+                    out[(mod, off)] = (mod, offs[b])
+                    break
+    return out
+
+
+def save_key(cls: str, a: int, w: int) -> int:
+    if (cls, a, w) not in _SAVES:
+        _SAVES[(cls, a, w)] = SAVE - len(_SAVES)
+    return _SAVES[(cls, a, w)]
+
+
+def private(d) -> bool:
+    return PRIV <= d < PRIV + 0x10000
+
+
+def stack_seg(seg) -> bool:
+    """SS as the interrupted stack's or a listed private stack's class."""
+    return seg == ("e", "ss") or (seg[0] == "s" and len(seg[1]) == 1 and next(iter(seg[1])) in STACKS)
 NULL_CLASS = "abs:0000"   # EMS resolver's failure result 0000:0000 (WC2.EXE+15831 paths)
 BIOS_TICK = ("abs:0040", 0x6C, 0x70)  # rt_bios_int08: tick dword, midnight byte (0040:006C)
 BIOS_ENTRY = ("-", 0xFFEA5)          # indirect.csv target of the chain (F000:FEA5)
@@ -112,7 +204,7 @@ STATES = 400_000                     # handler states (context, instruction, sig
 WINDOW = 0x40                        # caller stack bytes above a callee's return address it sees
 TH_SPAN = 0x200                      # bytes around a loop head whose compare constants bound widening
 SELF_DEPTH = 3                       # nested contexts of a function calling itself
-CTX_LIMIT = 8                        # exact input contexts per function before one joined one
+CTX_LIMIT = 16                       # exact input contexts per function before one joined one
 REGS = ("ax", "bx", "cx", "dx", "si", "di", "bp", "sp", "cs", "ds", "es", "ss", "flagsx")
 HALF = {"al": ("ax", 0), "ah": ("ax", 1), "bl": ("bx", 0), "bh": ("bx", 1),
         "cl": ("cx", 0), "ch": ("cx", 1), "dl": ("dx", 0), "dh": ("dx", 1)}
@@ -131,7 +223,7 @@ def bounds() -> dict[tuple[str, int, int], tuple[int, int, int]]:
     takes the bound."""
     out = {}
     for r in image.rows("irq-bounds.csv"):
-        if r["variable"] == "*":
+        if r["variable"] == "*" or r["width"] in ("*", "far"):
             continue
         first, _, last = r["variable"].partition("-")
         w = int(r["width"])
@@ -149,6 +241,65 @@ def bound_of(rows, cls, a, b, w):
                 (w == 8 or a == first):
             return lo, hi
     return None
+
+
+def segs() -> list[tuple[str, int, int, str]]:
+    """UW: irq-segs.csv: (class, first, last, segment class): the words at
+    class:first..last a handler loads as segments hold that class (host runs check
+    them whenever a handler reads them, I3, as bounds of its paragraph)."""
+    return [(r["class"], int(r["first"], 16), int(r["last"], 16), r["segment"])
+            for r in image.rows("irq-segs.csv")]
+
+
+def seg_rows(rows, cls, a, b):
+    """UW: the segment classes irq-segs.csv rows give a word load of cls bytes a..b:
+    the classes of the contiguous rows covering it, but `none` (a word no handler
+    access goes through); None: not covered."""
+    got, at = set(), a
+    for c, f, last, sc in sorted(rows):
+        if c == cls and f <= at <= last:
+            if sc != "none":
+                got.add(sc)
+            at = last + 1
+            if at > b:
+                return got or None
+    return None
+
+
+def stale() -> dict[tuple[str, int], tuple[int, int, int]]:
+    """UW: irq-stale.csv: (module, offset) -> (width, lo, hi): a read of a private stack
+    word the handler's path may not have written (an earlier handler run's word: the
+    private stacks are the handlers' own), bounded (host runs check the value read and
+    that no main code writes a private stack, I3)."""
+    out = {}
+    for r in image.rows("irq-stale.csv"):
+        mod, _, off = r["site"].partition("+")
+        out[(mod, int(off, 16))] = (int(r["width"]), int(r["lo"], 16), int(r["hi"], 16))
+    return out
+
+
+def tables() -> dict[str, list[tuple[int, int]]]:
+    """UW: class -> [(first, last)]: tables (irq-bounds.csv width `*`, variable
+    `first-last`) a handler access starting inside stays in (clamped; I3 checks)."""
+    out = defaultdict(list)
+    for r in image.rows("irq-bounds.csv"):
+        if r["width"] in ("*", "far"):
+            first, _, last = r["variable"].partition("-")
+            out[r["class"]].append((int(first, 16), int(last, 16)))
+    return out
+
+
+def far_tables() -> dict[str, list[tuple[int, int, int, int]]]:
+    """UW: class -> [(first, last, lo, hi)]: tables of far pointers (irq-bounds.csv width
+    `far`; clamped as tables) whose offset words hold lo..hi: a word load at an element's
+    offset (its range starting at first + 4k) takes the bound (I3 checks the offsets at each
+    handler read, and each listed load's element phase)."""
+    out = defaultdict(list)
+    for r in image.rows("irq-bounds.csv"):
+        if r["width"] == "far":
+            first, _, last = r["variable"].partition("-")
+            out[r["class"]].append((int(first, 16), int(last, 16), int(r["lo"], 16), int(r["hi"], 16)))
+    return out
 
 
 def extents() -> dict[str, tuple[int, int]]:
@@ -188,8 +339,8 @@ def runtime_class(cls, a, b) -> str:
 
 
 def runtime_words(name):
-    """(class, a, b) of a runtime class name, else None."""
-    m = re.fullmatch(r"\[([0-9A-F]{4}|abs:[0-9A-F]{4}):([0-9A-F]{4})-([0-9A-F]{4})\]", name)
+    """(class, a, b) of a runtime class name (UW: the class itself one, nested), else None."""
+    m = re.fullmatch(r"\[([0-9A-F]{4}|abs:[0-9A-F]{4}|\[.*\]):([0-9A-F]{4})-([0-9A-F]{4})\]", name)
     return (m.group(1), int(m.group(2), 16), int(m.group(3), 16)) if m else None
 
 
@@ -529,6 +680,10 @@ class Footprint:
     runtime: dict = field(default_factory=lambda: defaultdict(set))
     clamped: dict = field(default_factory=lambda: defaultdict(set))   # class -> sites (extents)
     pointers: dict = field(default_factory=lambda: defaultdict(set))  # (cls, var) -> far targets
+    saves: dict = field(default_factory=lambda: defaultdict(set))     # UW: (cls, lo, hi) -> save sites
+    kept: dict = field(default_factory=lambda: defaultdict(set))      # UW: (cls, lo, hi) -> return sites
+    stale: dict = field(default_factory=dict)                         # UW: site -> (w, lo, hi)
+    body: set = field(default_factory=set)                            # UW: handler-body instructions
     depth: int = 0
     nodes: set = field(default_factory=set)
     errors: list = field(default_factory=list)
@@ -556,23 +711,49 @@ def thaw(st):
                  dict(slots))
 
 
+def bytewise(sa, sb):
+    """UW: a word slot on one path where the other holds its bytes (UW.EXE+1D9BD's
+    byte locals across calls): split into its bytes, so the join keeps them."""
+    for d in sorted(set(sa) | set(sb)):
+        for x, y in ((sa, sb), (sb, sa)):
+            if d in x and x[d][0] == 16 and (y.get(d, (0,))[0] == 8 or y.get(d + 1, (0,))[0] == 8):
+                v = x.pop(d)[1]
+                if caller_word(v):      # a caller's word: its bytes, each still the caller's
+                    x[d], x[d + 1] = ((8, ("in", ("slot", v[1][1] + k), split(v[2], k))) for k in (0, 1))
+                else:
+                    x[d], x[d + 1] = (8, split(v, 0)), (8, split(v, 1))
+    return sa, sb
+
+
+def byte_of(v, k):
+    """Byte k of a stack word, a caller's word's byte still its caller's."""
+    if caller_word(v):
+        return ("in", ("slot", v[1][1] + k), split(v[2], k))
+    return split(v, k)
+
+
+def caller_word(v):
+    """An input marker of a caller's stack word (unchanged on this path)."""
+    return v[0] == "in" and not isinstance(v[1], str)
+
+
 def join_states(a, b):
     regs = tuple(join(x, y) for x, y in zip(a[0], b[0]))
     flags = tuple(join_flag(x, y) for x, y in zip(a[1], b[1]))
-    sa, sb = dict(a[2]), dict(b[2])
-    slots = tuple((d, (wa, join(va, sb[d][1]))) for d, (wa, va) in a[2]
+    sa, sb = bytewise(dict(a[2]), dict(b[2]))
+    slots = tuple((d, (wa, join(va, sb[d][1]))) for d, (wa, va) in sorted(sa.items())
                   if d in sb and sb[d][0] == wa)
     # a caller's word unchanged on one path, absent on the other (callers of a
     # joined context differ): still the caller's on return, unreadable here
     one = [(d, sa.get(d) or sb[d]) for d in sorted(sa.keys() ^ sb.keys())]
-    slots += tuple((d, (w, ("in", v[1], X))) for d, (w, v) in one
-                   if v[0] == "in" and not isinstance(v[1], str))
+    slots += tuple((d, (w, ("in", v[1], X))) for d, (w, v) in one if caller_word(v))
     slots = tuple(sorted(slots))
     return regs, flags, slots
 
 
 SIG = tuple(REGS.index(r) for r in ("sp", "bp", "ds"))
 UNROLL = 0x10                        # leaf loops counted to below this run unrolled
+DEC_UNROLL = 0x40                    # UW: a counter kept apart up to this constant
 
 
 def signature(s):
@@ -603,6 +784,13 @@ class Handler:
         self.code_cls = code_class(prog, entry)
         self.bounds = bounds()
         self.extents = extents()
+        self.tables = tables()
+        self.far_rows = far_tables()
+        self.seg_half, self.load_half = set(), 0
+        self.idioms = advance_idioms(prog)
+        self.idiom_starts = set(self.idioms.values())
+        self.segs = segs()
+        self.stale = stale()
         self.fp = Footprint()
         self.stops = stops()
         self.far = {}
@@ -649,6 +837,7 @@ class Handler:
         self.grown: set = set()                 # contexts whose writes grew: their returns re-run
         self.count = 0
         self.inputs: Counter = Counter()        # function entry -> exact input contexts
+        self.joined_consts: Counter = Counter()  # UW: function entry -> joined contexts split by constants
         self.add(root, self.entry, start)
         while self.work:
             key = self.work.pop()
@@ -673,7 +862,7 @@ class Handler:
         sig = signature(ns)
         for k in self.unrolled(n):      # a counted leaf loop: one state per count
             v = raw(ns[0][k])
-            sig += (v if v[0] == "c" else None,)
+            sig += (v if v[0] == "c" and (v[1] & 0xFFFF) <= DEC_UNROLL else None,)
         if len(have) >= SIGNATURES and sig not in have:
             sig = None      # too many: one joined state
             if None not in have:
@@ -713,7 +902,7 @@ class Handler:
             self._unroll = defaultdict(tuple)
             for m, ss in self.prog.succ.items():
                 i = self.prog.node_insn(m)
-                if i.op != "jcc":
+                if i.op not in ("jcc", "loop"):
                     continue
                 for h in ss:
                     if not (isinstance(h, tuple) and h[0] == m[0] and h[1] <= m[1]):
@@ -721,16 +910,29 @@ class Handler:
                     u = self.prog.units[m[0]]
                     body = [o for o in u.insns if h[1] <= o <= m[1]]
                     j = self.prog.node_insn(self._prev[m]) if self.preds_ok(m) else None
-                    if j is None or j.op != "cmp" or not isinstance(j.operands[0], Reg) or \
-                            j.operands[0].name not in ("si", "di", "cx", "bx") or \
-                            not isinstance(j.operands[1], Imm) or \
-                            not 0 < j.operands[1].value & 0xFFFF <= UNROLL:
+                    # UW: also `dec R; jne` (SBDIG.ADV+019B's DSP poll, SI from 14h), kept
+                    # apart while the counter is a constant up to DEC_UNROLL (add)
+                    dec = j is not None and j.op == "dec" and i.op == "jcc" and i.cc == "ne" and \
+                        isinstance(j.operands[0], Reg) and j.operands[0].name in ("si", "di", "cx", "bx")
+                    # UW: and LOOP (CX; SBFM.ADV+030D5's FOR-loop stack search from 4)
+                    if i.op == "loop":
+                        k = REGS.index("cx")
+                    elif not dec and (j is None or j.op != "cmp" or not isinstance(j.operands[0], Reg) or
+                                    j.operands[0].name not in ("si", "di", "cx", "bx") or
+                                    not isinstance(j.operands[1], Imm) or
+                                    not 0 < j.operands[1].value & 0xFFFF <= UNROLL):
                         continue
-                    if any(u.insns[o].op in ("call", "callf", "int", "jmpf") or
+                    else:
+                        k = REGS.index(j.operands[0].name)
+                    # UW: a counted `cmp R,imm` loop may call direct near functions
+                    # (SBFM.ADV+03F48: nine OPL writes through +026DD, BX moving 10h a pass)
+                    near_ok = not dec and i.op != "loop"
+                    if any(u.insns[o].op in ("callf", "int", "jmpf") or
+                           u.insns[o].op == "call" and (not near_ok or
+                                                       isinstance(u.insns[o].operands[0], (Mem, Reg))) or
                            u.insns[o].op == "jmp" and isinstance(u.insns[o].operands[0], (Mem, Reg))
                            for o in body):
                         continue
-                    k = REGS.index(j.operands[0].name)
                     for o in body:
                         if k not in self._unroll[(m[0], o)]:
                             self._unroll[(m[0], o)] += (k,)
@@ -772,7 +974,13 @@ class Handler:
             return 0
         d = self.local[ctx]
         for callee, at in self.edges[ctx]:
-            d = max(d, -at + self.depth(callee, path | {ctx}))
+            got = self.depth(callee, path | {ctx})
+            if private(at):     # UW: a call on a private stack (STACKS)
+                (lo, _), = STACKS.values()
+                if at - PRIV - got < lo:
+                    self.err(ctx[0], f"private stack below {lo:04X}h ({at - PRIV - got:#x})")
+                continue
+            d = max(d, -at + got)
         return d
 
     @staticmethod
@@ -814,7 +1022,15 @@ class Handler:
         elif callee not in self.conts and self.inputs[target] >= CTX_LIMIT:
             consts = tuple((k, raw(v[1])) for k, v in sorted(slots.items())
                            if k >= (4 if far or borland else 2) and raw(v[1])[0] == "c")
-            callee = (target, ("joined", seg_key(regs["ds"])) + ((consts,) if consts else ()))
+            key = ("joined", seg_key(regs["ds"]))
+            if consts and (target, key + (consts,)) not in self.conts:
+                # UW: the constant arguments split a joined context only CTX_LIMIT times
+                # per function (SBDIG.ADV passes many: unbounded contexts otherwise)
+                if self.joined_consts[target] >= CTX_LIMIT:
+                    consts = ()
+                else:
+                    self.joined_consts[target] += 1
+            callee = (target, key + ((consts,) if consts else ()))
         elif callee not in self.conts:
             self.inputs[target] += 1
         cont = (ctx, fall, d, q.freeze())
@@ -850,14 +1066,41 @@ class Handler:
             return ("sp", v[1] + d) if v[0] == "sp" else v
 
         regs = {k: up(v) for k, v in e.regs.items()}
-        slots = {k: s for k, s in c.slots.items() if d + WINDOW <= k < FACT}
+        slots = {k: s for k, s in c.slots.items() if d + WINDOW <= k < FACT or k <= SAVE}
+        if cctx[1] == "root":
+            # UW: a constant-address fact in a module class outlives a call from the handler
+            # body; Proof checks that only handler-body instructions write its bytes
+            for k, s in c.slots.items():
+                if FACT <= k:
+                    seg_r, base, index, disp, w = FACT_FORM[k]
+                    sv = raw(c.regs[seg_r])
+                    if not (base or index) and sv[0] == "s" and len(sv[1]) == 1 and \
+                            re.fullmatch(r"[0-9A-F]{4}", next(iter(sv[1]))):
+                        slots[k] = s
+                        self.fp.kept[(next(iter(sv[1])), disp, disp + w // 8 - 1)].add(site(fall))
         top = e.regs["sp"][1]
+        written = self.writes[callee]
+        kept = {v[1][1] + b for k, (w, v) in e.slots.items() if caller_word(v) for b in range(w // 8)}
         for k, (w, v) in e.slots.items():
             if 0 <= k < WINDOW and k >= top:
-                if v[0] == "in" and not isinstance(v[1], str) and d + v[1][1] not in c.slots:
-                    continue    # a word this caller never had (another caller's): still absent
+                if caller_word(v):
+                    # unchanged: this caller's own slot, or a word this caller never had
+                    # (another caller's): still absent. UW: a slot the callee never
+                    # writes comes back whole below; one it may write, whole while each
+                    # of its bytes is unchanged here, else this byte (bytewise splits)
+                    at = d + v[1][1]
+                    gk = next((g for g in (at, at - 1) if g in c.slots and g <= at < g + c.slots[g][0] // 8), None)
+                    if gk is None:
+                        continue
+                    got = c.slots[gk]
+                    if not any(b in written for b in range(gk - d, gk - d + got[0] // 8)):
+                        continue
+                    if all(gk - d + b in kept for b in range(got[0] // 8)):
+                        slots[gk] = got
+                    elif w == 8:
+                        slots[at] = (8, byte_of(got[1], at - gk))
+                    continue
                 slots[k + d] = (w, up(v))
-        written = self.writes[callee]
         for k, s in c.slots.items():
             if d + top <= k < d + WINDOW and k not in slots and \
                     not any(b in written for b in range(k - d, k - d + s[0] // 8)):
@@ -890,12 +1133,18 @@ class Handler:
             self.err(n, "overlay code (dynamic CS) in the handler")
             return []
         self.fp.nodes.add(n)
+        if ctx[1] == "root":
+            self.fp.body.add(n)
         if n in prog.hle:
             self.fp.hooks[prog.hle[n][1]].add(site(n))
         fall = (mod, off + i.size)
         p = thaw(st)
         p.regs["cs"] = self.cs_value(n)
-        self.disp = None
+        self.disp = self.table_disp = None
+        if n in GATES:      # UW: the call gate's function number
+            p.slots[GATE_SLOT] = (16, raw(p.regs["ax"]))
+        if n in self.idiom_starts:      # UW: a pointer advance's segment
+            p.slots[IDIOM_SLOT] = (16, raw(p.regs[i.operands[1].name]))
         if i.op == "pushf":
             return self.pushf(ctx, n, p, fall)
         if i.op == "popf":
@@ -945,6 +1194,14 @@ class Handler:
                 out += self.keys(ctx, n, q, fall)
             elif kind == "fault":
                 self.fp.runtime[f"fault {ex[1]:02X}h (divide error: guest INT 00h at interrupt level)"].add(site(n))
+            elif kind == "retf" and n in GATES.values():
+                fn = raw(q.slots.pop(GATE_SLOT, (16, X))[1])
+                if fn[0] != "c" or not gate_targets(self.prog, fn[1]):
+                    self.err(n, f"call gate jump for function {fn} (no driver function)")
+                    continue
+                for t in gate_targets(self.prog, fn[1]):
+                    self.fp.runtime[f"call gate function {fn[1]:02X}h"].add(f"{site(n)}>{site(t)}")
+                    out.append((ctx, t, q.freeze()))
             elif kind in ("ret", "retf"):
                 want = [("ret", "ip")] + ([("ret", "cs")] if kind == "retf" else [])
                 if list(ex[1:][::-1]) != want:
@@ -1059,6 +1316,35 @@ class Handler:
             return True
         la = self.location(q, a)
         x, w = self.loc_get(q, la) if la else (None, a.width if hasattr(a, "width") else 16)
+        whole = None
+        if la and la[0] == "reg" and la[1] in HALF and HALF[la[1]][1] == 0 and \
+                isinstance(b, Imm) and cc == "ne":
+            # UW: the low byte against a constant bounds the word too: values at the
+            # word range's ends whose low byte is that constant leave it (SBFM.ADV
+            # +025DA: the voice lookup's 0..BFh or FFFFh, `cmp bl,0FFh; jne`)
+            reg = HALF[la[1]][0]
+            wv = raw(q.regs[reg])
+            if wv[0] == "r":
+                lo, hi = wv[1], wv[2]
+                if lo > hi:
+                    lo -= 0x10000
+                c = b.value & 0xFF
+                lo2, hi2 = lo, hi
+                while lo2 <= hi2 and lo2 & 0xFF == c:
+                    lo2 += 1
+                while lo2 <= hi2 and hi2 & 0xFF == c:
+                    hi2 -= 1
+                if lo2 > hi2:
+                    return False
+                if (lo2, hi2) != (lo, hi):
+                    whole = (reg, mk(lo2, hi2, 16))
+        if whole is not None:
+            ok = self.narrow_value(n, q, la, x, w, cc, b)
+            self.loc_put(n, q, ("reg", whole[0]), whole[1])
+            return ok
+        return self.narrow_value(n, q, la, x, w, cc, b, a)
+
+    def narrow_value(self, n, q, la, x, w, cc, b, a=None):
         if x is not None and x[0] in ("s", "sd") and isinstance(b, Imm) and cc in ("e", "ne"):
             const = abs_class(b.value)      # a segment against a constant: its abs class
             if cc == "e":
@@ -1077,6 +1363,9 @@ class Handler:
             lb = self.location(q, b)
             y = self.loc_get(q, lb)[0] if lb else self.bounded_operand(q, b)
         num = ("c", "r")
+        if x is not None and x[0] == "l" and y is not None and y[0] in num and \
+                not str(x[1]).startswith("["):
+            x = ("r", 0, mask(w))   # UW: a word loaded from a fixed class, as a number
         if x is None or y is None or x[0] not in num or y[0] not in num:
             return True
         got = bound(x, w, cc, y)
@@ -1084,7 +1373,7 @@ class Handler:
             return False
         if got is not None:
             self.loc_put(n, q, la, got)
-            src = self.loaded_from(self._prev[n], q, a) if la[0] == "reg" else None
+            src = self.loaded_from(self._prev[n], q, a) if la[0] == "reg" and a is not None else None
             if src is not None:     # the slot the register was just loaded from, too
                 got2 = bound(self.loc_get(q, src)[0] or x, w, cc, y)
                 if got2 is False:
@@ -1140,9 +1429,11 @@ class Handler:
                 self.err(n, f"{r} is {p.regs[r]} at the exit, not as interrupted")
 
     # -- the FLAGS image: PUSHF, POPF, IRET ---------------------------------------
-    def flags_value(self, p):
+    def flags_value(self, n, p):
         """The FLAGS register as a stack word: ('w', per-flag values; None: the
         interrupted flag), flagsx as interrupted unless the handler wrote it."""
+        if any(v is not None and v[0] in TAINT for v in p.flags.values()):
+            self.err(n, "pushes flags computed from interrupted state")
         return ("w", tuple(p.flags.get(f) for f in FLAGS), p.regs["flagsx"])
 
     def set_flags(self, n, p, word):
@@ -1170,7 +1461,7 @@ class Handler:
             self.err(n, f"pushes through SP {sp}")
             return []
         p.regs["sp"] = ("sp", sp[1] - 2)
-        self.access(n, p, p.regs["ss"], p.regs["sp"], 16, "w", self.flags_value(p))
+        self.access(n, p, p.regs["ss"], p.regs["sp"], 16, "w", self.flags_value(n, p))
         return [(ctx, fall, p.freeze())]
 
     def popf(self, ctx, n, p, fall):
@@ -1230,7 +1521,9 @@ class Handler:
                 r = _Path(q.regs, q.flags, q.slots)
                 if t == BIOS_ENTRY:
                     if i.op == "callf":
-                        self.err(n, "far call of the BIOS tick")
+                        # UW: `pushf; callf` (UW.EXE+2193D, a timer client chaining the saved
+                        # INT 08h): rt_bios_int08 IRETs to the return address
+                        out += self.bios_tick_call(ctx, n, r, fall)
                         continue
                     out += self.bios_tick(ctx, n, r)
                 elif t == BIOS_INT15:
@@ -1253,6 +1546,19 @@ class Handler:
             self.fp.exits["BIOS chain"].add(site(n))
         return self.iret(ctx, n, p)
 
+    def bios_tick_call(self, ctx, n, p, fall):
+        """UW: the BIOS tick entered by `pushf; callf`: its IRET pops the return
+        address and the pushed FLAGS image, back at fall."""
+        cls, lo, hi = BIOS_TICK
+        self.fp.mem[(cls, lo, hi, "r")].add("rt_bios_int08")
+        self.fp.mem[(cls, lo, hi, "w")].add("rt_bios_int08")
+        self.fp.runtime["rt_bios_int08 (BIOS tick, IRET)"].add(site(n))
+        word = self.pop_word(n, p, 2)
+        if word is None or not self.set_flags(n, p, word):
+            return []
+        p.regs["sp"] = ("sp", p.regs["sp"][1] + 6)
+        return [(ctx, fall, p.freeze())]
+
     def bios_int15(self, ctx, n, p):
         """The chain to the BIOS INT 15h (rt_bios_int15): AH=4Fh, the keyboard
         intercept, sets CF in the frame's flags (DOSBox-X CALLBACK_SCF), then IRET."""
@@ -1272,13 +1578,22 @@ class Handler:
     def access(self, n, p, seg, off, w, kind, val=None):
         size = w // 8
         seg, off = raw(seg), raw(off)
-        if seg == ("e", "ss"):
+        if stack_seg(seg) and off[0] == "sp" and private(off[1]) != (seg != ("e", "ss")) and \
+                self.ctx[1] == "root":
+            self.err(n, f"stack access through SS {seg} at {off} (a private stack half switched)")
+            return X
+        if stack_seg(seg) and (seg == ("e", "ss") or off[0] == "sp"):
             if off[0] != "sp":
                 self.err(n, f"stack access at {off}")
                 return X
             d = off[1]
+            if private(d):
+                (lo, _), = STACKS.values()
+                if d - PRIV < lo:
+                    self.err(n, f"private stack below {lo:04X}h")
             if kind == "w":
-                self.local[self.ctx] = max(self.local[self.ctx], -d)
+                if not private(d):
+                    self.local[self.ctx] = max(self.local[self.ctx], -d)
                 self.wrote(self.ctx, range(d, d + size))
                 for k in (d - 1, d, d + 1):     # a word slot a byte write meets: two bytes
                     got = p.slots.get(k)
@@ -1308,7 +1623,12 @@ class Handler:
                 if st is not None and (st.seg, st.base, st.index) == f[:3] and \
                         (st.disp + st.width // 8 <= f[3] or f[3] + f[4] // 8 <= st.disp):
                     continue    # the same address registers, other bytes: no alias
+                if self.apart(p, f, seg, off, size):
+                    continue
                 del p.slots[k]
+            if key is not None and key not in p.slots and val is not None and \
+                    raw(val)[0] not in TAINT + ("sp",) and st is not None and not (st.base or st.index):
+                p.slots[key] = (w, raw(val))    # UW: a constant-address store sets its fact
         r = srng(off, 16)
         if r is None:
             self.err(n, f"offset {off} from interrupted state")
@@ -1322,21 +1642,48 @@ class Handler:
         pieces = tuple((16 * plo + a, 16 * phi + b) for a, b in pieces)    # from the class base
         out = None
         for cls in sorted(seg[1]):
-            if cls == NULL_CLASS:   # a failed pointer's segment 0: not in the footprint
+            if cls == NULL_CLASS and all(any(a <= x <= y <= b for (a, b) in IVT) for x, y in pieces):
+                pass    # UW: a listed vector (IVT): in the footprint as abs:0000
+            elif cls == NULL_CLASS:   # a failed pointer's segment 0: not in the footprint
                 if kind == "w":
                     self.err(n, "stores through segment 0 (a null far pointer)")
                 else:
                     self.fp.runtime["read through segment 0, a null far pointer (I3 fails it)"].add(site(n))
                 continue
-            for a, b in pieces:
+            cpieces = pieces
+            for t0, t1 in self.tables.get(cls, ()):
+                if self.table_disp is not None and t0 <= self.table_disp <= t1 and \
+                        not all(t0 <= a and b <= t1 for a, b in pieces):
+                    # UW: an indexed access whose displacement lies in a listed table
+                    # (irq-bounds.csv width `*`) stays in it: a scan the proof cannot bound;
+                    # the monitor checks every access (I3)
+                    cpieces = ((t0, t1),)
+                    self.fp.runtime[f"table {cls}:{t0:04X}-{t1:04X} (accesses clamped; I3 checks)"].add(site(n))
+                    break
+            for a, b in cpieces:
                 if cls in self.extents and not (self.extents[cls][0] <= a and b <= self.extents[cls][1]):
                     self.fp.clamped[cls].add(site(n))
                     a, b = max(a, self.extents[cls][0]), min(b, self.extents[cls][1])
                 if b >= a:
                     self.fp.mem[(cls, a, b, kind)].add(site(n))
             var = self.disp if self.disp is not None else lo
-            a, b = min(x for x, _ in pieces), max(y for _, y in pieces)
+            a, b = min(x for x, _ in cpieces), max(y for _, y in cpieces)
+            if cls in STACKS and not (b < STACKS[cls][0] or STACKS[cls][1] <= a):
+                self.err(n, f"accesses private stack bytes {cls}:{a:04X}..{b:04X} as memory")
+            saved = [k for (c_, sa, sw), k in _SAVES.items()
+                     if c_ == cls and sa <= b and a <= sa + sw // 8 - 1]
+            if kind == "r" and len(seg[1]) == 1 and a == b - size + 1 and \
+                    save_key(cls, a, w) in p.slots:
+                return p.slots[save_key(cls, a, w)][1]
             if kind == "w":
+                for k in saved:
+                    p.slots.pop(k, None)
+                if val is not None and val[0] in TAINT + ("sp",) and len(seg[1]) == 1 and \
+                        re.fullmatch(r"[0-9A-F]{4}", cls) and a == lo and b == hi and \
+                        (val == ("e", "ss") or (val[0] == "sp" and not private(val[1]))):
+                    p.slots[save_key(cls, a, w)] = (w, val)
+                    self.fp.saves[(cls, a, a + size - 1)].add(site(n))
+                    continue
                 if val is not None and val[0] in TAINT + ("sp",):
                     self.err(n, f"stores {val} (interrupted state) to {cls}")
                 for (bc, bv, bw), (blo, bhi, last) in self.bounds.items():
@@ -1354,13 +1701,36 @@ class Handler:
             got_b = bound_of(self.bounds, cls, a, b, w)
             if got_b is not None:
                 got = mk(*got_b, w)
+            for t0, t1, flo, fhi in self.far_rows.get(cls, ()):
+                at = lo if self.table_disp is None else self.table_disp + self.load_half
+                if w == 16 and t0 <= a and b <= t1 and (at - t0) % 4 == 0:
+                    got = mk(flo, fhi, w)    # UW: a far pointer's offset (irq-bounds width `far`)
+                    self.fp.runtime[f"far table {cls}:{t0:04X}-{t1:04X} offset load (I3 checks)"].add(site(n))
             out = got if out is None else join(out, got)
         if key is not None and kind == "r":
             if key in p.slots and p.slots[key][0] == w:
                 return p.slots[key][1]
             if self.cur_op in ("cmp", "test"):
                 p.slots[key] = (w, out)
+        if out is None and kind == "r":
+            return X    # UW: a read only through segment 0 (noted above): no value the proof can use
         return out
+
+    @staticmethod
+    def apart(p, f, seg, off, size):
+        """UW: a store that cannot meet a constant-address fact in a module class:
+        through other module classes, or its own class at other bytes."""
+        mod = re.compile(r"[0-9A-F]{4}")
+        sv = raw(p.regs[f[0]])
+        if f[1] or f[2] or sv[0] != "s" or len(sv[1]) != 1 or seg[0] != "s" or \
+                not all(mod.fullmatch(c) for c in seg[1] | sv[1]):
+            return False
+        (c,) = sv[1]
+        if c not in seg[1]:
+            return True
+        r = srng(off, 16)
+        return seg[1] == {c} and r is not None and 0 <= r[0] and \
+            (r[1] + size - 1 < f[3] or f[3] + f[4] // 8 - 1 < r[0])
 
     def stack_read(self, n, p, d, w):
         """A stack word or byte: as written, a byte of a word, or a word of two bytes."""
@@ -1376,6 +1746,11 @@ class Handler:
             lo, hi = p.slots.get(d), p.slots.get(d + 1)
             if lo is not None and hi is not None and lo[0] == hi[0] == 8:
                 return combine(lo[1], hi[1])
+        ss = raw(p.regs["ss"])
+        got = self.stale.get(n)
+        if got is not None and got[0] == w and stack_seg(ss) and ss != ("e", "ss"):
+            self.fp.stale[site(n)] = got     # UW: an earlier run's word (irq-stale.csv; I3 checks)
+            return mk(got[1], got[2], w)
         self.err(n, f"reads the stack at SP{d:+d} (interrupted or unwritten)")
         return X
 
@@ -1388,13 +1763,20 @@ class Handler:
             return ("s", frozenset({abs_class(v[1])}))
         if v[0] == "l" and len(v) == 5:
             cls, a, b = v[1], v[3], v[4]
-            if cls.startswith("["):
+            got = seg_rows(self.segs, cls, a, b)
+            if got is not None:
+                return ("s", frozenset(got))      # UW: irq-segs.csv
+            if cls.startswith("[["):
                 self.err(n, f"segment register from a word of runtime class {cls}")
                 return X
+            # UW: one level of nesting (SBFM.ADV+02FB2: a sequence's data pointer inside
+            # its state): the monitor resolves the inner class first
             if b - a > RUNTIME_SPAN:
                 self.err(n, f"segment register from {cls}:{a:04X}..{b:04X} (index unbounded)")
                 return X
             return ("s", frozenset({runtime_class(cls, a, b)}))
+        if v[0] == "r":
+            return v    # UW: a computed paragraph (SBDIG.ADV's buffer arithmetic): access() fails a use
         self.err(n, f"segment register from {v}")
         return X
 
@@ -1403,6 +1785,8 @@ class Handler:
         """REP MOVS / REP STOS as one access per operand over the bytes any count
         in CX's range moves (the lifted loop would run once per element), SI/DI
         advanced by it and CX 0; None: not one of these."""
+        if i.rep and i.op in ("scas", "cmps"):
+            return self.rep_compare(n, i, p)
         if i.rep != "rep" or i.op not in ("movs", "stos"):
             return None
         step = i.width // 8
@@ -1445,13 +1829,60 @@ class Handler:
         p.regs["cx"] = ("c", 0)
         return [(p, ("fall",))]
 
+    def rep_compare(self, n, i, p):
+        """UW: REPE/REPNE SCAS and CMPS (SBFM.ADV+0346B) as one read per operand over
+        the elements any count in CX's range compares; the count run is 1..CX (0
+        with CX 0), SI/DI advanced by it, CX what is left, the compare's flags
+        unknown (as they were where CX may be 0)."""
+        step = i.width // 8
+        cx, df = rng(p.regs["cx"], 16), raw(p.flags.get("DF", X))
+        if cx is None or df[0] != "c" or df[1]:
+            self.err(n, f"{i.rep} {i.op} with CX {p.regs['cx']}, DF {df}")
+            return []
+        self.mem_op, self.disp, self.cur_op = None, None, i.op
+        runs = (min(1, cx[0]), cx[1])
+
+        def span(r):
+            got = srng(p.regs[r], 16)
+            if got is None or got[0] < 0:
+                self.err(n, f"{i.rep} {i.op} with {r.upper()} {p.regs[r]}")
+                return None
+            lo, hi = got[0], got[1] + step * (cx[1] - 1)
+            return ("r", lo, hi) if hi + step - 1 <= 0xFFFF else ("r", 0, 0xFFFF - step + 1)
+
+        if cx[1] > 0:
+            regs = ("si", "di") if i.op == "cmps" else ("di",)
+            for r in regs:
+                sp = span(r)
+                if sp is None:
+                    return []
+                seg = p.regs[i.seg or "ds"] if r == "si" else p.regs["es"]
+                self.access(n, p, seg, sp, i.width, "r")
+            if i.op == "scas":
+                v = raw(p.regs["ax"]) if i.width == 16 else split(p.regs["ax"], 0)
+                if raw(v)[0] in TAINT:
+                    self.err(n, f"{i.op} compares interrupted {v}")
+            for r in regs:
+                lo, hi = srng(p.regs[r], 16)
+                p.regs[r] = mk(lo + step * runs[0], hi + step * runs[1], 16)
+        p.regs["cx"] = mk(max(0, cx[0] - runs[1]), cx[1] - runs[0], 16)
+        unknown = ("r", 0, 1)
+        for f in ("CF", "PF", "AF", "ZF", "SF", "OF"):
+            old = p.flags.get(f)
+            p.flags[f] = unknown if cx[0] > 0 else X if old is None else join(old, unknown)
+        return [(p, ("fall",))]
+
     def ops(self, n, i, p, u):
         """Interpret the lifted ops of i on path p: [(path, exit)]."""
+        self.seg_half, self.load_half = set(), 0
         done = self.rep_string(n, i, p)
         if done is not None:
             return done
         ops = lift(i)
         labels = {o.args[0]: k for k, o in enumerate(ops) if o.op == "label"}
+        # UW: the second word an LES/LDS loads (the segment half: far_tables)
+        loads = [o for o in ops if o.op == "load"]
+        self.seg_half = {loads[1].args[1]} if i.op in ("les", "lds") and len(loads) == 2 else set()
         fix = {f - n[1] for f in u.module.fixups if n[1] <= f < n[1] + i.size}
         reloc = None
         if fix:
@@ -1469,6 +1900,7 @@ class Handler:
             i.operands[0] == i.operands[1]      # or/and r, r: r itself
         mems = [o for o in i.operands if isinstance(o, Mem)]
         self.disp = mems[0].disp if len(mems) == 1 and i.op not in ("les", "lds") else None
+        self.table_disp = mems[0].disp if len(mems) == 1 and (mems[0].base or mems[0].index) else None
         self.mem_op = mems[0] if len(mems) == 1 and i.op not in ("les", "lds") and \
             mems[0].seg != "ss" else None
         self.cur_op = i.op
@@ -1536,8 +1968,25 @@ class Handler:
             # the callee's input restored (pop ds): the caller's own on return
             inner = v[2]
             q.regs[r] = v if inner[0] in TAINT + ("e",) else ("in", r, self.seg_value(n, inner))
+        elif r in ("ds", "es") and n in self.idioms:
+            was = raw(q.slots.pop(IDIOM_SLOT, (16, X))[1])
+            if was[0] not in ("s", "sd"):
+                self.err(n, f"pointer advance from segment {was}")
+                q.regs[r] = X
+            else:
+                q.regs[r] = seg_of(was[1], paras(was)[0], 0xFFFF)
+                self.fp.runtime["pointer advance (a forward paragraph step; I3 checks)"].add(site(n))
         elif r in ("ds", "es", "ss"):
             q.regs[r] = self.seg_value(n, v)
+        elif r == "sp" and raw(v)[0] == "c" and stack_seg(raw(q.regs["ss"])) and \
+                raw(q.regs["ss"]) != ("e", "ss"):
+            cls = next(iter(raw(q.regs["ss"])[1]))
+            lo, top = STACKS[cls]
+            if not lo < raw(v)[1] <= top:
+                self.err(n, f"SP {raw(v)[1]:#x} outside the private stack {cls}:{lo:04X}..{top - 1:04X}")
+            q.regs[r] = ("sp", PRIV + raw(v)[1])    # UW: the switch to a private stack
+            self.fp.mem[(cls, lo, top - 1, "w")].add(site(n))
+            self.fp.mem[(cls, lo, top - 1, "r")].add(site(n))
         else:
             q.regs[r] = v
         full = HALF[r][0] if r in HALF else r
@@ -1555,11 +2004,17 @@ class Handler:
             if v is None:
                 self.err(n, f"reads {a[0]} before the handler sets it")
                 return X
+            if v[0] in TAINT:
+                self.err(n, f"reads {a[0]} computed from interrupted state")
             return v
         if op == "load":
+            self.load_half = 2 if a[1] in self.seg_half else 0
             return self.access(n, q, self.val(q, a[0], 16), self.val(q, a[1], 16), w, "r")
         if op == "in":
-            self.port(n, self.val(q, a[0], 16), "r")
+            port = raw(self.val(q, a[0], 16))
+            self.port(n, port, "r")
+            if port[0] == "c" and port[1] in PORT_IN and w == 8:
+                return ("c", PORT_IN[port[1]])
             return ("r", 0, mask(w))
         if op == "cond":
             return self.cond(n, q, a[0])
@@ -1587,6 +2042,8 @@ class Handler:
                 return X
             if op == "trunc" and w == 8 and src[0] == "b":
                 return src[1]           # the low byte as it is
+        if op in ("or", "xor") and len(vals) == 2 and vals[1] == ("c", 0) and vals[0][0] in TAINT:
+            return vals[0]      # UW: or/xor r,0 (the POPF idiom's `or bh,0`) leaves r as it is
         for v in vals:
             if v[0] in TAINT:
                 if op in ("zext", "trunc", "sext") or v[0] != "sp":
@@ -1629,6 +2086,9 @@ class Handler:
             v = q.flags.get(name)
             if v is None:
                 self.err(n, f"reads {name} before the handler sets it")
+                return X
+            if v[0] in TAINT:
+                self.err(n, f"reads {name} computed from interrupted state")
                 return X
             f[name] = v
         if any(v[0] != "c" for v in f.values()):
@@ -1679,7 +2139,7 @@ class Handler:
         if op == "out":
             port = self.val(q, a[0], 16)
             self.port(n, port, "w")
-            self.fp.runtime["rt_out8" if port == ("c", 0x388) or port == ("c", 0x389)
+            self.fp.runtime["rt_out8" if raw(port)[0] == "c" and raw(port)[1] in OPL_PORTS
                             else "rt_out8 (PIC: no effect)"].add(site(n))
             v = raw(self.val(q, a[1], 8))
             if v[0] in TAINT:
@@ -1699,7 +2159,11 @@ class Handler:
         if self.zero:
             vals = [("c", 0)] * 3
         elif any(v[0] in TAINT for v in vals):
-            self.err(n, f"{kind} flags from interrupted state {[v for v in vals if v[0] in TAINT][0]}")
+            # UW: flags of interrupted state are an error where they are read (flag, cond,
+            # FLAGS images); the POPF idiom's `or bh,0` before IRET computes dead ones
+            for f in set(FLAG_KINDS[kind][0]) | set(FLAG_KINDS[kind][1]):
+                q.flags[f] = X
+            return
         elif any(v[0] == "sp" for v in vals):     # e.g. sub sp,n: flags of the interrupted SP
             for f in set(FLAG_KINDS[kind][0]) | set(FLAG_KINDS[kind][1]):
                 q.flags.pop(f, None)
@@ -1774,7 +2238,8 @@ def arith(op, w, vals, widths):
         return mk(0, min(b, rest[0][1]), w)
     if op in ("or", "xor"):
         hi = max(b, rest[0][1])
-        return mk(0, (1 << hi.bit_length()) - 1, w)
+        # UW: an OR is at least either operand (SBDIG.ADV+01A3 `or cx,si` with SI 0)
+        return mk(max(a, rest[0][0]) if op == "or" else 0, (1 << hi.bit_length()) - 1, w)
     if op == "mul":
         c, d = srest[0]
         ps = (sa * c, sa * d, sb * c, sb * d)
@@ -2274,11 +2739,13 @@ def merge(fps) -> Footprint:
     """One footprint for the handler set (I3 checks every handler against it)."""
     out = Footprint()
     for fp in fps:
-        for name in ("mem", "ports", "ifs", "hooks", "exits", "runtime", "clamped", "pointers"):
+        for name in ("mem", "ports", "ifs", "hooks", "exits", "runtime", "clamped", "pointers", "saves", "kept"):
             for k, v in getattr(fp, name).items():
                 getattr(out, name)[k] |= v
+        out.stale.update(fp.stale)
         out.depth = max(out.depth, fp.depth)
         out.nodes |= fp.nodes
+        out.body |= fp.body
         out.errors += fp.errors
     return out
 
@@ -2294,6 +2761,18 @@ class Proof:
         self.main = Main(prog, self.entries).run()
         self.compute_rows = prog.compute_rows if compute_rows is None else compute_rows
         self.errors = list(self.fp.errors)
+        for (cls, lo, hi), sites in self.fp.saves.items():   # UW: a save's bytes have no other writer
+            for (c, a, b, k), by in self.fp.mem.items():
+                if c == cls and k == "w" and a <= hi and lo <= b and by - sites:
+                    self.errors.append(f"{cls}:{lo:04X}..{hi:04X} holds a save ({' '.join(sorted(sites))}) "
+                                       f"and {' '.join(sorted(by - sites))} write it too")
+        body = {site(n) for n in self.fp.body}
+        for (cls, lo, hi), sites in self.fp.kept.items():    # UW: facts kept across calls
+            for (c, a, b, k), by in self.fp.mem.items():
+                if c == cls and k == "w" and a <= hi and lo <= b and by - body:
+                    self.errors.append(f"{cls}:{lo:04X}..{hi:04X}: a fact kept across the calls "
+                                       f"returning at {' '.join(sorted(sites))}, written by called "
+                                       f"code {' '.join(sorted(by - body))}")
         self.classify()
 
     def lin_class(self):
@@ -2327,8 +2806,9 @@ class Proof:
             for off, i in u.insns.items():
                 n = (mod, off)
                 states = self.main.states(n)
-                if n in self.fp.nodes and not states:
-                    continue
+                if n in self.fp.nodes and not states and n not in declared:
+                    continue    # handler code the main analysis does not reach (UW: a
+                                # declared row there is the code's main-level use, I3)
                 acc = accesses(i)
                 port = i.op in ("in", "out", "outs")
                 if n in declared and (not states or not acc and not port):
@@ -2578,6 +3058,10 @@ class Proof:
         for (port, kind), sites in sorted(fp.ports.items()):
             out.append(f"port,{PORTS[port].split(' ')[0]},0x{port:03x},0x{port:03x},{kind},{' '.join(sorted(sites))}")
         out.append(f"stack,K,-0x{fp.depth:x},-0x1,rw,{' '.join(site(e) for e in sorted(self.entries))}")
+        for (cls, lo, hi), sites in sorted(fp.saves.items()):     # UW: the interrupted SS or SP
+            out.append(f"save,{cls},0x{lo:04x},0x{hi:04x},w,{' '.join(sorted(sites))}")
+        for at, (w, lo, hi) in sorted(fp.stale.items()):     # UW: stale private stack words
+            out.append(f"stale,{w},0x{lo:04x},0x{hi:04x},r,{at}")
         for v, sites in sorted(fp.ifs.items(), key=str):
             out.append(f"if,,{v},{v},w,{' '.join(sorted(sites))}")
         for name, sites in sorted(fp.hooks.items()):
