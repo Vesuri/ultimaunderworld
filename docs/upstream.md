@@ -90,6 +90,7 @@ upstream (`up`), is this port's only (`uw`) or is a rename (`ren`).
 | `version.s`'s provenance line in gas's comment syntax (`|`) | `src/platform/amiga/version.s` | uw |
 | Log strings and interrupt names say `UW` | `src/platform/amiga/{Uw.cpp,amiga_platform.c}` | uw |
 | The launchers copy the pinned install (`tmp/dos/installed/UW`) | `amiga/debug.sh`, `amiga/run.sh` | uw |
+| `AMIGA_CPU=68030/68040/68060` is the shared preset `a1200-030/040/060` (`amiga/env.sh` `uw_machine`; WC2 `ee235d4`): a bare `--cpu` emulated no data cache and booted the A600 ROM | `amiga/debug.sh`, `amiga/run.sh` | up |
 | The sabotage pools take `UW_JOBS` (a third of the cores, AGENTS.md) | `tests/x86_sabotage.py`, `tests/m68k_sabotage.py` | uw |
 | VROOMM on UW (S7d): UW's addresses; the EMS cache modelled (stores on eviction, the ring, loads from it) with `cache` and `store` plants; UW's trace (no stub writes or entered addresses): stub state at snapshots, a trap only on a trapped stub, entries by `edges.csv`, residency of the buffer; the manager description re-derived | `tools/vroomm_check.py`, `docs/vroomm.md` | uw |
 | The sweep on UW (S7a): UW's startup ranges, units and root code segments by size; the INT 0 thunk; two-form cells (hidden IRET, TEST skip) and the cell walk (class 8); form cells with `@offset+length` templates; far code variables (`SSSS:IP` targets); `--check-annotations` and five plants | `tools/sweep.py` | uw (the plants and two-form cells up) |
