@@ -16,6 +16,12 @@ starts with a one-line provenance comment; each copied doc carries a banner.
 | Secret Weapons of the Luftwaffe | `14ac81f`, from `b6fbf17` | `src/platform/amiga/fm_paula.{c,h}`, `tools/fm_check.cpp`, `tests/test_fm_render.py`, `tests/test_fm_envelope.py` | over WC2's older copies (SWOTL's later re-hoster: additive loops at both operators' levels, aligned globals; fm_check's shallow vibrato and released channels) |
 | Secret Weapons of the Luftwaffe | `14ac81f` | `docs/speed-plan.md`, `perf-method.md`, `native-plan.md` | with a banner |
 | X-Wing | `bfb6043`, from `4094375` | `translator/gen.py` | `b949d7f`: `hle.csv`'s reason and oracle digested as presence only |
+| Wing Commander 2 | `bd4f356` | `tools/install-data/` (`install.c`, `hashes.py`, `install_config.h`, `Makefile`, `README.md`, `test_install.py`, `test_amiga.py`) | adapted for this game's four FAT12 floppies: `INSTALL.DAT`'s groups, an LHA level-0/1 reader and `-lh5-`/`-lh0-` decoder with the CRC-16 gate (new), the plant build `INSTALL_PLANT_NO_SHA`, `DATA/UW.CFG`; tables from `manifest/dos-disk-files.sha256` and `dos-installed.sha256` |
+| Wing Commander 2 | `bd4f356` | `tools/install-data/{io.h,io_amiga.c,io_unix.c,sha256.c,sha256.h,start.s,COPYING.LIB,vendored.sha256}` | unchanged (AmigaXDev install-data, pinned in `vendored.sha256`; no provenance line) |
+| Wing Commander 2, X-Wing | `bd4f356`, `871ea0a` | `whdload/` (`UwSlave.s`, `Makefile`, `smoke_name.i`), `tools/test_whdload.py` | WC2's slave, loader and tests; X-Wing's empty `slv_config` (no Custom1); the names, `slv_info` pre-alpha; Fast and Chip PROVISIONAL ([whdload](whdload.md#memory)); `--sabotage` plants of the load oracle (new) |
+| X-Wing, Wing Commander 2 | `871ea0a`, `bd4f356` | `release/Install`, `release/ReadMe`, `release/icons/`, `release/originals.sha256`, `VERSION`, `tools/package_release.py`, `tools/check_release.py`, `tools/test_release_installer.py` | X-Wing's two icons and audit; WC2's `PC0:` floppy loop, `ws_DontCache` check and `floppies` mode; labelled pre-alpha, no speed figure in the ReadMe; the audit's blocks from the 297 installed files and the four images ([release](release.md)) |
+| Wing Commander 2 | `bd4f356` | `tools/tool_icon.py` | copied as is (`amiga/debug.sh` calls it) |
+| X-Wing, Wing Commander 2 | `871ea0a`, `bd4f356` | the Makefile's release block (`amiga-release`, `whdload`, `install-data`, `release`, `release-check`, `release-repro`, the `t-` checks) | appended as one block; `print-release-checks` is a prerequisite of `print-checks` |
 
 Already here before S4, from the same donors (their rows are the files' own provenance
 lines): the DOS reference tooling (`tools/pc_run.py`, `reference.py`, `seeds.py`,
@@ -44,8 +50,8 @@ X-Wing's translator commits after `49b792b`, the last one WC2 merged, read again
 |---|---|
 | `tools/wc2_model.py` | the game model: its generic parts are in `tools/uw_model.py` (below) |
 | `tools/wc_compare.py`, `origin_pak.py`, `extract_originals.sh`, `pc_install.sh`, `tests/test_load_image.py`, `tests/audit.csv` | WC2's game, data and installer |
+| X-Wing `871ea0a`: `tools/publish_release.py`, `install_reference_volume.py`, `tools/install-data/xwunpack.*`; WC2 `bd4f356`: `tools/pc_install.sh`, the whdload.de archive without the executable | publishing waits for the owner; X-Wing's volume format; WC2's DOS install script (this repository has `tools/dos_reference.py install`); one archive for the pre-alpha |
 | `tools/pc_run.py`, `reference.py`, `snap_png.py`, `frame_time.py`, `load_image.py`, `bc_exe.py`, `_amigaxdev.py`, `build_dosbox_x.sh`, `tools/patches/`, `amiga/env.sh` | this repository's own, from X-Wing and WC2 before S4 |
-| `whdload/`, `release/`, `tools/package_release.py`, `check_release.py`, `test_release_installer.py`, `test_whdload.py`, `tool_icon.py`, `tools/install-data/` | the release set: S12 takes it from WC2 or X-Wing |
 | `docs/`: `external-surface`, `drivers`, `indirect-coverage`, `wc1-wc2-comparison`, `pc-reference-loop`, `release`, `whdload`, `design`, `port-plan`, `open-work`, `source-inventory`, `feasibility` | WC2's own findings, plan and state; links into them in the copied docs stay until those docs are adapted |
 
 ## Imported tests not yet in `make test`

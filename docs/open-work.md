@@ -17,9 +17,10 @@ checks are green for the current inputs.
   3. play-tested on the host and on one Amiga configuration (a fast CPU, PreLoad on), each
      loud stop fixed in the translator, annotations or runtime, with a lockstep milestone
      where a fix needs proof: save-game writes, EMS, INT 33h and the keyboard;
-  4. the release tooling (track C, beside 1–3): X-Wing's release set (native installer
-     helper from the floppies, configuration, KickEmu slave, Installer 43 script, release
-     audit), without the release matrix.
+  4. the release ([release](release.md), [whdload](whdload.md); the tooling is imported):
+     the slave's run mode and Fast/Chip measured with MemFree once item 2 runs (both
+     PROVISIONAL in `whdload/UwSlave.s`), the ReadMe's "What has been checked" true after
+     item 3, then `make release` from a committed tree with its audit.
 
   Acceptance: an archive labelled pre-alpha that installs from the owner's floppies and
   plays from the entry into the first level on that one configuration; the release audit

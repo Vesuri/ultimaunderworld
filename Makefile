@@ -284,3 +284,84 @@ check-audit: gen-check build/host/uw.elf
 # Every check target the Makefile runs (tests/test_checks.py holds the registry to it).
 print-checks:
 	@echo $(TESTS) $(SAB_TESTS) $(DOS_TESTS) t-map t-sab-map
+
+# --- The release (S12, track C: the 0.1 pre-alpha; docs/release.md, docs/whdload.md) ---
+# Adapted from X-Wing's Makefile at 871ea0a and Wing Commander 2's at bd4f356
+# (manifest/references.tsv). The checks of this block are listed by print-release-checks,
+# a prerequisite of print-checks, so tests/checks.csv stays held to the Makefile.
+.PHONY: amiga-release whdload install-data test-install-data test-whdload test-release-installer \
+	release release-check release-repro print-release-checks t-install-data t-sab-install-data \
+	t-install-data-amiga t-sab-release t-whdload t-sab-whdload t-release-installer t-sab-release-installer
+RELEASE_TESTS = t-install-data t-sab-install-data t-install-data-amiga t-sab-release t-whdload t-sab-whdload \
+	t-release-installer t-sab-release-installer
+print-checks: print-release-checks
+print-release-checks:
+	@echo $(RELEASE_TESTS)
+
+# The release image: RELEASE=1 (the player's options only, amiga_platform.c) in its own
+# build directory, stripped to amiga/out/Uw-release.exe; hunk_size.py checks that no symbol
+# or debug record remains and every loadable record equals the unstripped build.
+amiga-release: gen-check
+	mkdir -p build/amiga-release && ln -sf ../../amiga/Makefile build/amiga-release/Makefile
+	@$(ENV) $(MAKE) -C build/amiga-release REPO=../.. RELEASE=1
+	@$(ENV) elf2hunk build/amiga-release/out/Uw.elf amiga/out/Uw-release.exe -s
+	$(PYTHON) tools/hunk_size.py --release-of build/amiga-release/out/Uw.exe amiga/out/Uw-release.exe
+whdload:
+	@$(ENV) $(MAKE) -s -C whdload all test smoke boot-test load-test memfree
+install-data:
+	@$(ENV) $(MAKE) -s -C tools/install-data all plant amiga
+
+# The installer helper (tools/install-data/README.md): host installs from the images and
+# the copied files equal tmp/dos/installed/UW, refusals; its plants (CRC-16, LHA header and
+# method, the stream); the 68020 helper in FS-UAE on the images.
+test-install-data:
+	@$(MAKE) -s t-install-data t-sab-install-data t-install-data-amiga
+t-install-data: install-data
+	$(call RUN,install-data,python3 tools/install-data/test_install.py build/install-data/UWInstallData)
+t-sab-install-data: install-data
+	$(call RUN,sabotage-install-data,python3 tools/install-data/test_install.py --sabotage \
+		build/install-data/UWInstallData build/install-data/plant/UWInstallData)
+t-install-data-amiga: install-data
+	$(call RUN,install-data-amiga,python3 tools/install-data/test_amiga.py build/install-data/UWInstallData.exe)
+# The release audit's plants (tools/test_release_audit.py): on a stand-in executable until
+# the release image is built; release-check audits the real archive.
+t-sab-release: whdload install-data
+	$(call RUN,sabotage-release,python3 tools/test_release_audit.py)
+# The slave (tools/test_whdload.py): smoke, boot, and load with the helper as the loaded
+# program (a HUNK file the slave's loader takes like any other); test-whdload loads and runs
+# the release image. The run mode needs the game running live (open work: pre-alpha 2).
+t-whdload: whdload install-data
+	$(call RUN,whdload,bash -c 'for m in smoke boot load; do python3 tools/test_whdload.py --mode $$m \
+		--exe build/install-data/UWInstallData.exe || exit 1; done')
+t-sab-whdload: whdload install-data
+	$(call RUN,sabotage-whdload,python3 tools/test_whdload.py --sabotage --exe build/install-data/UWInstallData.exe)
+test-whdload: whdload amiga-release
+	@$(ENV) for m in smoke boot load run; do $(NICE) python3 tools/test_whdload.py --mode $$m || exit 1; done
+# Installer 43 on release/Install (tools/test_release_installer.py): every mode, with the
+# helper standing in for the game executable until the release image is built
+# (test-release-installer installs the real one).
+t-release-installer: whdload install-data
+	$(call RUN,release-installer,python3 tools/test_release_installer.py --exe build/install-data/UWInstallData.exe)
+t-sab-release-installer: whdload install-data
+	$(call RUN,sabotage-release-installer,python3 tools/test_release_installer.py --sabotage \
+		--exe build/install-data/UWInstallData.exe)
+test-release-installer: whdload install-data amiga-release
+	@$(ENV) $(NICE) python3 tools/test_release_installer.py
+
+# The archive, from committed sources only; never a diagnostic build.
+RELEASE_ARCHIVE = dist/UW-$$(cat VERSION)-prealpha.lha
+release:
+	@git diff --quiet HEAD || { echo "release needs a clean tree: commit or stash first"; exit 1; }
+	$(MAKE) amiga-release whdload install-data
+	mkdir -p dist
+	@$(ENV) $(PYTHON) tools/package_release.py amiga/out/Uw-release.exe dist
+	@$(ENV) $(NICE) $(PYTHON) tools/check_release.py $(RELEASE_ARCHIVE)
+	cd dist && shasum -a 256 "UW-$$(cat ../VERSION)-prealpha.lha" > "UW-$$(cat ../VERSION)-prealpha.lha.sha256"
+release-check:
+	@$(ENV) $(NICE) $(PYTHON) tools/check_release.py $(RELEASE_ARCHIVE)
+# Reproducible: a second build from scratch in its own directory gives the same stripped image.
+release-repro: amiga-release
+	mkdir -p build/amiga-release-2/obj && ln -sf ../../amiga/Makefile build/amiga-release-2/Makefile
+	@$(ENV) $(MAKE) -C build/amiga-release-2 REPO=../.. RELEASE=1 -B
+	@$(ENV) elf2hunk build/amiga-release-2/out/Uw.elf build/amiga-release-2/out/Uw-release.exe -s
+	cmp amiga/out/Uw-release.exe build/amiga-release-2/out/Uw-release.exe

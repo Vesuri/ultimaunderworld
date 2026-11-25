@@ -1,0 +1,130 @@
+ THIS PACKAGE COMES WITH ABSOLUTELY NO WARRANTY OF ANY KIND, EITHER EXPRESS OR
+ IMPLIED, STATUTORY OR OTHERWISE. THE ENTIRE RISK AS TO USE, RESULTS AND
+ PERFORMANCE OF THE PACKAGE IS ASSUMED BY YOU AND IF THE PACKAGE SHOULD PROVE
+ TO BE DEFECTIVE, YOU ASSUME THE ENTIRE COST OF ALL NECESSARY SERVICING,
+ REPAIR OR OTHER REMEDIATION.
+ UNDER NO CIRCUMSTANCES, CAN THE AUTHOR BE HELD RESPONSIBLE FOR ANY DAMAGE
+ CAUSED IN ANY USUAL, SPECIAL, OR ACCIDENTAL WAY, ALSO IF THE OWNER OR A THIRD
+ PARTY HAS BEEN POINTED AT SUCH POSSIBILITIES OF DAMAGE.
+
+ This install applies to "Ultima Underworld: The Stygian Abyss", an
+ unofficial Amiga port of the 1992 PC game by Blue Sky Productions and
+ Origin Systems, from its four-floppy PC release.
+
+ THIS IS A PRE-ALPHA. It is a first look at the port, ahead of its alpha:
+ most of the game has not been checked yet, and it is not optimized.
+ Please read "What to expect" before installing.
+
+
+ What to expect:
+ ---------------
+ What has been checked: the port's code was run on the Amiga side and
+ compared step by step against the PC original running under DOSBox-X,
+ from the start to the first level's 3D view. It was then played from the
+ start into the first level on one emulated Amiga configuration with a
+ fast CPU.
+
+ What to expect when playing:
+ - Speed: nothing has been optimized yet, and the speed has not been
+   measured. Use the fastest CPU you have.
+ - Unsupported paths: the port stops rather than guessing when the game
+   does something it does not support yet, and most of the game is
+   untested. Under WHDLoad a stop shows the requester "Ultima Underworld
+   stopped"; started from a Shell (cd to the drawer's data, then Uw), the
+   Shell shows a line beginning with UW_STOP. Please report it with that
+   line and what you were doing (see Contact).
+ - Saving: saved games are written as on the PC, but saving has barely
+   been tested. Keep copies of saved games you care about.
+ - Machines: tested only in an emulator, not on real hardware.
+ - Memory: not measured yet; 8 MB Fast RAM is the target.
+ - Sound: the game is set up as on a PC with a Sound Blaster, with music,
+   sound effects and speech. The Amiga side of the sound is not finished:
+   parts of it may be missing or wrong.
+
+
+ Requirements:
+ -------------
+ An AGA Amiga (A1200 or A4000) with a 68030 or better, Kickstart 3.0 or
+ newer, 2 MB Chip RAM and 8 MB Fast RAM. The faster the CPU the better:
+ see "What to expect". To start the game with WHDLoad: WHDLoad version
+ 17.0 or better and a Kickstart image (see below).
+
+
+ Starting:
+ ---------
+ The UW drawer has two icons. Both run the same program.
+
+ UW starts the game directly, from Workbench. It needs no WHDLoad and no
+ Kickstart image. The game takes over the machine while it runs.
+
+ UW (WHDLoad) starts it with WHDLoad, with PreLoad. Help quits at any time
+ and Workbench comes back as it was. The data cache needs the MMU: WHDLoad
+ uses it on a 68040 or 68060, on a 68030 only with the WHDLoad option MMU
+ (add the tooltype MMU to the icon).
+
+ For WHDLoad, the game requires an installed A1200 or A4000 Kickstart 3.1
+ image. The kickstart image must be located in the directory
+ "Devs:Kickstarts" and must be named "kick40068.A1200" or "kick40068.A4000".
+ Additionally the file "kick40068.A1200.RTB" or "kick40068.A4000.RTB" must
+ be installed in the same directory as the kickstart image. It can be found
+ in the archive "util/boot/skick346.lha" on aminet.
+
+
+ Installation:
+ -------------
+ The install does not include the original game files. It installs them from
+ the four 1.44 MB PC floppies of Ultima Underworld (Origin, 1992). Other
+ releases, such as CD-ROM versions, are not supported. Run the Install icon
+ and choose either
+
+ - a drawer containing the disk images
+
+     disk1.img  disk2.img  disk3.img  disk4.img
+
+   or the files of all four disks copied into one drawer, or
+ - the PC floppies themselves, one after the other in PC0: (CrossDOS, a
+   high-density drive).
+
+ Every file is checked; damaged or other disks are refused. The game is
+ installed as the original installer sets it up for a Sound Blaster, with
+ speech and the animating cut scenes. The installed game takes about 15 MB;
+ the install needs 32 MB free while it runs, 38 MB from PC floppies.
+
+ To update, select the same parent drawer and choose Keep. Use existing (the
+ default) keeps the installed game files; Replace installs them again from
+ the disks. Saved games are kept either way.
+
+
+ Playing:
+ --------
+ Mouse and keyboard work as in the PC original; keys are at their US
+ keyboard positions. See the original manual for the controls. Under
+ WHDLoad, the QuitKey (Help) quits immediately.
+
+
+ History:
+ --------
+ version 0.1 (25.11.2026):
+ - initial pre-alpha release: from the start into the first level,
+   unoptimized
+
+
+ Contact:
+ --------
+ Updates, source code and bug reports for this port:
+ https://github.com/Vesuri/ultima-underworld
+
+ For the full WHDLoad package, other installs and updates refer to:
+	http://www.whdload.de/
+ or	aminet:dev/misc/whdload#?
+ and	aminet:game/patch/
+
+
+ Credits:
+ --------
+ Ultima Underworld: The Stygian Abyss (c) 1992 Origin Systems, developed by
+ Blue Sky Productions.
+ Amiga port by Vesa Halttunen (Vesuri), assisted by AI.
+ WHDLoad kickemu by Wepl and the WHDLoad team.
+ UWInstallData uses the AmigaXDev installer helpers (LGPL 2.1 or later,
+ see LICENSE.LGPL.txt; source at the address above).
