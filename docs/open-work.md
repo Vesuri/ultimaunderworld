@@ -11,8 +11,14 @@ checks are green for the current inputs.
 
 - **0.1 pre-alpha** (owner decision 2026-11-25, [design](design.md)): it comes before
   S10 and the rest of S9 and S12. In order:
-  1. the Amiga image running the game live under FS-UAE to the 3D view, then playable
-     (the title and the introduction run live from generated code, MEASURED);
+  1. the Amiga image playable live under FS-UAE: the sync image (`make -C amiga SYNC=1`)
+     runs from the entry through the title, the main menu and the whole character
+     creation into the first level's 3D view from generated code, unattended (a key script
+     of `uOPSCR.BYT:esc`, `fCHARGEN.BYT` and the m03/m04 mouse values; MEASURED, 68060).
+     Left: the production image takes no keys, since its I8 drain hands keys to the BIOS at
+     service entry and UW installs its own INT 09h handler (a loud stop at the first key;
+     either deliver IRQ 1 to the program's handler at service entry or ship the sync
+     image); walking, turning and the panels tried live;
   2. play-tested on the host and on one Amiga configuration (a fast CPU, PreLoad on), each
      loud stop fixed in the translator, annotations or runtime, with a lockstep milestone
      where a fix needs proof: save-game writes, EMS, INT 33h and the keyboard;

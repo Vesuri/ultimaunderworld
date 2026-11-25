@@ -136,6 +136,8 @@ volatile uint8_t rt_present_due;
 volatile uint32_t rt_fields;
 uint8_t rt_frame_cap;
 static uint32_t frame_field;     /* rt_fields when the last poll returned */
+#define UNFLIPPED_FIELDS 10
+static uint32_t unflipped_field; /* rt_fields at the last present without a page flip */
 static uint8_t dac_index, dac_component;  /* rt_dac_out, rt_dac_in */
 static uint8_t dac_changed;      /* port writes not yet shown (present) */
 static volatile uint8_t busy;    /* the main thread presents or sets the video mode or DAC */
@@ -214,6 +216,7 @@ static void present(void)
     if (rd8(BDA_MODE) == 0x13 && rt_vga_planes) {
         /* UW: the displayed page whole, from the VGA planes (vga.c); which
          * rows changed is not tracked (the presentation is S11a's). */
+        rt_vga_dirty = 0;
         rt_vga_frame((uint8_t *)frame);
         rects[0] = (struct plat_rect){0, 0, 320, 200};
         rt_pointer_mask((uint8_t *)frame);
@@ -256,6 +259,13 @@ void rt_video_refresh(void)
     plat_service();
     rt_present_due = 2;
     if (published && !rt_vdrv_depth && !busy && (ready || !framed())) {
+        present();
+    } else if (!busy && rd8(BDA_MODE) == 0x13 && rt_vga_planes && (rt_vga_dirty || dac_changed) &&
+               rt_vga_displayable() && rt_fields - unflipped_field >= UNFLIPPED_FIELDS) {
+        /* UW: no driver calls publish; a screen drawn or faded without a page
+         * flip (rt_video_start) is shown as it stands, at most every
+         * UNFLIPPED_FIELDS fields (the whole page's conversion each time). */
+        unflipped_field = rt_fields;
         present();
     }
 }

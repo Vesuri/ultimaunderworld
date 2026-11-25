@@ -180,11 +180,14 @@ struct rt_vga_regs {
     uint8_t latch[4];
 };
 extern uint8_t *rt_vga_planes;
+/* A plane byte written since the last present (video.c rt_video_refresh). */
+extern volatile uint8_t rt_vga_dirty;
 extern struct rt_vga_regs rt_vga_regs;
 void rt_vga_mode(void);
 int rt_vga_out(uint32_t port, uint32_t value, uint32_t width);
 int rt_vga_in(uint32_t port);
 void rt_vga_frame(uint8_t *out);
+int rt_vga_displayable(void);
 void rt_ega_read_c(uint32_t a, uint32_t n);
 void rt_ega_write_c(uint32_t a, uint32_t n);
 int rt_ega_string_c(uint32_t descriptor);

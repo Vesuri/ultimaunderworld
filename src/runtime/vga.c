@@ -26,6 +26,7 @@
 
 __attribute__((aligned(4))) uint8_t *rt_vga_planes;
 struct rt_vga_regs rt_vga_regs;
+volatile uint8_t rt_vga_dirty;
 
 static inline int in_window(uint32_t a)
 {
@@ -71,6 +72,7 @@ static uint8_t alu(uint8_t d, uint8_t latch, uint8_t function, uint8_t mask)
 static void vga_write(uint32_t off, uint8_t v)
 {
     struct rt_vga_regs *g = &rt_vga_regs;
+    rt_vga_dirty = 1;
     if (chained()) {
         rt_vga_planes[(off & 3) << 16 | (off & ~3u)] = v;
         return;
@@ -267,6 +269,14 @@ int rt_vga_in(uint32_t port)
     }
     rt_stop("VGA register read outside the surface (port, index)", port,
             port == 0x3c5 ? g->seq_index : port == 0x3cf ? g->gc_index : g->crtc_index);
+}
+
+/* The display state rt_vga_frame converts: chained, or unchained in byte
+ * mode (the mode switch passes through unchained memory with the BIOS's
+ * doubleword CRTC between the game's +3D26 writes). */
+int rt_vga_displayable(void)
+{
+    return chained() || (rt_vga_regs.underline == 0x00 && rt_vga_regs.mode_control == 0xe3);
 }
 
 /* The displayed page as 320x200 chunky pixels: chained, byte y * 320 + x;
