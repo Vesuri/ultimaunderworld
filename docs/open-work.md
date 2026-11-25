@@ -9,6 +9,22 @@ S1–S8 are done (the reference milestones, `make dos-reference`; the frame cost
 at S12, the 0.1 alpha; S13 and S14 wait for the owner after it. `make status` shows which
 checks are green for the current inputs.
 
+- **0.1 pre-alpha** (owner decision 2026-11-25, [design](design.md)): it comes before
+  S10 and the rest of S9 and S12. In order:
+  1. host lockstep m00–m05 clean, the host references recorded once, the sync set fixed
+     (`tests/sync-set.csv`);
+  2. the Amiga image running the game live under FS-UAE to the 3D view, then playable;
+  3. play-tested on the host and on one Amiga configuration (a fast CPU, PreLoad on), each
+     loud stop fixed in the translator, annotations or runtime, with a lockstep milestone
+     where a fix needs proof: save-game writes, EMS, INT 33h and the keyboard;
+  4. the release tooling (track C, beside 1–3): X-Wing's release set (native installer
+     helper from the floppies, configuration, KickEmu slave, Installer 43 script, release
+     audit), without the release matrix.
+
+  Acceptance: an archive labelled pre-alpha that installs from the owner's floppies and
+  plays from the entry into the first level on that one configuration; the release audit
+  passes.
+
 - **The route past m36** (owner decision: the reference set stops at m36 for now). The
   player loses hit points at every stage from m25 (34 at m24, 4 at m35) and meets a ranged
   creature (object 218, item 77) in m37's corridor south of the third door: with 4 left,
