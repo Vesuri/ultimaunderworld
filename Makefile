@@ -226,15 +226,17 @@ t-sab-irq:
 # Gate 5 (S9a): host lockstep against the synced host references (tools/reference.py --host,
 # recorded once with the poll points of tests/sync-set.csv), one run per milestone, in
 # parallel; the monitor and dead-stack plants at the shortest milestone where each fires.
-HOST_MILESTONES = m01-title m02-menu m03-chargen m04-character m05-level1
+HOST_MILESTONES = m01-title m02-menu m03-chargen m04-character m05-level1 m06-options m07-save \
+	m08-load m09-turn
 HOST_PLANTS_m01-title = irq-save,dead-rmw,irq-footprint,irq-sync,irq-bounds,irq-far
 HOST_PLANTS_m05-level1 = irq-stale
+HOST_PLANTS_m07-save = write
 t-host-%:
 	$(call RUN,host-$*,$(PYTHON) tests/host_run.py --milestone $*)
 t-sab-host-%:
 	$(call RUN,sabotage-host-$*,$(PYTHON) tests/host_run.py --milestone $* --sabotage --plants $(HOST_PLANTS_$*))
 test-host: host
-	@$(MAKE) -s -k -j$(JOBS) $(HOST_MILESTONES:%=t-host-%) t-sab-host-m01-title t-sab-host-m05-level1
+	@$(MAKE) -s -k -j$(JOBS) $(HOST_MILESTONES:%=t-host-%) t-sab-host-m01-title t-sab-host-m05-level1 t-sab-host-m07-save
 
 # The host image: the generated program and the runtime for Unicorn 68020 (tests/host_run.py).
 AMIGA_TOOLCHAIN ?= $(HOME)/.local/opt
@@ -297,7 +299,7 @@ check-audit: gen-check build/host/uw.elf
 	@$(NICE) $(PYTHON) tools/checks.py audit --sample $(or $(SAMPLE),3)
 # Every check target the Makefile runs (tests/test_checks.py holds the registry to it).
 print-checks:
-	@echo $(TESTS) $(SAB_TESTS) $(DOS_TESTS) t-map t-sab-map $(HOST_MILESTONES:%=t-host-%) t-sab-host-m01-title t-sab-host-m05-level1
+	@echo $(TESTS) $(SAB_TESTS) $(DOS_TESTS) t-map t-sab-map $(HOST_MILESTONES:%=t-host-%) t-sab-host-m01-title t-sab-host-m05-level1 t-sab-host-m07-save
 
 # --- The release (S12, track C: the 0.1 pre-alpha; docs/release.md, docs/whdload.md) ---
 # Adapted from X-Wing's Makefile at 871ea0a and Wing Commander 2's at bd4f356

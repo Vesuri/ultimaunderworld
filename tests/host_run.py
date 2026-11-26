@@ -63,6 +63,7 @@ import uc as U  # noqa: E402
 import rep_replay  # noqa: E402
 import irq_monitor  # noqa: E402
 import reference  # noqa: E402
+import seeds  # noqa: E402
 import uw_model  # noqa: E402
 from translator import emit, image  # noqa: E402
 
@@ -316,6 +317,7 @@ def fnv(data: bytes) -> int:
 
 SABOTAGE = {
     "read": "first byte of each guest file read flipped",
+    "write": "first byte of each guest write to SAVE1 flipped (UW m07: the save files)",
     "ax": "AX of the tenth service result off by one",
     "psp": "one PSP byte changed at the guest entry",
     "dac": "one DAC gun off at each DAC change",
@@ -359,7 +361,8 @@ SABOTAGE_CATCH = {"sb-block": "SB blocks", "sb-irq": "IRQ 7 without a DSP block"
                   "dsp-status": "the model's 2a", "key-hook": "keyboard intercept",
                   "hook-cf": "svc_ret int 16", "int16-zf": "zf=", "pit": "PIT",
                   "idle": "console read with no key buffered", "idle-stack": "idle wait: stack",
-                  "stall": "stalled: no service event"}
+                  "stall": "stalled: no service event",
+                  "write": "differs from the reference's at"}
 SPEECH = ("sb-block", "dsp-status")
 KEYED = ("key-hook", "hook-cf", "int16-zf")
 IDLED = ("idle", "idle-stack")     # a milestone whose reference waits in DOS's idle stub
@@ -1024,7 +1027,11 @@ class Host:
             res = len(data)
         elif n == "plat_write":
             f = self.files[args[0]]
-            res = f.write(self.mem(args[1], args[2])) if isinstance(f, MemFile) else -1
+            data = self.mem(args[1], args[2])
+            if self.sabotage == "write" and data and isinstance(f, MemFile) and any(
+                    b is f.data and n.startswith("SAVE1/") for n, b in self.written.items()):
+                data = bytes([data[0] ^ 0xFF]) + data[1:]
+            res = f.write(data) if isinstance(f, MemFile) else -1
         elif n == "plat_seek":
             f = self.files[args[0]]
             off = args[1] - (1 << 32) if args[1] & 0x80000000 else args[1]
@@ -1919,6 +1926,9 @@ def main(argv=None) -> int:
                 continue
             if not args.plants and name in IDLED and not idle_stacks(host_reference(args.milestone)):
                 continue
+            if not args.plants and name == "write" and not {r["name"]: r for r in csv.DictReader(
+                    TABLE.open())}[args.milestone]["files"]:
+                continue    # no file the reference wrote to compare
             problems = check(args.milestone, args.timeout, None, name, stall=args.stall)
             catch = SABOTAGE_CATCH.get(name, "")
             hit = [p for p in problems if catch in p]
@@ -2076,6 +2086,48 @@ def frame_view(ram: bytes, pages: dict) -> bytes:
     return bytes(ram)
 
 
+def seed_files(h: "Host", milestone: str) -> None:
+    """The saves the reference started with (tools/reference.py: the writers of the
+    milestone's seed and `after` chain, kept under ref/saves and verified against
+    their pins, tools/seeds.py) in the game directory as written files: in memory,
+    ref/ untouched. Their stamps are the kept copies' (copied with their times,
+    seeds.keep; INFERRED to be what DOSBox-X's directory shows)."""
+    rows = {r["name"]: r for r in csv.DictReader(TABLE.open())}
+    pins = dict(reversed(line.split(None, 1)) for line in reference.PINS.read_text().splitlines())
+    for writer in reference.writers(rows, milestone):
+        for directory in seeds.pinned(writer, pins):
+            h.made_dirs.add(directory.name.upper())
+            for p in sorted(directory.iterdir()):
+                name = f"{directory.name.upper()}/{p.name.upper()}"
+                h.written[name] = bytearray(p.read_bytes())
+                h.file_stamps[name] = dos_file_stamp(p.stat().st_mtime)
+
+
+def written_files(h: "Host", milestone: str, trace: Path) -> list[str]:
+    """Every file the guest wrote against the host reference's own game directory
+    (its run's c/UW, as DOSBox-X left it), byte for byte, and the milestone's
+    `files` (reference/milestones.csv) among them."""
+    row = {r["name"]: r for r in csv.DictReader(TABLE.open())}[milestone]
+    game = trace.parent / "c/UW"
+    problems = []
+    for name in sorted(h.written):
+        ref = game.joinpath(*name.split("/"))
+        data = bytes(h.written[name])
+        if not ref.is_file():
+            problems.append(f"file {name}: written, not in the reference's game directory")
+            continue
+        want = ref.read_bytes()
+        if data != want:
+            at = next((k for k in range(min(len(data), len(want))) if data[k] != want[k]), min(len(data), len(want)))
+            problems.append(f"file {name}: differs from the reference's at {at:X} "
+                            f"({len(data)} bytes, the reference {len(want)})")
+    for name in row["files"].split():
+        if name.upper() not in h.written:
+            problems.append(f"file {name}: not written (the reference wrote it)")
+    print(f"written files: {len(h.written)} compared with the reference's game directory")
+    return problems
+
+
 def check(milestone: str, timeout: int, amiga: Path | None, sabotage: str | None,
           trace: Path | None = None, elf: Path | None = None, stall: int = 300,
           stale_polls: bool = False, collect_sync: bool = False) -> list[str]:
@@ -2092,6 +2144,7 @@ def check(milestone: str, timeout: int, amiga: Path | None, sabotage: str | None
              retrace=port_runs(trace, (0x3DA,)), pit=port_runs(trace, (0x40,)),
              dsp={port: port_runs(trace, (port,)) for port in (0x22C, 0x22E, 0x228)})
     h.calendar_date, h.file_clock = reference_clocks(trace)
+    seed_files(h, milestone)
     h.launch = script["launch"]
     h.rom = reference_rom()
     label = script["snapshots"][-1][0]
@@ -2183,6 +2236,8 @@ def check(milestone: str, timeout: int, amiga: Path | None, sabotage: str | None
                                  applied=applied)
     print(f"services: {len(h.services)} run, {len(want)} in the reference; "
           f"{len(applied)} register differences masked (annotations/undefined-flags.csv)")
+    if h.stopped_at == label:
+        problems += written_files(h, milestone, trace)
     if h.stopped_at == label:
         ref_regs = dict(kv.split("=") for kv in (snap / "regs.txt").read_text().split())
         ref = (snap / "ram.bin").read_bytes()

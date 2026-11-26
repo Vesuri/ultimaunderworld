@@ -21,7 +21,12 @@ checks are green for the current inputs.
   positions), and a short scripted click (`lmb*8`) selects a panel icon. In order:
   1. play-tested on the host and on one Amiga configuration (a fast CPU, PreLoad on), each
      loud stop fixed in the translator, annotations or runtime, with a lockstep milestone
-     where a fix needs proof: save-game writes, EMS, INT 33h and the keyboard;
+     where a fix needs proof: save-game writes, EMS, INT 33h and the keyboard. On the host,
+     lockstep passes to m09-turn: m07's save written equal to the reference's files, m08
+     loading it from the pinned copy. Left on the host: m10-look (a routine that returns
+     past two frames at UW.EXE+470C, MEASURED), m11-walk (eight reads of the INT 09h
+     handler's key state at UW.EXE+1DC39 not in `irq-sync.csv`; a new row re-records every
+     host reference), m12 and later;
   2. the release ([release](release.md), [whdload](whdload.md); the tooling is imported):
      the slave's run mode and Fast/Chip measured with MemFree (both
      PROVISIONAL in `whdload/UwSlave.s`), the ReadMe's "What has been checked" true after
@@ -45,7 +50,7 @@ checks are green for the current inputs.
   with the player alive, `make test-map` green over the set with them.
 
 - **S9.** P5, the vertical slice, after the pre-alpha: host lockstep from the entry to the
-  3D view passes (`make test-host`: m01–m05 against host references recorded once with the
+  3D view and past it passes (`make test-host`: m01–m09 against host references recorded once with the
   sync set of `tests/sync-set.csv`, the footprint proof on, its plants caught). Left: the
   Amiga replay to the 3D view drawn by generated code, lazy EMS pages measured, the first
   profile on six workloads (standing, walking, turning, combat, inventory, a cut scene)
