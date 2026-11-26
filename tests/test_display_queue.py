@@ -90,6 +90,11 @@ extern volatile uint8_t rt_irq0_running, rt_irq_mask;
 struct rt_pointer { uint16_t masked_x0, masked_y0, masked_x1, masked_y1; };
 extern struct rt_pointer rt_pointer;
 void rt_pointer_mask(uint8_t *frame);
+extern uint8_t *rt_vga_planes;
+extern volatile uint8_t rt_vga_dirty;
+void rt_vga_mode(void);
+void rt_vga_frame(uint8_t *frame);
+int rt_vga_displayable(void);
 void rt_video_refresh(void);
 void rt_video_frame(void);
 void rt_int10(void);
@@ -124,6 +129,33 @@ uint32_t rt_pit_divisor = 65536;    /* 18 deliveries a second */
 volatile uint8_t rt_irq0_running, rt_irq_mask;
 struct rt_pointer rt_pointer;
 void rt_pointer_mask(uint8_t *frame) {}
+/* The VGA model (vga.c) as chained mode 13h: the page is guest A0000h in
+ * order, converted with a field point inside (the window rt_span was);
+ * displayable unflipped only in the poll-free phases once frames no longer
+ * end at the poll (unflipped presents ignore the frame boundary). */
+extern uint16_t rt_vdrv_depth;
+static uint8_t planes[4];
+uint8_t *rt_vga_planes = planes;
+volatile uint8_t rt_vga_dirty;
+static unsigned unflipped, framing, unflipped_presents, asked = ~0u;
+void rt_vga_mode(void) {}
+void rt_vga_frame(uint8_t *frame)
+{
+    assert(!framing);               /* a present inside a present */
+    unflipped_presents += asked == rt_fields;   /* displayable answered in this field's refresh */
+    asked = ~0u;
+    framing = 1;
+    maybe_field();
+    framing = 0;
+    for (unsigned k = 0; k < 64000; ++k) frame[k] = rd8(0xa0000 + k);
+}
+/* UW makes no driver calls: none is in progress where it presents unflipped. */
+int rt_vga_displayable(void)
+{
+    if (!unflipped || rt_vdrv_depth) return 0;
+    asked = rt_fields;
+    return 1;
+}
 static uint8_t shown[64000];
 static unsigned seed = 14, fielding, driving, spanning, display;
 static unsigned fields, raced, presents, owed, polls, framed_presents;
@@ -144,7 +176,7 @@ static void field(void)
     ++rt_fields;
     blanked = 1;
     opened += waiting && !rt_irq_mask;
-    raced += driving || spanning || display;
+    raced += driving || spanning || framing || display;
     rt_video_refresh();
     fielding = 0;
 }
@@ -201,6 +233,7 @@ static void driver(unsigned depth)
     for (unsigned k = next(4); k--;) {
         unsigned y = next(200), x0 = next(320), x1 = x0 + 1 + next(320 - x0);
         for (unsigned x = x0; x < x1; ++x) wr8(0xa0000 + y * 320 + x, (uint8_t)next(256));
+        rt_vga_dirty = 1;           /* vga_write */
         struct vram_row *row = &rt_vram_rows[y];
         if (!row->hi || x0 < row->lo) row->lo = (uint16_t)x0;
         if (x1 > row->hi) row->hi = (uint16_t)x1;
@@ -215,8 +248,22 @@ static void driver(unsigned depth)
     if (!--rt_vdrv_depth && rt_vram_bottom) {
         since_poll = 1;
         poll_owed = 0;              /* drawing over the poll's frame: superseded */
+        unsigned before = presents;
         rt_video_publish();
+        if (presents - before > 1) {
+            fprintf(stderr, "a present inside a publication's present\n");
+            exit(1);
+        }
     }
+}
+/* UW's drawing: VGA memory written without a driver call (vga_write). */
+static unsigned dirty_since;
+static void uw_draw(void)
+{
+    unsigned y = next(200), x0 = next(320), x1 = x0 + 1 + next(320 - x0);
+    for (unsigned x = x0; x < x1; ++x) wr8(0xa0000 + y * 320 + x, (uint8_t)next(256));
+    rt_vga_dirty = 1;
+    if (!dirty_since) dirty_since = rt_fields + 1;
 }
 /* INT 33h AX=3 after a frame's drawing. */
 static void poll(void)
@@ -263,13 +310,15 @@ int main(void)
     unsigned checked = 0;
     for (unsigned step = 0; step < 28000; ++step) {
         unsigned what = next(100);
-        if (what < 60) driver(0);
+        if (what < 60 && unflipped && what < 30) uw_draw();
+        else if (what < 60) driver(0);
         else if (what < 75) video_bios(0x1012);
         else if (what < 76) video_bios(0x0013);
         else if (step > 2000 && what < 90 && (step / 4000) % 2 == 0) poll();
         if (!next(40)) ++rt_irq0_runs;
         rt_frame_cap = step >= 24000;     /* a poll phase of its own */
         if (!rt_frame_cap) capped = 0;
+        unflipped = (step / 4000) % 2 && !framed();
         rate = (step / 4000) % 2 == 0 && (step / 1000) % 2 ? 30 : 3;
         if (next(rate == 3 ? 2 : 10)) continue;
         field();
@@ -279,17 +328,23 @@ int main(void)
             fprintf(stderr, "step %u: a %s frame was not shown\n", step, framed() ? "polled" : "published");
             return 1;
         }
-        if (presents != checked && !rt_vram_bottom) {   /* no rows left to present */
+        if (!rt_vga_dirty || !unflipped) dirty_since = 0;
+        else if (rt_fields - dirty_since > 40) {
+            fprintf(stderr, "step %u: an unflipped draw was not shown\n", step);
+            return 1;
+        }
+        if (presents != checked && !rt_vram_bottom && !rt_vga_dirty) {   /* no rows left to present */
             checked = presents;
             for (unsigned k = 0; k < 64000; ++k) assert(shown[k] == rd8(0xa0000 + k));
         }
     }
     printf("fields %u, %u inside the main display path, presents %u (%u framed by %u polls, %u deferred), "
-           "%u capped polls (%u waited)\n",
-           fields, raced, presents, framed_presents, polls, deferred, capped_polls, capped_waits);
+           "%u capped polls (%u waited), %u unflipped\n",
+           fields, raced, presents, framed_presents, polls, deferred, capped_polls, capped_waits, unflipped_presents);
     assert(raced > 1000 && presents > 1000 && framed_presents > 500 && presents - framed_presents > 1000);
     assert(deferred > 100);
     assert(capped_waits > 100);
+    assert(unflipped_presents > 100);
     return 0;
 }
 '''
@@ -349,6 +404,9 @@ if __name__ == '__main__':
                          ('if (rt_frame_cap) {\n        pace();', 'if (0) {\n        pace();'),
                          ('        --rt_irq_mask;\n', ''),
                          ('        ++rt_irq_mask;\n', ''),
-                         ('    frame_field = rt_fields;\n', '')]:
+                         ('    frame_field = rt_fields;\n', ''),
+                         # UW's unflipped drawing: never shown; shown while not displayable
+                         ('(rt_vga_dirty || dac_changed)', 'dac_changed'),
+                         ('rt_vga_displayable() && ', '')]:
             assert old in video
             run_video(video.replace(old, new, 1), False)
