@@ -10,23 +10,22 @@ at S12, the 0.1 alpha; S13 and S14 wait for the owner after it. `make status` sh
 checks are green for the current inputs.
 
 - **0.1 pre-alpha** (owner decision 2026-11-25, [design](design.md)): it comes before
-  S10 and the rest of S9 and S12. In order:
-  1. the Amiga image playable live under FS-UAE: the sync image (`make -C amiga SYNC=1`)
-     runs from the entry through the title, the main menu and the whole character
-     creation into the first level's 3D view from generated code, unattended (a key script
-     of `uOPSCR.BYT:esc`, `fCHARGEN.BYT` and the m03/m04 mouse values; MEASURED, 68060).
-     The production image too, its keys through IRQ 1 to the game's own INT 09h handler
-     from the CIA tick: Esc through the introduction, the name typed, `s` walking and `1`
-     tilting the view (MEASURED, 68060). Its frame cap holds a scripted click for one game
-     frame, too short for the menus (held clicks, `lmb*30`, work); real clicks are part of
-     item 2. Left: turning and the panels tried live;
-  2. play-tested on the host and on one Amiga configuration (a fast CPU, PreLoad on), each
+  S10 and the rest of S9 and S12. The Amiga image plays live under FS-UAE from generated
+  code (MEASURED, 68060): the sync image (`make -C amiga SYNC=1`) and the production image
+  run unattended from the entry through the title, the main menu and the whole character
+  creation into the first level's 3D view (a key script of `uOPSCR.BYT:esc`,
+  `fCHARGEN.BYT` and the m03/m04 mouse values; production doubles the y moves). The
+  production image's keys go through IRQ 1 to the game's own INT 09h handler from the CIA
+  tick: Esc through the introduction, the name typed, `s` walking, `1` tilting, `a` and
+  `d` turning; the left button held at the view's left and right edges turns (m09's
+  positions), and a short scripted click (`lmb*8`) selects a panel icon. In order:
+  1. play-tested on the host and on one Amiga configuration (a fast CPU, PreLoad on), each
      loud stop fixed in the translator, annotations or runtime, with a lockstep milestone
      where a fix needs proof: save-game writes, EMS, INT 33h and the keyboard;
-  3. the release ([release](release.md), [whdload](whdload.md); the tooling is imported):
-     the slave's run mode and Fast/Chip measured with MemFree once item 1 runs (both
+  2. the release ([release](release.md), [whdload](whdload.md); the tooling is imported):
+     the slave's run mode and Fast/Chip measured with MemFree (both
      PROVISIONAL in `whdload/UwSlave.s`), the ReadMe's "What has been checked" true after
-     item 2, then `make release` from a committed tree with its audit.
+     item 1, then `make release` from a committed tree with its audit.
 
   Acceptance: an archive labelled pre-alpha that installs from the owner's floppies and
   plays from the entry into the first level on that one configuration; the release audit

@@ -40,12 +40,12 @@ Not yet (each waits for the pre-alpha's earlier items):
 
 - the release image from a committed tree and the audit of the real archive
   (`make release`, which refuses a dirty tree);
-- `test_whdload.py --mode run`: the Amiga image must run the game live (open work,
-  pre-alpha item 2);
+- `test_whdload.py --mode run`: the game run live under the slave (open work, pre-alpha
+  item 2; the image itself plays live under `amiga/debug.sh`);
 - the slave's memory: `CHIPMEMSIZE` and `FASTMEMSIZE` are PROVISIONAL until the MemFree
   slave measures them ([whdload.md](whdload.md#memory));
 - the ReadMe's "What has been checked" states the pre-alpha's acceptance; it is true only
-  once the play test of item 3 holds.
+  once the play test of item 1 holds.
 
 ## Pipeline
 

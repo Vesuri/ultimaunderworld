@@ -15,8 +15,9 @@ drivers and hot loops over the reference set (`make map`, `test-map`; `docs/map.
 semantics and backend (S8, gates 3 and 4): UW.EXE, SBFM.ADV and SBDIG.ADV generated whole,
 the self-modified regions as entry guards and the scaler's exact cell walk; host lockstep
 from the entry to the 3D view (S9a, `make test-host`, the sync set fixed in
-`tests/sync-set.csv`), the Amiga image running live from the entry through character creation
-to the 3D view, keys through IRQ 1 to the game's own handler, and the
+`tests/sync-set.csv`), the Amiga image playable live from the entry through character creation
+into the first level (walking, turning, the panels), keys through IRQ 1 to the game's own
+handler, and the
 release tooling for the owner's 0.1 pre-alpha (`docs/release.md`). Read
 `docs/open-work.md` first.
 

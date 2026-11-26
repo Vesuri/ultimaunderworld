@@ -78,5 +78,5 @@ tree (`tmp/dos/installed/UW`) as `data/`:
 MEASURED 2026-11-25 on the 68030 without MMU: `smoke`, `boot` and `load` pass (the load
 with a release image of that day's working tree: 6 hunks, 2,387,984 bytes relocated, equal
 to the executable; with the helper: `t-whdload`), and both plants fail the load oracle;
-`run` is not reached yet: the Amiga image stops before the game runs live (open work,
-pre-alpha item 2).
+`run` is not measured yet (open work, pre-alpha item 2); the image itself plays live under
+`amiga/debug.sh`.
