@@ -26,7 +26,15 @@ checks are green for the current inputs.
      loading it from the pinned copy. Left on the host: m10-look (a routine that returns
      past two frames at UW.EXE+470C, MEASURED), m11-walk (eight reads of the INT 09h
      handler's key state at UW.EXE+1DC39 not in `irq-sync.csv`; a new row re-records every
-     host reference), m12 and later;
+     host reference), m12 and later. On the Amiga the introduction is black (MEASURED, 68060
+     production image, Introduction from the main menu, 41 shots 20 fields apart): the game
+     erases the hidden page instead of drawing the picture (its non-zero bytes fall from
+     53,165 to 4,225), flips to it and fades the palette in on an empty page; the
+     reference's m16-cutscene shows the face. m16 has no host reference yet (its parent is
+     m02-menu); one would let lockstep name the first wrong write. `sab-smoke`
+     (`tests/test_amiga_smoke.py`) still passes only on the launch's loud stop of a file not
+     found, which the playing image never makes: its good run waits in the title with no
+     timeout (MEASURED, 18 minutes) and needs a new pass condition, such as the title drawn;
   2. the release ([release](release.md), [whdload](whdload.md); the tooling is imported):
      the slave's run mode and Fast/Chip measured with MemFree (both
      PROVISIONAL in `whdload/UwSlave.s`), the ReadMe's "What has been checked" true after
