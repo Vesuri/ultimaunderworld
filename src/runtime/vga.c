@@ -27,7 +27,7 @@
 #define VGA_WINDOW 0x10000u
 
 __attribute__((aligned(4))) uint8_t *rt_vga_planes;
-struct rt_vga_regs rt_vga_regs;
+__attribute__((aligned(4))) struct rt_vga_regs rt_vga_regs;   /* latch[] long-aligned */
 volatile uint8_t rt_vga_dirty;
 
 static inline int in_window(uint32_t a)
@@ -35,10 +35,42 @@ static inline int in_window(uint32_t a)
     return a - VGA_BASE < VGA_WINDOW;
 }
 
-/* Plane p of offset `off`; byte a chained is plane a & 3 at offset a & ~3,
- * byte (a & ~3) << 2 | (a & 3). */
-#define PLANE(off, p) rt_vga_planes[(uint32_t)(off) << 2 | (p)]
+/* Byte a chained is plane a & 3 at offset a & ~3, byte (a & ~3) << 2 | (a & 3). */
 #define CHAINED(a) rt_vga_planes[((uint32_t)(a) & ~3u) << 2 | ((a) & 3)]
+
+/* An offset's four plane bytes as one long, plane 0 the most significant. */
+#define CELL(off) (((uint32_t *)rt_vga_planes)[off])
+
+static inline uint32_t latches(void)
+{
+    uint32_t l;
+    __builtin_memcpy(&l, rt_vga_regs.latch, 4);
+    return l;
+}
+
+/* Bit p of a plane mask as plane p's byte of a cell. */
+static const uint32_t expand[16] = {
+    0x00000000, 0xff000000, 0x00ff0000, 0xffff0000, 0x0000ff00, 0xff00ff00, 0x00ffff00, 0xffffff00,
+    0x000000ff, 0xff0000ff, 0x00ff00ff, 0xffff00ff, 0x0000ffff, 0xff00ffff, 0x00ffffff, 0xffffffff,
+};
+
+/* The write logic's register-derived longs, set wherever a register they
+ * read is written (derive). */
+static struct {
+    uint32_t planes, mask, esr, set_reset;
+    uint8_t function, count;
+} wr;
+
+static void derive(void)
+{
+    struct rt_vga_regs *g = &rt_vga_regs;
+    wr.planes = expand[g->map_mask & 15];
+    wr.mask = g->bit_mask * 0x01010101u;
+    wr.esr = expand[g->enable_set_reset & 15];
+    wr.set_reset = expand[g->set_reset & 15] & wr.esr;
+    wr.function = (uint8_t)(g->data_rotate >> 3 & 3);
+    wr.count = g->data_rotate & 7;
+}
 
 static inline int chained(void)
 {
@@ -51,9 +83,8 @@ static uint8_t vga_read(uint32_t off)
     if (chained()) {
         return CHAINED(off);
     }
-    for (int p = 0; p < 4; ++p) {
-        g->latch[p] = PLANE(off, p);
-    }
+    uint32_t cell = CELL(off);
+    __builtin_memcpy(g->latch, &cell, 4);
     if (!(g->mode & 8)) {
         return g->latch[g->read_map & 3];
     }
@@ -66,33 +97,29 @@ static uint8_t vga_read(uint32_t off)
     return (uint8_t)~differ;
 }
 
-static uint8_t alu(uint8_t d, uint8_t latch, uint8_t function, uint8_t mask)
+/* Write mode 0 for the four planes at once: every step is per bit, so a
+ * plane's byte of the cell is that plane's write. */
+static inline uint32_t alu(uint32_t d, uint32_t latch, uint8_t function, uint32_t mask)
 {
     switch (function) {
-    case 0: return (uint8_t)((d & mask) | (latch & ~mask));
-    case 1: return (uint8_t)((d | ~mask) & latch);
-    case 2: return (uint8_t)((d & mask) | latch);
-    default: return (uint8_t)((d & mask) ^ latch);
+    case 0: return (d & mask) | (latch & ~mask);
+    case 1: return (d | ~mask) & latch;
+    case 2: return (d & mask) | latch;
+    default: return (d & mask) ^ latch;
     }
 }
 
-static void vga_write(uint32_t off, uint8_t v)
+static inline __attribute__((always_inline)) void vga_write(uint32_t off, uint8_t v)
 {
-    struct rt_vga_regs *g = &rt_vga_regs;
     rt_vga_dirty = 1;
     if (chained()) {
         CHAINED(off) = v;
         return;
     }
-    uint8_t function = (uint8_t)(g->data_rotate >> 3 & 3), count = g->data_rotate & 7;
-    uint8_t rotated = (uint8_t)(v >> count | v << ((8 - count) & 7));
-    for (int p = 0; p < 4; ++p) {
-        if (!(g->map_mask >> p & 1)) {
-            continue;
-        }
-        uint8_t d = g->enable_set_reset >> p & 1 ? (g->set_reset >> p & 1 ? 0xff : 0) : rotated;
-        PLANE(off, p) = alu(d, g->latch[p], function, g->bit_mask);
-    }
+    uint8_t rotated = (uint8_t)(v >> wr.count | v << ((8 - wr.count) & 7));
+    uint32_t d = (rotated * 0x01010101u & ~wr.esr) | wr.set_reset;
+    uint32_t r = alu(d, latches(), wr.function, wr.mask);
+    CELL(off) = (CELL(off) & ~wr.planes) | (r & wr.planes);
 }
 
 /* rt_ega_read8/16 (rt_entry.s): the n bytes from linear `a`; those in the
@@ -117,12 +144,12 @@ void rt_ega_write_c(uint32_t a, uint32_t n)
     }
 }
 
-static uint8_t get(uint32_t a)
+static inline __attribute__((always_inline)) uint8_t get(uint32_t a)
 {
     return in_window(a) ? vga_read(a - VGA_BASE) : rd8(a);
 }
 
-static void put(uint32_t a, uint8_t v)
+static inline __attribute__((always_inline)) void put(uint32_t a, uint8_t v)
 {
     if (in_window(a)) {
         vga_write(a - VGA_BASE, v);
@@ -132,6 +159,17 @@ static void put(uint32_t a, uint8_t v)
 }
 
 enum { OP_MOVS, OP_STOS, OP_LODS, OP_CMPS, OP_SCAS };
+
+/* Whether offsets in segment `seg` reach the window: 1 every one (A000h),
+ * 0 none (the segment's 64 KiB wholly outside it), -1 it depends. */
+static int segment_reach(uint16_t seg)
+{
+    uint32_t base = (uint32_t)seg << 4;
+    if (base == VGA_BASE) {
+        return 1;
+    }
+    return base + 0xffffu < VGA_BASE || base >= VGA_BASE + VGA_WINDOW ? 0 : -1;
+}
 
 /* rt_ega_string: d = op | width << 8 | rep << 16 | source segment << 24
  * (translator/lower.py EGA_STRING; 0-3 DS, ES, SS, CS). 0: no element
@@ -144,20 +182,53 @@ int rt_ega_string_c(uint32_t d)
     int src = op == OP_MOVS || op == OP_LODS || op == OP_CMPS, dst = op != OP_LODS;
     uint16_t sseg = seg == 0 ? G_DS : seg == 1 ? G_ES : seg == 2 ? G_SS : 0;
     int16_t step = (int16_t)(G_DF ? -w : w);
-    int reaches = 0;
-    for (uint16_t k = 0, si = rt_r.si, di = rt_r.di; k < n && !reaches; ++k) {
-        for (uint8_t b = 0; b < w; ++b) {
-            reaches |= (src && in_window(lin(sseg, (uint16_t)(si + b)))) ||
-                       (dst && in_window(lin(G_ES, (uint16_t)(di + b))));
+    int s_reach = src ? segment_reach(sseg) : 0, d_reach = dst ? segment_reach(G_ES) : 0;
+    int reaches = n && (s_reach > 0 || d_reach > 0);
+    if (!reaches && (s_reach < 0 || d_reach < 0)) {
+        for (uint16_t k = 0, si = rt_r.si, di = rt_r.di; k < n && !reaches; ++k) {
+            for (uint8_t b = 0; b < w; ++b) {
+                reaches |= (src && in_window(lin(sseg, (uint16_t)(si + b)))) ||
+                           (dst && in_window(lin(G_ES, (uint16_t)(di + b))));
+            }
+            si = (uint16_t)(si + step);
+            di = (uint16_t)(di + step);
         }
-        si = (uint16_t)(si + step);
-        di = (uint16_t)(di + step);
     }
     if (!reaches) {
         return 0;
     }
     if (seg == 3 || op == OP_CMPS || op == OP_SCAS) {
         rt_stop("VGA string instruction outside the surface (op, descriptor)", op, d);
+    }
+    if (w == 1) {
+        /* Bytes: the same elements in the same order, the bases hoisted. */
+        uint32_t sbase = (uint32_t)sseg << 4, dbase = (uint32_t)G_ES << 4;
+        uint16_t si = rt_r.si, di = rt_r.di;
+        uint8_t al = (uint8_t)rt_r.ax;
+        switch (op) {
+        case OP_STOS:
+            for (; n; --n, di = (uint16_t)(di + step)) {
+                put(dbase + di, al);
+            }
+            break;
+        case OP_MOVS:
+            for (; n; --n, si = (uint16_t)(si + step), di = (uint16_t)(di + step)) {
+                put(dbase + di, get(sbase + si));
+            }
+            break;
+        default:        /* OP_LODS */
+            for (; n; --n, si = (uint16_t)(si + step)) {
+                al = get(sbase + si);
+            }
+            rt_r.ax = (uint16_t)((rt_r.ax & 0xff00) | al);
+            break;
+        }
+        rt_r.si = src ? si : rt_r.si;
+        rt_r.di = dst ? di : rt_r.di;
+        if (rep) {
+            rt_r.cx = 0;
+        }
+        return 1;
     }
     for (; n; --n) {
         uint8_t v[2];
@@ -190,6 +261,7 @@ static void sequencer(uint8_t v)
     struct rt_vga_regs *g = &rt_vga_regs;
     if (g->seq_index == 2 && !(v & 0xf0)) {
         g->map_mask = v;
+        derive();
     } else if (g->seq_index == 4 && (v == 0x06 || v == 0x0e)) {
         g->memory_mode = v;
     } else {
@@ -221,6 +293,7 @@ static void graphics(uint8_t v)
         break;
     case 8:
         g->bit_mask = v;
+        derive();
         return;
     }
     rt_stop("VGA graphics register outside the surface (index, value)", g->gc_index, v);
@@ -348,4 +421,5 @@ void rt_vga_mode(void)
     g->underline = 0x40;
     g->mode_control = 0xa3;
     g->start = 0;
+    derive();
 }
