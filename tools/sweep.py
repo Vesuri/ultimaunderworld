@@ -493,8 +493,9 @@ class Sweep:
 
     def search_loop(self, u: Unit, off: int, cs: int, i) -> None:
         """Borland's value search: `mov cx,N; mov bx,T; L: mov ax,cs:[bx+V]; cmp ax,x;
-        je F; inc bx; inc bx; loop L; jmp default; F: jmp cs:[bx+V+2N]`: remember (T, V,
-        N) for the jump at F."""
+        je F; inc bx; inc bx; loop L; jmp default; F: jmp cs:[bx+V+2N]`, or with the
+        compare in place, `L: cmp cs:[bx+V],x` (UW.EXE+2EDD1, the key switch): remember
+        (T, V, N) for the jump at F."""
         f = u.file
         body = self.before(f, off, 6)
         if len(body) < 5 or [p.mnemonic for _, p in body[:2]] != ["inc", "inc"]:
@@ -502,9 +503,9 @@ class Sweep:
         top = self.p.near(u, cs, i.operands[0].imm & 0xFFFF)
         load = self.insn[f].get(top)
         je = next((p for a, p in body if p.mnemonic == "je" and a > top), None)
-        if load is None or je is None or load.mnemonic != "mov" or len(load.operands) != 2:
+        if load is None or je is None or load.mnemonic not in ("mov", "cmp") or len(load.operands) != 2:
             return
-        mem = load.operands[1]
+        mem = load.operands[1 if load.mnemonic == "mov" else 0]
         if mem.type != x86.X86_OP_MEM or load.reg_name(mem.mem.segment) != "cs" or \
                 load.reg_name(mem.mem.base) != "bx":
             return
@@ -634,6 +635,16 @@ def main() -> int:
         u = prog.unit_at(tm, to)
         if u:
             sw.entry(u, to, "interrupt handler")
+    # A traced divide fault (vector 0, type 2: DOSBox-X's CPU_INT_EXCEPTION) resumes at its
+    # IP + 2: UW's INT 0 recovery 06E7:5BD1 (UW.EXE+CA41, code-vars.csv) adds 2 to the
+    # frame's IP and IRETs there, a dispatch entry (MEASURED: host-m05-level1)
+    for r in irq:
+        if int(r["vector"], 16) == 0 and r["type"] == "2" and r["source_module"] != "-":
+            sm, so = r["source_module"], int(r["source_offset"], 16)
+            u = prog.unit_at(sm, so + 2)
+            if u:
+                sw.entry(u, so + 2, f"after the divide fault at {sm}+{so:X}: the INT 0 recovery "
+                                    f"(UW.EXE+CA41) resumes at its IP + 2")
     sw.run()
     targets: dict[tuple[str, int], set[tuple[str, int]]] = defaultdict(set)
     while True:

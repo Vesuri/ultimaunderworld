@@ -84,7 +84,7 @@ UW.EXE,0x06032,after retf UW.EXE+6031
 UW.EXE,0x06071,after retf UW.EXE+6070
 UW.EXE,0x061e0,after retf UW.EXE+61DF
 UW.EXE,0x06215,after retf UW.EXE+6214
-UW.EXE,0x0bc3c,"after the IDIV at UW.EXE+BC3A: the INT 0 recovery 06E7:5BD1 (UW.EXE+CA41, code-vars.csv) adds 2 to the frame's IP and IRETs here (MEASURED: the only divide fault in the reference set, 3372 times; host-m05-level1)"
+UW.EXE,0x0bc3c,after the divide fault at UW.EXE+BC3A: the INT 0 recovery (UW.EXE+CA41) resumes at its IP + 2
 UW.EXE,0x0eec7,after retf UW.EXE+EEC6
 UW.EXE,0x0f458,after retf UW.EXE+F457
 UW.EXE,0x0f47c,after retf UW.EXE+F47B
