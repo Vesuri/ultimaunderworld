@@ -805,7 +805,7 @@ static void key_script_check(void)
         while (*p > ' ' && *p != ',') {
             ++p;
         }
-        if (!known(name, (int)(p - name))) {
+        if (p > name && !known(name, (int)(p - name))) {   /* none: a wait-only step (fNAME, dN) */
             plat_log("UW KEYS: unknown key");
         }
         p += *p == ',';
