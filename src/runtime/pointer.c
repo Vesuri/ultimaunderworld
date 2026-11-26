@@ -10,7 +10,8 @@
  *
  * Lead: the motion the guest has read (AX=0Bh) but not applied, and the motion
  * not read yet, each applied to the position at the tracker's last exit by the
- * guest's own rule (SWOTL.EXE 0320:05B6 poll, 0320:0D1A tracker): clamped to
+ * guest's own rule (SWOTL's, SWOTL.EXE 0320:05B6 poll, 0320:0D1A tracker; UW's
+ * annotations/pointer.csv names no tracker yet, so none of this runs): clamped to
  * +-BFh (x) and +-7Fh (y), halved toward zero unless that gives 0, added, held
  * in [min, end). A second read before the tracker's exit discards the first
  * read's motion: no lead until the next exit. A shown pointer elsewhere than

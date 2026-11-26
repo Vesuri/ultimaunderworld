@@ -539,13 +539,6 @@ class Lowering:
             self.e("move.w G_FL(a6),ccr")
             self.stats["flag load"] += 1
 
-    def set_x(self) -> None:
-        """X := CF (for addx/subx/roxl/roxr), Z := 1. Uses d7."""
-        if not {"X", "CF"} <= self.c.ccr_in:
-            self.e("move.b G_FL+1(a6),d7")
-            self.e("lsr.b #1,d7")
-            self.stats["flag load"] += 1
-
     def branch_cc(self, cc: str, target: str) -> None:
         if cc in ("p", "np"):
             self.e("jsr __getpf")
@@ -607,14 +600,14 @@ class Lowering:
     # Ctx.ega). Their ES/DS operands may address VGA memory (A0000h-AFFFFh);
     # CS and SS operands never do (code, stack). The model is vga.c. A segment from 9001h to AFFFh
     # may reach the window: the runtime's rt_ega_* entries then go through the
-    # EGA model (ega.c), with the operand's guest RAM bytes as the bounce:
+    # VGA model (vga.c), with the operand's guest RAM bytes as the bounce:
     # rt_ega_read8/16 (a0 = the operand's first byte, ea().at(8)) put the
     # model's read (latches loaded) there before the instruction, which then
     # runs as lowered; rt_ega_write8/16 pass the bytes it stored to the
     # model's write logic. A linear address outside the window leaves RAM as
     # it is. rt_ega_string (d7 = op | width << 8 | rep << 16 | source segment
     # << 24, 0-3 DS, ES, SS, CS; a0 = the instruction as lowered) runs a whole
-    # string instruction with a possible EGA segment, or, if no element
+    # string instruction with a possible VGA segment, or, if no element
     # reaches the window, returns to a0 (the CCR as at entry). They keep every
     # register (rt_ega_string updates the guest registers as the instruction
     # does) and the CCR, X included.
@@ -2306,7 +2299,7 @@ class Lowering:
         self.push_far(self.c.cs, hx(i.next_ip))
         ret = i.next_ip + (2 if self.c.manager else 0)  # the manager skips `dw id`
         if self.c.driver_call:
-            # D9 (WC2): a far call into the graphics driver; its outermost
+            # D9: a far call into a graphics driver (UW: none); its outermost
             # return publishes what it drew (rt_vdrv_return keeps d7)
             self.e("addq.w #1,rt_vdrv_depth")
         if f:

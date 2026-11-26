@@ -671,8 +671,8 @@ rt_stop_unknown:
 
 ; UW: the VGA device entries (vga.c), from Secret Weapons of the Luftwaffe's
 ; rt_entry.s at b6fbf17 (its EGA model's).
-; EGA memory operands of the EGA driver (translator/lower.py ega_operand,
-; the EGA model ega.c): a0 = the operand's first byte (linear address
+; VGA memory operands at the video memory sites (translator/lower.py
+; ega_operand, the VGA model vga.c): a0 = the operand's first byte (linear address
 ; a6 - a0). A read puts the model's bytes (latches loaded) there before the
 ; instruction, a write passes the bytes it stored to the model; an operand
 ; outside A0000h-AFFFFh returns at once. Every register and the CCR kept.
@@ -725,9 +725,9 @@ ega_done:
 	move.w	(a7)+,ccr
 	rts
 
-; A string instruction of the EGA driver with a segment that may reach EGA
-; memory: d7 = op | width << 8 | rep << 16 | source segment << 24, a0 = the
-; instruction as lowered. ega.c runs it when an element reaches A0000h-
+; A string instruction at a video memory site with a segment that may reach
+; VGA memory: d7 = op | width << 8 | rep << 16 | source segment << 24, a0 = the
+; instruction as lowered. vga.c runs it when an element reaches A0000h-
 ; AFFFFh (AX, CX, SI, DI updated; other registers and the CCR kept), else
 ; it continues at a0 with every register and the CCR as at entry.
 rt_ega_string:
@@ -904,8 +904,8 @@ vram_row:	; row of each 64-byte block of the frame: k / 5
 	dc.b	196,196,196,196,196,197,197,197,197,197,198,198,198,198,198,199,199,199,199,199
 	even
 
-; D9: a graphics driver call returned here (SWOTL: the `jmp far` of a PLINK
-; thunk; WC2: a `call far [mem]` into TM.DRV or SUPERTM.DRV), d7.l = the
+; D9: a graphics driver call returned here (a `call far [mem]` into a driver of
+; VRAM_MODULES, translator/emit.py; UW has none until S11a), d7.l = the
 ; popped CS:IP for the caller's return check, kept. The outermost return
 ; publishes what the driver drew.
 rt_vdrv_return:

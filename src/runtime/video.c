@@ -366,7 +366,8 @@ void rt_int10(void)
     switch (AH(rt_r.ax)) {
     case 0x00:
         if (AL(rt_r.ax) == 0x03) {
-            /* The exit (SWOTL+047DD) restores the mode AH=0Fh read at start:
+            /* The exit restores the mode AH=0Fh read at start (SWOTL's exit
+             * measured it; UW's exit is not in the reference set):
              * the BIOS fields as DOSBox-X sets them (c26); text memory and
              * the display are not modelled, nothing reads them after. */
             bda_mode(0x03, 80, 0x1000, 16);

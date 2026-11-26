@@ -12,7 +12,8 @@ extern "C" {
 #include "Audio.h"
 #include "AmigaHardware.h"
 
-// Voice v plays on Paula channel v (WC2's voice assignment: port-plan P6b.2).
+// Voice v plays on Paula channel v (the donor's voice assignment, port-plan P6b.2;
+// UW's sound is S11's).
 #define POOL_BYTES (FM_POOL_BYTES)
 #define SILENCE_BYTES 4
 #define AUDIO_DMA (DMAF_AUD0 | DMAF_AUD1 | DMAF_AUD2 | DMAF_AUD3)

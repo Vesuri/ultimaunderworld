@@ -319,11 +319,6 @@ def thunks(mods: dict[str, Module]) -> list[tuple[int, str, int]]:
     return []
 
 
-def link_owners(mods: dict[str, Module], linear: int) -> list[str]:
-    """Modules whose link range contains a link linear address."""
-    return [m.name for m in mods.values() if m.link_lo <= linear < m.link_hi]
-
-
 # The trace corpus: the reference set (the newest `make dos-reference` base with every
 # milestone of reference/milestones.csv passed; other ms-* runs are single milestones,
 # the reference checks' plants among them) and, from S9, the host references.

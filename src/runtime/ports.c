@@ -22,8 +22,8 @@ int rt_pic_masked(uint8_t irq)
  * BIOS start state: all channels lo/hi. */
 static uint8_t pit_access[3] = {3, 3, 3}, pit_high[3];
 /* Counter latch (control word access 0): the count plat_pit_count gave and
- * the bytes of it still to read (2 lo/hi, 1 for access 1 or 2). WC2's delay
- * loops (WC2.EXE +56D40, STRAX.DRV +714) latch channel 0 and read lo, hi. */
+ * the bytes of it still to read (2 lo/hi, 1 for access 1 or 2): channel 0
+ * latched, then lo and hi read. */
 static uint16_t pit_latched[3];
 static uint8_t pit_latch_left[3];
 static uint16_t pit_reload[3];
@@ -84,8 +84,9 @@ static uint8_t opl_status(void)
 uint8_t rt_music_skip = 0;
 
 /* Gameport: with rt_joystick, the trigger latches the axes and each read
- * counts; an axis bit stays 1 for its latched number of reads, so the game's
- * timing loop (WC2.EXE+14F5A) measures the latch on any CPU. Stick B's axes
+ * counts; an axis bit stays 1 for its latched number of reads, so a timing
+ * loop measures the latch on any CPU. UW polls the port once at start-up and
+ * the reference fits no joystick (docs/map.md). Stick B's axes
  * never time out and its buttons read released, as the reference's. */
 uint8_t rt_joystick;
 volatile uint16_t rt_joystick_axis[2];
@@ -138,17 +139,16 @@ static void pit_data(uint8_t ch, uint8_t v)
     }
 }
 
-/* Sound Blaster DSP at 220h (reference/dosbox-x.conf, BLASTER A220 I7 D1) and
- * its DMA channel 1, as far as the game drives them (every reference milestone
- * m2-m6, MEASURED: DSP commands 40h, 14h, D1h; DMA mode 49h, page 5). The
- * detection (through its port helpers, WC2.EXE +6CB6, +6CC2, +6CCB) resets the
- * DSP (226h 1, 0), reads the ready bit (22Eh) and the AAh answer (22Ah), checks
- * the write status (22Ch) before each command byte and sends 40h A3h (time
- * constant) and D1h (speaker on). The speech plays blocks: DMA channel 1
- * programmed (mask, flip-flop, mode, address, page, count, unmask), then 14h
- * with the length; the DSP raises IRQ 7 when the block has played, and the
- * game's INT 0Fh handler (WC2.EXE +6F3F) programs the next. Status reads
- * answer as the model stands; plat_dsp_status adds the device's timing. */
+/* Sound Blaster DSP at 220h (BLASTER A220 I7 D1, docs/drivers.md) and its DMA
+ * channel 1, as far as SBDIG.ADV drives them (MEASURED, the reference set: DSP
+ * commands 40h, 14h, D0h, D1h, D3h; DMA channel 1 through ports 02h, 03h,
+ * 0Ah-0Ch and 83h). The detection resets the DSP (226h 1, 0), reads the ready
+ * bit (22Eh) and the AAh answer (22Ah) and checks the write status (22Ch)
+ * before each command byte. Digital sound plays blocks: DMA channel 1
+ * programmed, then 14h with the length; the DSP raises IRQ 7 when the block
+ * has played, and SBDIG.ADV's INT 0Fh handlers (+04C4 while it finds the
+ * card's interrupt, +052D for its transfers) take it. Status reads answer as
+ * the model stands; plat_dsp_status adds the device's timing. */
 static uint8_t dsp_reset, dsp_ready;
 static uint8_t dsp_command, dsp_args, dsp_arg[2];   /* a command awaiting argument bytes */
 /* UW: the block rate in Hz; DOSBox-X's DSP_Reset sets 22050 until a 40h time

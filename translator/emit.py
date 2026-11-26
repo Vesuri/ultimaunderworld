@@ -586,10 +586,10 @@ class Program:
             smc.preserves_flags(forms) for forms in self.smc_forms.values())
         self.guard_nodes = {(m, lo) for m, lo, _ in self.smc_guard}
         self.cell_regions()
-        # D9: jumps into the per-frame graphics call (WC2: none before P6)
+        # D9: jumps into the per-frame graphics call (UW: none until S11a picks the root's brackets)
         self.driver_jumps: set[int] = set()
-        # D9 (WC2): far calls from the game into the graphics drivers, `call far [mem]`
-        # sites whose traced targets lie in VRAM_MODULES: the bracket counts them in
+        # D9: far calls from the game into graphics drivers, `call far [mem]` sites
+        # whose traced targets lie in VRAM_MODULES (UW: none): the bracket counts them in
         # rt_vdrv_depth and the outermost return publishes (rt_vdrv_return)
         self.driver_calls = {(m, o) for (m, o), (sw, tr) in self.indirect.items()
                              if m in self.units and m not in VRAM_MODULES
@@ -912,8 +912,9 @@ class Program:
             self.live_in[n] = set()
         # VROOMM stub cells are rows too: they continue at their overlay's entry, and
         # through INT 3Fh at that entry or a redirected return site with the flags the
-        # trap pushed (the handler only moves its FLAGS word and IRET restores it,
-        # WC2.EXE+F628..F648; the frame's copy is dead stack): their continuations' flags
+        # trap pushed (the handler only moves its FLAGS word and IRET restores it;
+        # UW's handler 39A0:04E4, its IRET at 0549, docs/vroomm.md; the frame's copy
+        # is dead stack): their continuations' flags
         entries = [e for e in self.dispatch if e in self.live_in] + \
             [(M.ROOT, o.code + e) for o in self.ovls for e in o.entries if (M.ROOT, o.code + e) in self.live_in]
         changed = True

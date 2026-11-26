@@ -640,8 +640,7 @@ void plat_sb_halt(void)
  * for a screen that is polling rather than for a time the host load moves;
  * kN: N guest keyboard polls after the previous step (rt_key_polls: a prompt
  * that reads keys, as pN for a screen that reads the mouse); dN: N frames after the previous step;
- * tN: N CIA ticks after the previous step (the guest timer's rate: a reference
- * milestone's WC2.EXE+fd10#N counts, reference/milestones.csv); fNAME: the guest opens file NAME
+ * tN: N CIA ticks after the previous step (the guest timer's rate); fNAME: the guest opens file NAME
  * after the previous step (a screen's own data: the reference's open order);
  * uNAME:KEY: KEY now and every SCRIPT_REPEAT frames until the guest opens NAME
  * (Esc through a cinematic's scenes, however long each takes to load);

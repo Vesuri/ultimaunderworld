@@ -170,7 +170,7 @@ static void exec_root(uint16_t psp_seg)
     }
     /* DOSBox-X reads whole pages: the last-page count (1E0h) is not applied, so
      * the 20h bytes after the load module (the FBOV header) are in RAM too
-     * (MEASURED: host-m0 and ref-m0-a RAM equal WC2.EXE to 2FA3Fh, 27800h bytes) */
+     * (MEASURED: host lockstep's RAM equals the reference's from m01) */
     uint32_t size = HW(4) * 512u - HW(8) * 16u;
     plat_seek(f, HW(8) * 16, 0);
     uint8_t *image = rt_span_w(lin(load, 0), size);
@@ -684,8 +684,9 @@ int rt_irq0_take(void)
  * platform's block timer runs INT 0Fh's guest handler as IRQ0's, through
  * rt_irq7_interrupt on the private stack, when IRQ0 could run with nothing
  * posted before it (the order kept); else the timer tries again. The handler
- * pushes the interrupted registers and loads DS itself (WC2.EXE +6F3F) and is
- * in the handler footprint (build/gen/irq-footprint.csv). */
+ * handlers (SBDIG.ADV +04C4 and +052D) are in the footprint proof
+ * (build/gen/irq-footprint.csv), which bounds what they read of the
+ * interrupted state. */
 volatile uint32_t rt_irq7_runs;
 volatile uint8_t rt_irq7_line;
 

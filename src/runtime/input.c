@@ -176,8 +176,8 @@ int rt_key_pending(void)
 
 /* The reference BIOS's INT 09h (DOSBox-X CB_IRQ1) for one scan byte: `in
  * al,60h; mov ah,4Fh; stc; int 15h`, then the key unless the INT 15h cleared
- * CF, with the AL it returned. A guest INT 15h handler (WC2's keyboard
- * intercept) runs from rt_key_hook on the interrupted stack, the frames as the
+ * CF, with the AL it returned. A guest INT 15h handler (a keyboard intercept;
+ * UW installs none) runs from rt_key_hook on the interrupted stack, the frames as the
  * reference's; the BIOS's own sets CF. */
 static void bios_int09(uint16_t cs, uint16_t ip, uint8_t scan)
 {

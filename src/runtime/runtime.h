@@ -148,7 +148,7 @@ extern const uint16_t overlay_stubs[];   /* each one's stub segment, id 1 first 
 /* machine.c */
 uint16_t rt_flags_word(void);
 void rt_set_flags_word(uint16_t f);
-/* Machine model, EXEC of SWOTL.EXE. `mem`: RT_GUEST_BYTES + RT_STATE_BYTES +
+/* Machine model, EXEC of UW.EXE. `mem`: RT_GUEST_BYTES + RT_STATE_BYTES +
  * RT_EMS_BYTES (guest RAM reversed, the state block, the EMS store). */
 void rt_start(uint8_t *mem);
 extern uint16_t rt_entry_cs, rt_entry_ip;

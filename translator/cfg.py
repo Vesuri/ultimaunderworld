@@ -1,13 +1,13 @@
 # Copied from Wing Commander 2 translator/cfg.py at bd4f356 (manifest/references.tsv).
 """Recursive descent over a scope of modules with the translator's own decoder.
 
-Secret Weapons of Luftwaffe's descent, adapted to WC2's VROOMM overlays and drivers
+Secret Weapons of Luftwaffe's descent, adapted to VROOMM overlays and drivers
 (docs/vroomm.md, docs/drivers.md) with the unit and resolution rules of tools/sweep.py
 (docs/upstream.md). `build()` covers image.SCOPE (68020 generation) unless given another
 scope; the decoder and IR checks use image.X86_SCOPE.
 
-Code ranges (tools/uw_model.py `code_ranges`): the root (WC2.EXE+0..16B80h), each of
-the 124 overlays (its code at its image offsets, relocated at load segment 0) and the
+Code ranges (tools/uw_model.py `code_ranges`): the root (UW.EXE+0..ROOT_CODE_END 3AC47h),
+each of the 53 overlays (its code at its image offsets, relocated at load segment 0) and the
 loaded entry of each driver. A root instruction runs with the highest root code
 segment at or below it; an overlay with the paragraph of its image offset (its run-time
 buffer segment is dynamic, port-plan P4.2), so IP 0 is its first byte; a driver with
@@ -64,7 +64,7 @@ class Unit:
     root_segs: list[int]
     insns: dict[int, Insn] = field(default_factory=dict)
     cs: dict[int, int] = field(default_factory=dict)          # offset -> CS link paragraph
-    manager_calls: dict[int, str] = field(default_factory=dict)  # SWOTL's PLINK calls: none
+    manager_calls: dict[int, str] = field(default_factory=dict)  # SWOTL's PLINK calls; UW has none
     smc_entries: dict[int, str] = field(default_factory=dict)  # region entry -> reason
     far_targets: dict[int, tuple[str, int]] = field(default_factory=dict)  # site -> (module, offset)
     stub_calls: dict[int, tuple[int, int]] = field(default_factory=dict)  # site -> (stub, entry k)
@@ -137,7 +137,7 @@ class _Descent:
             self.units[mod].guards[lo] = (hi, forms)
         self.noreturn = {(r["module"], int(r["offset"], 16)) for r in image.rows("noreturn.csv")}
         # runtime.csv rows name their CS (seg_ip): a routine below a later root code
-        # segment (WC2.EXE+0FA58, 0F12:0938, a near target) runs with it
+        # segment (a near target from it) runs with that segment's CS
         self.known_cs: dict[tuple[str, int], int] = {}
         for r in image.rows("runtime.csv"):
             if r["module"] not in self.units or not r.get("seg_ip"):
@@ -374,7 +374,7 @@ class _Descent:
 def build(mods: dict[str, M.Module] | None = None, scope=None) -> dict[str, Unit]:
     scope = image.SCOPE if scope is None else scope
     if not scope:
-        return {}  # WC2: no module generated before P4
+        return {}  # an empty scope generates no module
     mods = mods or image.load()
     d = _Descent(mods, scope)
     cs, _ = M.mz(M.REF / M.ROOT)[2]

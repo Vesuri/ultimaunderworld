@@ -2,8 +2,7 @@
 """IRQ handler footprint proof (docs/irq-plan.md I2): gen time, generated code unchanged.
 
 Handlers: every one the game installs (HANDLERS: INT 08h at UW.EXE+2182A, INT 09h at
-+209CE, INT 0Fh (the Sound Blaster's IRQ 7) at SBDIG.ADV+04C4 and +052D; WC2's were INT 08h
-twice and INT 0Fh), each an abstract interpretation of the lifted IR
++209CE, INT 0Fh (the Sound Blaster's IRQ 7) at SBDIG.ADV+04C4 and +052D), each an abstract interpretation of the lifted IR
 (translator/sem.py) over its CFG; one footprint for the set (merge). Values: constants,
 unsigned and signed ranges, byte pairs (`b`: a known byte under another), the
 interrupted registers (whole or halves), entry SP plus a displacement, segment
@@ -174,7 +173,7 @@ def private(d) -> bool:
 def stack_seg(seg) -> bool:
     """SS as the interrupted stack's or a listed private stack's class."""
     return seg == ("e", "ss") or (seg[0] == "s" and len(seg[1]) == 1 and next(iter(seg[1])) in STACKS)
-NULL_CLASS = "abs:0000"   # EMS resolver's failure result 0000:0000 (WC2.EXE+15831 paths)
+NULL_CLASS = "abs:0000"   # the EMS resolver's failure result 0000:0000
 BIOS_TICK = ("abs:0040", 0x6C, 0x70)  # rt_bios_int08: tick dword, midnight byte (0040:006C)
 BIOS_ENTRY = ("-", 0xFFEA5)          # indirect.csv target of the chain (F000:FEA5)
 BIOS_INT15 = ("-", 0xFCBA0)          # the keyboard hook's chain (F000:CBA0, rt_bios_int15)
@@ -185,11 +184,11 @@ BIOS_INT15 = ("-", 0xFCBA0)          # the keyboard hook's chain (F000:CBA0, rt_
 # +04C4 while it finds the card's interrupt and +052D for its transfers. SBDIG.ADV sets
 # vector 0Fh without INT 21h (no AH=25h for it in any trace) and holds no constant vector
 # address (no 3Ch or 3Eh in its bytes, DERIVED), so it writes the table at a computed
-# address (INFERRED). Proved in S9c. WC2 also hooked INT 15h, the keyboard intercept
-# (ENTRY's form); UW does not.
+# address (INFERRED). Proved in S9c. UW hooks no INT 15h (a keyboard intercept would
+# take ENTRY's form).
 HANDLERS = {("UW.EXE", 0x2182A): 0x08, ("UW.EXE", 0x209CE): 0x09,
             ("SBDIG.ADV", 0x004C4): 0x0F, ("SBDIG.ADV", 0x0052D): 0x0F}
-# Entry state of a handler beyond its vector's (WC2's INT 15h intercept: AX = 4Fh in AH and
+# Entry state of a handler beyond its vector's (an INT 15h keyboard intercept: 4Fh in AH,
 # the scan code in AL, CF set): {handler: ({register: class}, {flag: class})}
 ENTRY: dict = {}
 EMS_HANDLER = {0x44: "map a page", 0x47: "save the page map", 0x48: "restore the page map"}
@@ -336,12 +335,6 @@ RUNTIME_SPAN = 0x400
 
 def runtime_class(cls, a, b) -> str:
     return f"[{cls}:{a:04X}-{b:04X}]"
-
-
-def runtime_words(name):
-    """(class, a, b) of a runtime class name (UW: the class itself one, nested), else None."""
-    m = re.fullmatch(r"\[([0-9A-F]{4}|abs:[0-9A-F]{4}|\[.*\]):([0-9A-F]{4})-([0-9A-F]{4})\]", name)
-    return (m.group(1), int(m.group(2), 16), int(m.group(3), 16)) if m else None
 
 
 # Memory facts: a cmp/test of a non-stack memory operand keeps the value it read
@@ -1570,9 +1563,6 @@ class Handler:
         if ctx[1] == "root":
             self.fp.exits["BIOS chain"].add(site(n))
         return self.iret(ctx, n, p)
-
-    def ptr_seg(self, n, p, r):
-        return p.regs[r]
 
     # -- memory --------------------------------------------------------------
     def access(self, n, p, seg, off, w, kind, val=None):
