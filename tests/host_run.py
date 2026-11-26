@@ -1805,8 +1805,8 @@ def reference_page(snap: Path) -> bytes:
 
 def compare_frame(planes: bytes | None, start: int | None, dac: bytes, snap: Path,
                   shown: bytes | None = None) -> list[str]:
-    """UW: the model's four planes (plane p at p << 16) and CRTC start against the
-    snapshot's (DOSBox-X: plane p of byte a at vram[a * 4 + p]); or, with `shown`,
+    """UW: the model's four planes and CRTC start against the snapshot's (both:
+    plane p of offset a at byte a * 4 + p, as DOSBox-X's VRAM); or, with `shown`,
     a 320x200 picture against the reference's page on screen; and the DAC."""
     out = []
     if shown is not None:
@@ -1820,11 +1820,11 @@ def compare_frame(planes: bytes | None, start: int | None, dac: bytes, snap: Pat
         regs = dict(f.split("=") for f in (snap / "regs.txt").read_text().split() if "=" in f)
         if planes is None:
             return ["frame: no VGA planes (no mode set)"]
-        bad = [k for k in range(0x40000) if planes[k] != vram[(k & 0xFFFF) << 2 | k >> 16]]
+        bad = [k for k in range(0x40000) if planes[k] != vram[k]] if planes != vram[:0x40000] else []
         if bad:
             k = bad[0]
-            out.append(f"frame: {len(bad)} plane bytes differ, first plane {k >> 16} at {k & 0xFFFF:04X} "
-                       f"ours {planes[k]:02x} reference {vram[(k & 0xFFFF) << 2 | k >> 16]:02x}")
+            out.append(f"frame: {len(bad)} plane bytes differ, first plane {k & 3} at {k >> 2:04X} "
+                       f"ours {planes[k]:02x} reference {vram[k]:02x}")
         if start != int(regs["crtc_start"], 16):
             out.append(f"frame: CRTC start {start:04x} reference {regs['crtc_start']}")
     want = (snap / "dac.bin").read_bytes()

@@ -1,7 +1,9 @@
 /* Adapted from Secret Weapons of the Luftwaffe src/runtime/ega.c at b6fbf17 (manifest/references.tsv). */
 /* VGA memory and registers for UW's unchained mode 13h (docs/map.md, video):
  * four 64 KiB planes behind A0000h-AFFFFh, as DOSBox-X's src/hardware/
- * vga_memory.cpp (the reference) addresses them: chained (sequencer memory
+ * vga_memory.cpp (the reference) addresses and stores them (plane p of offset
+ * a at byte 4a + p, so a row of unchained pixels is a run of bytes in order,
+ * and the planes are DOSBox-X's VRAM byte for byte): chained (sequencer memory
  * mode bit 3, the BIOS mode set's 0Eh) byte a is plane a & 3 at offset a & ~3,
  * no latch; unchained (06h, the game's +3D26) byte a is offset a in the
  * planes the map mask selects, every read loading the four latches and
@@ -33,6 +35,11 @@ static inline int in_window(uint32_t a)
     return a - VGA_BASE < VGA_WINDOW;
 }
 
+/* Plane p of offset `off`; byte a chained is plane a & 3 at offset a & ~3,
+ * byte (a & ~3) << 2 | (a & 3). */
+#define PLANE(off, p) rt_vga_planes[(uint32_t)(off) << 2 | (p)]
+#define CHAINED(a) rt_vga_planes[((uint32_t)(a) & ~3u) << 2 | ((a) & 3)]
+
 static inline int chained(void)
 {
     return rt_vga_regs.memory_mode & 8;
@@ -42,10 +49,10 @@ static uint8_t vga_read(uint32_t off)
 {
     struct rt_vga_regs *g = &rt_vga_regs;
     if (chained()) {
-        return rt_vga_planes[(off & 3) << 16 | (off & ~3u)];
+        return CHAINED(off);
     }
     for (int p = 0; p < 4; ++p) {
-        g->latch[p] = rt_vga_planes[(uint32_t)p << 16 | off];
+        g->latch[p] = PLANE(off, p);
     }
     if (!(g->mode & 8)) {
         return g->latch[g->read_map & 3];
@@ -74,7 +81,7 @@ static void vga_write(uint32_t off, uint8_t v)
     struct rt_vga_regs *g = &rt_vga_regs;
     rt_vga_dirty = 1;
     if (chained()) {
-        rt_vga_planes[(off & 3) << 16 | (off & ~3u)] = v;
+        CHAINED(off) = v;
         return;
     }
     uint8_t function = (uint8_t)(g->data_rotate >> 3 & 3), count = g->data_rotate & 7;
@@ -84,7 +91,7 @@ static void vga_write(uint32_t off, uint8_t v)
             continue;
         }
         uint8_t d = g->enable_set_reset >> p & 1 ? (g->set_reset >> p & 1 ? 0xff : 0) : rotated;
-        rt_vga_planes[(uint32_t)p << 16 | off] = alu(d, g->latch[p], function, g->bit_mask);
+        PLANE(off, p) = alu(d, g->latch[p], function, g->bit_mask);
     }
 }
 
@@ -279,25 +286,36 @@ int rt_vga_displayable(void)
     return chained() || (rt_vga_regs.underline == 0x00 && rt_vga_regs.mode_control == 0xe3);
 }
 
-/* The displayed page as 320x200 chunky pixels: chained, byte y * 320 + x;
- * unchained (byte mode, CRTC 14h 00h, 17h E3h), plane x & 3 at start +
- * y * 80 + x / 4 (the offset register 28h as the mode set leaves it). */
+/* The displayed page as 320x200 chunky pixels (`out` long-aligned): chained,
+ * byte y * 320 + x; unchained (byte mode, CRTC 14h 00h, 17h E3h), plane x & 3
+ * at start + y * 80 + x / 4 (the offset register 28h as the mode set leaves
+ * it), wrapping at 64 KiB. */
 void rt_vga_frame(uint8_t *out)
 {
     struct rt_vga_regs *g = &rt_vga_regs;
     if (chained()) {
         for (uint32_t a = 0; a < 64000; ++a) {
-            out[a] = rt_vga_planes[(a & 3) << 16 | (a & ~3u)];
+            out[a] = CHAINED(a);
         }
         return;
     }
     if (g->underline != 0x00 || g->mode_control != 0xe3) {
         rt_stop("VGA unchained display outside byte mode (14h, 17h)", g->underline, g->mode_control);
     }
+    /* Four pixels a plane offset: one aligned long per offset, in order. */
+    const uint32_t *planes = (const uint32_t *)rt_vga_planes;
+    uint32_t *to = (uint32_t *)out;
     for (uint32_t y = 0; y < 200; ++y) {
-        uint32_t row = (uint32_t)(g->start + y * 80u);
-        for (uint32_t x = 0; x < 320; ++x) {
-            out[y * 320 + x] = rt_vga_planes[(x & 3) << 16 | ((row + (x >> 2)) & 0xffff)];
+        uint32_t row = (uint32_t)(g->start + y * 80u) & 0xffff;
+        if (row <= 0x10000u - 80) {
+            const uint32_t *from = planes + row;
+            for (uint32_t x = 0; x < 80; ++x) {
+                *to++ = *from++;
+            }
+        } else {
+            for (uint32_t x = 0; x < 80; ++x) {
+                *to++ = planes[(row + x) & 0xffff];
+            }
         }
     }
 }
@@ -314,8 +332,8 @@ void rt_vga_mode(void)
             rt_stop("no memory for the VGA planes", 4 * VGA_WINDOW, 0);
         }
     }
-    for (uint32_t k = 0; k < 4 * VGA_WINDOW; ++k) {
-        rt_vga_planes[k] = 0;
+    for (uint32_t k = 0; k < VGA_WINDOW; ++k) {
+        ((uint32_t *)rt_vga_planes)[k] = 0;
     }
     struct rt_vga_regs *g = &rt_vga_regs;
     g->map_mask = 0x0f;

@@ -170,8 +170,8 @@ void rt_video_refresh(void);
 void rt_video_frame(void);      /* INT 33h AX=3: the game's frame boundary */
 void rt_video_flush(void);      /* diagnostic replay only (UW_REPLAY): pending rows shown */
 void rt_video_start(void);      /* vga.c: the CRTC start address written (a page flip) */
-/* UW: the VGA (vga.c). rt_vga_planes: 4 x 64 KiB, plane p at p << 16 (allocated
- * at the mode set); rt_vga_regs as tests/host_run.py reads them (VGA_REGS). */
+/* UW: the VGA (vga.c). rt_vga_planes: 4 x 64 KiB, plane p of offset a at
+ * 4a + p, as DOSBox-X's VRAM (allocated long-aligned at the mode set); rt_vga_regs as tests/host_run.py reads them (VGA_REGS). */
 struct rt_vga_regs {
     uint8_t seq_index, map_mask, memory_mode, gc_index, set_reset, enable_set_reset,
             color_compare, data_rotate, read_map, mode, misc, color_dont_care, bit_mask;
