@@ -705,6 +705,31 @@ void rt_irq7_enter(void)
     ++rt_irq7_runs;
 }
 
+/* Production IRQ 1 (UW: the program's own INT 09h handler, UW.EXE+209CE,
+ * reads port 60h): the platform's tick runs it as IRQ0's handler is
+ * (rt_irq1_interrupt), one keyboard event per interrupt in the controller's
+ * output (rt_keyboard_latch, as the sync builds' poll delivery), when IRQ0
+ * could run with nothing posted before it (the order kept) and the PIC leaves
+ * IRQ 1 unmasked; else the event waits for the next tick. The handler is in
+ * the footprint proof (build/gen/irq-footprint.csv, translator/irq.py
+ * HANDLERS). */
+volatile uint32_t rt_irq1_runs;
+
+int rt_irq1_ready(void)
+{
+    return rt_key_pending() && guest_vector(0x09) && !rt_pic_masked(1) && G_IF && !rt_irq0_running &&
+           !rt_irq_mask && !rt_opl_pair && !rt_irq_hold && irq_head == rt_irq_tail && !rt_bench;
+}
+
+void rt_irq1_enter(void)
+{
+    rt_keyboard_latch(RT_IRQ_SS, RT_IRQ_SP);
+    deliver(0x09, RT_IRQ_SS, RT_IRQ_SP);
+    G_IRQ = 0;
+    rt_irq0_running = 1;
+    ++rt_irq1_runs;
+}
+
 /* After the restore: re-arm from what is posted (runtime.h). */
 void rt_irq0_leave(void)
 {

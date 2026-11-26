@@ -327,7 +327,26 @@ static struct Interrupt cia_interrupt;
 static WORD cia_bit = -1;
 
 /* CIA ticks, and of them those run at once (fixtures: amiga/display_audit.gdb). */
-volatile ULONG amiga_ticks = 0, amiga_ticks_async = 0;
+volatile ULONG amiga_ticks = 0, amiga_ticks_async = 0, amiga_keys_async = 0;
+
+#ifndef UW_SYNC
+/* Production IRQ 1 (machine.c rt_irq1_ready): after a tick that ran, one
+ * keyboard event to the program's own INT 09h handler, as cia_tick runs
+ * IRQ0's; a tick posted for later keeps the events waiting behind it. */
+static void cia_key(void)
+{
+    if (!rt_irq1_ready()) {
+        return;
+    }
+    UWORD sr;
+    __asm__ volatile("move.w %%sr,%0" : "=d"(sr) : : "memory");
+    __asm__ volatile("move.w %0,%%sr" : : "d"((UWORD)((sr & ~0x0700) | 0x0200)) : "memory");
+    rt_irq0_running = 1;
+    ++amiga_keys_async;
+    rt_irq1_interrupt();
+    __asm__ volatile("move.w %0,%%sr" : : "d"(sr) : "memory");
+}
+#endif
 
 static ULONG cia_tick(void)
 {
@@ -356,6 +375,7 @@ static ULONG cia_tick(void)
         }
         __asm__ volatile("move.w %0,%%sr" : : "d"(sr) : "memory");
         if (current) {
+            cia_key();
             return 0;
         }
     }

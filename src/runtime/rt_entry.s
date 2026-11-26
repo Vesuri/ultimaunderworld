@@ -16,7 +16,7 @@ G_DS	equ	1
 	xdef	rt_irq_done
 	xdef	rt_irq_async
 	xdef	rt_irq_async_back
-	xdef	rt_irq_interrupt,rt_irq_interrupt_back,rt_irq7_interrupt
+	xdef	rt_irq_interrupt,rt_irq_interrupt_back,rt_irq7_interrupt,rt_irq1_interrupt
 	xdef	rt_irq_abort
 	xdef	rt_exit
 	xdef	rt_exit_guest
@@ -87,7 +87,7 @@ G_DS	equ	1
 	xref	rt_music_skip
 	xref	rt_pointer_ds
 	xref	rt_pointer_tracked
-	xref	rt_irq0_enter,rt_irq7_enter
+	xref	rt_irq0_enter,rt_irq7_enter,rt_irq1_enter
 	xref	rt_irq0_leave
 	xref	rt_irq_saved
 	xref	rt_irq0_running
@@ -290,7 +290,13 @@ irq_restore:
 ; only to save them (I2). The SS base is the private stack's; the handler
 ; loads DS and ES before it uses them. C calling convention.
 ; rt_irq7_interrupt: the same for INT 0Fh, the DSP block's IRQ 7 (machine.c
-; rt_irq7_ready, rt_irq7_enter); a3 holds the entry until it is called.
+; rt_irq7_ready, rt_irq7_enter), and rt_irq1_interrupt for INT 09h, UW's own
+; keyboard handler (rt_irq1_ready, rt_irq1_enter); a3 holds the entry until it
+; is called.
+rt_irq1_interrupt:
+	movem.l	d2-d7/a2-a6,-(a7)
+	lea	rt_irq1_enter,a3
+	bra.s	irq_interrupt
 rt_irq7_interrupt:
 	movem.l	d2-d7/a2-a6,-(a7)
 	lea	rt_irq7_enter,a3
@@ -317,7 +323,7 @@ irq_interrupt:
 	move.l	(a1)+,(a0)+
 	move.w	#IRQ_SS,G_SS(a6)
 	move.w	#IRQ_SP,rt_r+8
-	jsr	(a3)			; rt_irq0_enter or rt_irq7_enter
+	jsr	(a3)			; rt_irq0_enter, rt_irq7_enter or rt_irq1_enter
 	lea	rt_r,a0
 	movem.w	(a0),d0-d5/a4-a5
 	eori.w	#$7fff,d4

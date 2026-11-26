@@ -247,6 +247,12 @@ void rt_irq7_interrupt(void);
  * CLI, +03FA, and its next block start unmasks it, +03E5), lowered by a 22Eh read
  * (ports.c) or the delivery. Lockstep posts the reference's IRQ 7 instead. */
 extern volatile uint8_t rt_irq7_line;
+/* Production IRQ 1 to the program's own INT 09h handler (machine.c): run from
+ * the platform's tick as IRQ0's handler is (rt_irq1_interrupt). */
+extern volatile uint32_t rt_irq1_runs;
+int rt_irq1_ready(void);
+void rt_irq1_interrupt(void);
+int rt_key_pending(void);
 int rt_pic_masked(uint8_t irq);
 void rt_irq_abort(void) __attribute__((noreturn));
 /* IRQ0 entry (rt_entry.s rt_irq_async, docs/irq-plan.md I4): the guest handler

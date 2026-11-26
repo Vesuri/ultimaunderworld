@@ -68,16 +68,20 @@ static int16_t scriptAxis[2] = {-1, -1};
 static uint16_t potButtons = 0xffff;    // POTINP as read before the pot START
 static bool potStarted = false;
 
-// Sync builds post IRQ1 for each event; production has no keyboard interrupt,
-// the runtime drains the events at service entry (docs/irq-plan.md I8).
+// Sync builds post IRQ1 for each event; production has no keyboard interrupt:
+// the runtime drains the events at service entry to the BIOS's INT 09h
+// (docs/irq-plan.md I8), or the CIA tick runs IRQ 1 to the program's own
+// handler (amiga_platform.c cia_key, machine.c rt_irq1_ready).
 static void post(uint16_t scan)
 {
     Disable();                      // the rings are shared with the PIT interrupt
     rt_key_ring[rt_key_tail % RT_KEY_RING] = scan;
     ++rt_key_tail;
 #ifdef UW_SYNC
-    rt_irq_ring[rt_irq_tail % RT_IRQ_RING] = (scan & 0x80) ? 0x89 : 0x09;
-    ++rt_irq_tail;
+    for (int bytes = scan & RT_KEY_E0 ? 2 : 1; bytes; --bytes) {   // E0 and the key: two IRQs
+        rt_irq_ring[rt_irq_tail % RT_IRQ_RING] = (scan & 0x80) ? 0x89 : 0x09;
+        ++rt_irq_tail;
+    }
     RT_RAISE_IRQ();
 #endif
     Enable();

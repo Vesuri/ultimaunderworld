@@ -15,10 +15,11 @@ checks are green for the current inputs.
      runs from the entry through the title, the main menu and the whole character
      creation into the first level's 3D view from generated code, unattended (a key script
      of `uOPSCR.BYT:esc`, `fCHARGEN.BYT` and the m03/m04 mouse values; MEASURED, 68060).
-     Left: the production image takes no keys, since its I8 drain hands keys to the BIOS at
-     service entry and UW installs its own INT 09h handler (a loud stop at the first key;
-     either deliver IRQ 1 to the program's handler at service entry or ship the sync
-     image); walking, turning and the panels tried live;
+     The production image too, its keys through IRQ 1 to the game's own INT 09h handler
+     from the CIA tick: Esc through the introduction, the name typed, `s` walking and `1`
+     tilting the view (MEASURED, 68060). Its frame cap holds a scripted click for one game
+     frame, too short for the menus (held clicks, `lmb*30`, work); real clicks are part of
+     item 2. Left: turning and the panels tried live;
   2. play-tested on the host and on one Amiga configuration (a fast CPU, PreLoad on), each
      loud stop fixed in the translator, annotations or runtime, with a lockstep milestone
      where a fix needs proof: save-game writes, EMS, INT 33h and the keyboard;

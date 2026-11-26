@@ -153,11 +153,13 @@ static void add_key(uint16_t key)
 }
 
 /* Production (I8): every pending keyboard event (runtime.h), as interrupts at
- * the service's INT (CS:IP its return). */
+ * the service's INT (CS:IP its return), while the BIOS's INT 09h takes them.
+ * UW: with the program's own handler installed they wait for IRQ 1 to it
+ * (machine.c rt_irq1_ready, from the platform's tick). */
 void rt_keyboard_drain(uint16_t cs, uint16_t ip)
 {
-    if (key_head != rt_key_tail && rt_guest_vector(0x09)) {   /* UW: not the BIOS's to take */
-        rt_stop("keyboard events drained with the program's INT 09h handler installed (CS, IP)", cs, ip);
+    if (rt_guest_vector(0x09)) {
+        return;
     }
     while (key_head != rt_key_tail) {
         rt_keyboard_irq(cs, ip);
@@ -165,6 +167,12 @@ void rt_keyboard_drain(uint16_t cs, uint16_t ip)
 }
 
 static void bios_key(uint8_t scan);
+
+/* A keyboard event not yet taken (machine.c rt_irq1_ready). */
+int rt_key_pending(void)
+{
+    return key_head != rt_key_tail;
+}
 
 /* The reference BIOS's INT 09h (DOSBox-X CB_IRQ1) for one scan byte: `in
  * al,60h; mov ah,4Fh; stc; int 15h`, then the key unless the INT 15h cleared
@@ -202,7 +210,8 @@ void rt_keyboard_irq(uint16_t cs, uint16_t ip)
 
 /* UW: an IRQ 1 the program's own INT 09h handler takes (machine.c): the next
  * event's byte in the keyboard controller's output (ports.c rt_kbc_latch), one
- * byte per interrupt as DOSBox-X posts them (a combined E0 event would be two). */
+ * byte per interrupt as DOSBox-X posts them: a combined E0 event (the Amiga's
+ * grey keys) is the E0 byte at this interrupt and its key byte at the next. */
 void rt_keyboard_latch(uint16_t cs, uint16_t ip)
 {
     if (key_head == rt_key_tail) {
@@ -210,7 +219,9 @@ void rt_keyboard_latch(uint16_t cs, uint16_t ip)
     }
     uint16_t ev = rt_key_ring[key_head % RT_KEY_RING];
     if (ev & RT_KEY_E0) {
-        rt_stop("combined E0 keyboard event for the program's INT 09h handler", ev, 0);
+        rt_key_ring[key_head % RT_KEY_RING] = ev & ~RT_KEY_E0;
+        rt_kbc_latch(0xe0);
+        return;
     }
     ++key_head;
     rt_kbc_latch((uint8_t)ev);
