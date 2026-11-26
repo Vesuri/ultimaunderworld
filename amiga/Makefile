@@ -60,6 +60,8 @@ endif
 # arguments or tool types (amiga_platform.c).
 ifneq ($(RELEASE),)
 CCFLAGS += -DUW_RELEASE
+else
+OBJECTS += obj/pc_sampler.o
 endif
 
 # A plant (tests/test_amiga_smoke.py): extra C defines for a planted image.
@@ -154,6 +156,9 @@ obj/fm_effect_run.o: $(AMIGA_SRC)/fm_effect_run.s | obj
 	$(VASM) $(VASMFLAGS) -o $@ $<
 
 obj/amiga_run.o: $(AMIGA_SRC)/amiga_run.s | obj
+	$(VASM) $(VASMFLAGS) -o $@ $<
+
+obj/pc_sampler.o: $(AMIGA_SRC)/pc_sampler.s | obj
 	$(VASM) $(VASMFLAGS) -o $@ $<
 
 obj/c2p1x1_8_c5_bm.o: $(AMIGA_SRC)/c2p1x1_8_c5_bm.s | obj

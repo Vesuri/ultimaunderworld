@@ -10,6 +10,24 @@ budgets, when to stop, and the traps that made measurements lie) is maintained i
 and this target's cost model in [m68k-optimisation.md](m68k-optimisation.md). The speed work and
 its binding rules: [speed-plan.md](speed-plan.md).
 
+## UW instruments
+
+- **PC sampler** (Slicks'n'Slide's, [upstream](upstream.md)): `amiga/pc_profile.sh LABEL
+  FIELDS KEYS` starts the image from its icon with `PCPROF=FIELDS` and the key script; each
+  `shot` step opens a window of FIELDS fields, `quit` dumps the samples; then
+  `tools/profile_report.py tmp/pcprof/LABEL.bin tmp/pcprof/LABEL.elf --samples
+  tmp/pcprof/LABEL.log --window K`. About 614 wall-time samples a second from the level-6
+  exception frame, on any CPU model and on real hardware, where `monitor profile` records
+  only the cycle-exact 68030 with the MMU off. Shares only, no execution counts; the log's
+  `shown=` counts give the frames shown per window. No CIA timer is free under Kickstart 3.1
+  (MEASURED), so in PCPROF images the DSP block's timer serves the sampler and times a
+  block's end in software, up to 2 ms late. Checked against `monitor profile` over the
+  same 100 title fields (cycle-exact 68030, MMU off; `PC_FIXTURE` with both in one run):
+  the shares of the twelve largest functions and routines within two standard deviations
+  of 1,208 samples but one (`rt_ega_string`, 3.2% against 1.1%), and nothing of what runs inside the level-6 interrupt, which it cannot see (the IRQ transition,
+  2.3%, and its own cost, 1.3%) (MEASURED). FS-UAE's 68060 is not cycle-exact: its shares
+  are indicative, its absolute times not a real 68060's.
+
 ## SWOTL instruments
 
 - **Profile report**: `tools/profile_report.py CAPTURE ELF [--count LABEL]` decodes a

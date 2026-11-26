@@ -406,6 +406,33 @@ static void cia_load(uint32_t divisor)
  * leaves IRQ 7 unmasked, as cia_tick runs IRQ0's), else retries after SB_RETRY
  * E-clocks (about 1 ms) until it is taken or a 22Eh read lowers it; the sync
  * bench posts vector 0Fh for the next poll point. No sound yet (open-work 19). */
+#ifndef UW_RELEASE
+/* Diagnostic PC sampler (argument or tool type PCPROF=N, pc_sampler.s): a
+ * CIA-B interrupt with a jittered period samples the interrupted PC from the
+ * level-6 exception frame, so the profile is wall time on any CPU (FS-UAE's
+ * instruction profile records only a cycle-exact 68030 with the MMU off).
+ * No CIA timer is free (MEASURED, Kickstart 3.1 under FS-UAE: CIA-B's are the
+ * PIT and the DSP block here, its TOD alarm graphics.library's, CIA-A's
+ * timer.device's), so the DSP block's timer runs continuously for the sampler
+ * (pc_shared) and sb_timer times a block's end in software by the periods
+ * that elapsed: up to one period (2 ms) late, in PCPROF images only. Each
+ * shot step opens window k (the shot's index from 0) for N fields; gdb dumps
+ * the samples at amiga_pc_sampler_done (tools/profile_report.py --samples). */
+extern void amiga_pc_sample(void);
+volatile uint8_t *amiga_pc_samples = 0;
+volatile ULONG amiga_pc_sample_count = 0, amiga_pc_sample_capacity = 0, amiga_pc_sample_missed = 0;
+volatile ULONG amiga_pc_sample_period = 0x2545f491UL;   /* xorshift state */
+volatile ULONG amiga_pc_sample_latch = 1000;            /* the latch last written */
+volatile UWORD amiga_pc_window = 0xffff;
+volatile ULONG amiga_pc_window_end = 0;
+volatile uint8_t *amiga_pc_sample_timer = 0;
+static ULONG pc_window_fields = 0;  /* PCPROF: 0 none */
+static UWORD pc_windows = 0;        /* shot steps so far */
+static volatile UBYTE pc_shared = 0;
+static volatile ULONG pc_latch_prev = 1000; /* the period running now (continuous reload) */
+static volatile ULONG sb_count = 0;  /* pc_shared: E-clocks to the next DSP timer event */
+#endif
+
 #define SB_RETRY 709u
 static struct Interrupt sb_interrupt;
 static WORD sb_bit = -1;
@@ -426,6 +453,12 @@ static void sb_load(uint32_t ticks)
     if (ticks == 0) {
         ticks = 1;
     }
+#ifndef UW_RELEASE
+    if (pc_shared) {
+        sb_count = ticks;
+        return;
+    }
+#endif
     *cr &= sb_bit == CIAICRB_TA ? 0xc0 : 0x80;    /* stop; keep TOD/serial bits */
     *lo = (UBYTE)ticks;
     *hi = (UBYTE)(ticks >> 8);
@@ -441,6 +474,21 @@ static void sb_arm(void)
 
 static ULONG sb_timer(void)
 {
+#ifndef UW_RELEASE
+    if (pc_shared) {
+        ULONG elapsed = pc_latch_prev;
+        pc_latch_prev = amiga_pc_sample_latch;
+        amiga_pc_sample();
+        if (!sb_count) {
+            return 0;
+        }
+        if (sb_count > elapsed) {
+            sb_count -= elapsed;
+            return 0;
+        }
+        sb_count = 0;
+    }
+#endif
     if (sb_left) {
         sb_arm();
         return 0;
@@ -623,6 +671,11 @@ void plat_sb_halt(void)
     if (sb_bit >= 0) {
         Disable();
         volatile UBYTE *cr = sb_bit == CIAICRB_TA ? &CIAB->ciacra : &CIAB->ciacrb;
+#ifndef UW_RELEASE
+        if (pc_shared) {
+            sb_count = 0;
+        } else
+#endif
         *cr &= sb_bit == CIAICRB_TA ? 0xc0 : 0x80;    /* stop; keep TOD/serial bits */
         sb_left = 0;
         sb_due = 0;
@@ -694,8 +747,74 @@ static int modifier(const char **name, int *n)
     return -1;
 }
 
+#ifndef UW_RELEASE
+static void pc_sampler_start(void)
+{
+    static const ULONG capacities[] = {65536, 16384, 4096};
+    if (!pc_window_fields) {
+        return;
+    }
+    if (sb_bit < 0 || sb_due) {
+        plat_log("UW PCPROF: no DSP block timer to share");
+        return;
+    }
+    for (int i = 0; i < 3 && !amiga_pc_samples; ++i) {
+        amiga_pc_samples = (volatile uint8_t *)AllocMem(capacities[i] * 8, MEMF_ANY);
+        if (amiga_pc_samples) {
+            amiga_pc_sample_capacity = capacities[i];
+        }
+    }
+    if (!amiga_pc_samples) {
+        plat_log("UW PCPROF: no memory for the samples");
+        return;
+    }
+    volatile UBYTE *cr = sb_bit == CIAICRB_TA ? &CIAB->ciacra : &CIAB->ciacrb;
+    amiga_pc_sample_timer = sb_bit == CIAICRB_TA ? &CIAB->ciatalo : &CIAB->ciatblo;
+    Disable();
+    *cr &= sb_bit == CIAICRB_TA ? 0xc0 : 0x80;    /* stop; keep TOD/serial bits */
+    amiga_pc_sample_timer[0] = (UBYTE)amiga_pc_sample_latch;
+    amiga_pc_sample_timer[0x100] = (UBYTE)(amiga_pc_sample_latch >> 8);
+    sb_count = 0;
+    pc_shared = 1;
+    *cr |= CIACRAF_LOAD | CIACRAF_START;          /* continuous */
+    Enable();
+}
+
+void __attribute__((noinline)) amiga_pc_sampler_done(void)
+{
+    __asm__ volatile("" : : : "memory");
+}
+
+static void pc_sampler_stop(void)
+{
+    if (pc_shared) {
+        Disable();
+        *(sb_bit == CIAICRB_TA ? &CIAB->ciacra : &CIAB->ciacrb) &= sb_bit == CIAICRB_TA ? 0xc0 : 0x80;
+        pc_shared = 0;
+        Enable();
+    }
+    if (amiga_pc_samples) {
+        amiga_pc_sampler_done();    /* the fixture's dump */
+        FreeMem((APTR)amiga_pc_samples, amiga_pc_sample_capacity * 8);
+        amiga_pc_samples = 0;
+    }
+}
+#else
+static void pc_sampler_start(void) {}
+static void pc_sampler_stop(void) {}
+#endif
+
 void __attribute__((noinline)) amiga_script_mark(int quit)
 {
+#ifndef UW_RELEASE
+    if (!quit && pc_shared) {
+        amiga_pc_window_end = amiga_frames + pc_window_fields;
+        amiga_pc_window = pc_windows;
+    }
+    if (!quit) {
+        ++pc_windows;
+    }
+#endif
     __asm__ volatile("" : : "r"(quit) : "memory");
 }
 
@@ -999,6 +1118,10 @@ static int wb_options(void)
 #ifndef UW_RELEASE
         if (FindToolType(types, (STRPTR)"BENCH")) rt_bench = 1;
         if (FindToolType(types, (STRPTR)"MUSIC")) rt_music_skip = 0;
+        const char *fields = (const char *)FindToolType(types, (STRPTR)"PCPROF");
+        while (fields && *fields >= '0' && *fields <= '9') {
+            pc_window_fields = pc_window_fields * 10 + (ULONG)(*fields++ - '0');
+        }
         const char *keys = (const char *)FindToolType(types, (STRPTR)"KEYS");
         if (keys) {
             ULONG n = 0;
@@ -1036,8 +1159,8 @@ static struct RDArgs *shell_args = 0;
 #define SHELL_TEMPLATE "ANALOGJOYSTICK/S"
 enum { ARG_ANALOGJOYSTICK, ARG_COUNT };
 #else
-#define SHELL_TEMPLATE "ANALOGJOYSTICK/S,MUSIC/S,BENCH/S,KEYS/K"
-enum { ARG_ANALOGJOYSTICK, ARG_MUSIC, ARG_BENCH, ARG_KEYS, ARG_COUNT };
+#define SHELL_TEMPLATE "ANALOGJOYSTICK/S,MUSIC/S,BENCH/S,KEYS/K,PCPROF/K/N"
+enum { ARG_ANALOGJOYSTICK, ARG_MUSIC, ARG_BENCH, ARG_KEYS, ARG_PCPROF, ARG_COUNT };
 #endif
 
 static int shell_options(void)
@@ -1055,6 +1178,7 @@ static int shell_options(void)
     if (values[ARG_MUSIC]) rt_music_skip = 0;   /* diagnostic: music records start their songs */
     if (values[ARG_BENCH]) rt_bench = 1;        /* frame bench: ticks from guest progress, no CIA timer */
     if (values[ARG_KEYS]) key_script = (const char *)values[ARG_KEYS];
+    if (values[ARG_PCPROF]) pc_window_fields = (ULONG)*(LONG *)values[ARG_PCPROF];
 #endif
     return 1;
 }
@@ -1114,6 +1238,7 @@ int amiga_guest_open(void)
 #endif
 #ifdef UW_REPLAY
     (void)timer_open;
+    (void)pc_sampler_start;
     plat_log("UW diagnostic reference replay");
 #else
     if (rt_bench) {
@@ -1121,6 +1246,7 @@ int amiga_guest_open(void)
     } else if (!timer_open()) {
         plat_log("UW no CIA-B timer");
     }
+    pc_sampler_start();
 #endif
     return 1;
 }
@@ -1138,6 +1264,7 @@ long amiga_guest_run(void)
 
 void amiga_guest_close(void)
 {
+    pc_sampler_stop();
     timer_close();
     rt_dos_close();
     for (int32_t k = 0; k < MAX_FILES; ++k) {

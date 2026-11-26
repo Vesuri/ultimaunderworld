@@ -16,6 +16,13 @@ routines at the targets of generated calls; other .text to its C/asm symbol;
 Kickstart, the IRQ marker and PCs outside the first hunk by address class.
 Generated 68k instructions are also classed by role (poll point, return
 check, flag traffic, byte swap, segment base, other) from the disassembly.
+
+--samples: the capture is instead the PC sampler's dump (argument PCPROF,
+src/platform/amiga/pc_sampler.s; 8-byte records pc.l, window.w, stack
+offset.b, SR high byte.b) and LOG the fixture's log with the runtime
+addresses `PC_BASE name=0x...` of one symbol per code section. Shares are
+then of wall-time samples in window --window (jittered CIA timer, any CPU,
+real hardware too), and execution counts are not known.
 """
 import argparse
 import bisect
@@ -124,12 +131,56 @@ def decode(path):
     return dict(fields=out, sections=sections, clock=clock, unit=unit)
 
 
-def symbols(objdump, elf):
+def decode_samples(path, log, window, elf_syms):
+    """PC sampler records of one window as one pseudo-field of unit cost, the
+    PCs moved to ELF addresses by each code section's PC_BASE in the log."""
+    bases = dict(re.findall(r"PC_BASE (\w+)=0x([0-9a-fA-F]+)", Path(log).read_text(errors="replace")))
+    if not bases:
+        raise ValueError(f"{log}: no PC_BASE lines")
+    by_name = {n: (a, sect) for a, n, sect in elf_syms}
+    ranges = []                     # (runtime start, runtime end, delta)
+    for name, rt in bases.items():
+        elf_addr, sect = by_name[name]
+        lo, hi = SECTION_RANGE[sect]
+        delta = int(rt, 16) - elf_addr
+        ranges.append((lo + delta, hi + delta, delta))
+    raw = np.fromfile(path, dtype=">u4").reshape(-1, 2)
+    pcs = raw[:, 0].astype(np.int64)
+    win = (raw[:, 1] >> 16).astype(np.int64)
+    pcs = pcs[win == window]
+    out = np.full(pcs.shape, NO_PC, dtype=np.int64)
+    rom = (pcs >= 0xF80000) & (pcs < 0x1000000)
+    out[rom] = pcs[rom]
+    for lo, hi, delta in ranges:
+        inside = (pcs >= lo) & (pcs < hi)
+        out[inside] = pcs[inside] - delta
+    if not len(out):
+        raise ValueError(f"{path}: no samples in window {window}")
+    n = len(out)
+    return dict(fields=[(n, 0, out, np.ones(n, dtype=np.int64))], sections=[0],
+                clock=0, unit="sample")
+
+
+SECTION_RANGE = {}                  # section -> (ELF start, end), set by symbols()
+CODE_SECTIONS = (".text", "code")   # code: the c2p (c2p1x1_8_c5_bm.s)
+
+
+def symbols(objdump, elf, with_section=False):
+    hdr = subprocess.run([objdump, "-h", elf], capture_output=True, text=True, check=True).stdout
+    for m in re.finditer(r"^\s*\d+\s+(\S+)\s+([0-9a-f]+)\s+([0-9a-f]+)", hdr, re.M):
+        if m.group(1) in CODE_SECTIONS:
+            start = int(m.group(3), 16)
+            SECTION_RANGE[m.group(1)] = (start, start + int(m.group(2), 16))
     text = subprocess.run([objdump, "-t", elf], capture_output=True, text=True, check=True).stdout
     syms = []
     for line in text.splitlines():
         parts = line.split()
-        if len(parts) >= 5 and parts[-3] == ".text" and not INSIDE.search(parts[-1]):
+        if len(parts) >= 5 and parts[-1] in CODE_SECTIONS:
+            continue                # the section symbol itself (`code`), not a routine
+        if with_section and len(parts) >= 5 and parts[-3] in CODE_SECTIONS:
+            syms.append((int(parts[0], 16), parts[-1], parts[-3]))
+        elif not with_section and len(parts) >= 5 and parts[-3] in CODE_SECTIONS \
+                and not INSIDE.search(parts[-1]):
             syms.append((int(parts[0], 16), parts[-1]))  # X_np, X_sr0, X_hr0: inside X
     syms.sort()
     return syms
@@ -196,11 +247,17 @@ def main():
     ap.add_argument("--top", type=int, default=30)
     ap.add_argument("--count", action="append", default=[],
                     help="label whose executions to report per field (e.g. a per-frame routine)")
+    ap.add_argument("--samples", metavar="LOG",
+                    help="the capture is a PC sampler dump; LOG holds its PC_BASE lines")
+    ap.add_argument("--window", type=int, default=0, help="--samples: the window index (shot step)")
     args = ap.parse_args()
 
-    prof = decode(args.capture)
-    base = prof["sections"][0]
     syms = symbols(args.objdump, args.elf)
+    if args.samples:
+        prof = decode_samples(args.capture, args.samples, args.window,
+                              symbols(args.objdump, args.elf, with_section=True))
+    else:
+        prof = decode(args.capture)
     addrs = [a for a, _ in syms]
     role = roles(args.objdump, args.elf)
     by_name = {n: a for a, n in syms}
@@ -268,9 +325,12 @@ def main():
             func[name] += c
 
     pct = lambda c: f"{100 * c / total:6.2f}%"
-    print(f"{len(field_cycles)} PAL fields, {total:,} cycle units "
-          f"(clock {prof['clock']}, unit {prof['unit']}); idle per field "
-          f"{sum(i for _, i in field_cycles) / len(field_cycles):,.0f}")
+    if args.samples:
+        print(f"window {args.window}: {total:,} PC samples (wall time; execution counts unknown)")
+    else:
+        print(f"{len(field_cycles)} PAL fields, {total:,} cycle units "
+              f"(clock {prof['clock']}, unit {prof['unit']}); idle per field "
+              f"{sum(i for _, i in field_cycles) / len(field_cycles):,.0f}")
     print("\n## Class")
     for k, c in cls.most_common():
         print(f"{pct(c)}  {k}")

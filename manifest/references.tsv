@@ -5,3 +5,4 @@ Wing Commander 2	bd4f3566d8e5fe41f941f71039bbf4f322d27b55	base donor: the transl
 X-Wing	4094375555199d2183f457e410e6b9f714951c4c	setup layout, donor of the DOS reference tooling (patches, pc_run.py, reference.py, seeds.py, dos_reference.py, snap_png.py, each with its provenance header), the translator fixes after WC2's merge (S4, docs/upstream.md), and lessons for docs/port-plan.md
 DOSBox-X	4f19017c5f565dc40d01fede0f1382892e7243d7	the reference emulator, tag dosbox-x-v2026.08.31, patched by tools/patches/ORDER
 X-Wing	871ea0af8fd8278fd0f7e20ce6a6c1b4839ae8a1	donor of the release pipeline (release/, tools/check_release.py, package_release.py, test_release_installer.py, test_whdload.py, the Makefile release block) for the 0.1 pre-alpha
+Slicks'n'Slide	406e212aea945e575d0f462663f5cbd353ce8066	donor of the PC sampler (src/platform/amiga/pc_sampler.s, amiga/pc_profile.sh, amiga/pc_profile.gdb, each with its provenance header)
