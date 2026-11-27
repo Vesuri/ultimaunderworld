@@ -26,12 +26,17 @@ checks are green for the current inputs.
      loading it from the pinned copy. Left on the host: m10-look (a routine that returns
      past two frames at UW.EXE+470C, MEASURED), m11-walk (eight reads of the INT 09h
      handler's key state at UW.EXE+1DC39 not in `irq-sync.csv`; a new row re-records every
-     host reference), m12 and later. On the Amiga the introduction is black (MEASURED, 68060
-     production image, Introduction from the main menu, 41 shots 20 fields apart): the game
-     erases the hidden page instead of drawing the picture (its non-zero bytes fall from
-     53,165 to 4,225), flips to it and fades the palette in on an empty page; the
-     reference's m16-cutscene shows the face. m16 has no host reference yet (its parent is
-     m02-menu); one would let lockstep name the first wrong write. `sab-smoke`
+     host reference), m12 and later. The introduction opens on black pages under the
+     narration in the reference too (its first snapshot, during CS000.N01, has both pages
+     zero; N02 opens 3,985 timer ticks after N01), and on the Amiga, with no digital speech
+     yet (S11e), that stretch is silent: the 68060 production image's first picture comes
+     1,200–1,350 fields after the click on Introduction, and its frame 4,050 fields after
+     the click equals the reference's m16 VRAM pixel for pixel (MEASURED). Host lockstep
+     passes to m16-cutscene (a host reference recorded 2026-11-27, not yet in
+     `HOST_MILESTONES`). On the Amiga one Esc at the title at field 900 did not leave it
+     (MEASURED, one run, 68060 production image; the reference's first Esc, at the 30,000th
+     mouse poll, starts the introduction), and the sync image stops at its first key with
+     "IRQ 1 for the program's INT 09h handler with no keyboard event". `sab-smoke`
      (`tests/test_amiga_smoke.py`) still passes only on the launch's loud stop of a file not
      found, which the playing image never makes: its good run waits in the title with no
      timeout (MEASURED, 18 minutes) and needs a new pass condition, such as the title drawn;
