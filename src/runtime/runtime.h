@@ -191,10 +191,9 @@ int rt_vga_displayable(void);
 void rt_ega_read_c(uint32_t a, uint32_t n);
 void rt_ega_write_c(uint32_t a, uint32_t n);
 int rt_ega_string_c(uint32_t descriptor);
-/* Production platforms with a vertical blank counter (rt_fields) set
- * rt_frame_cap: the frame boundary returns at most once per field, so each
- * frame takes at least one field of mouse motion (translator-design D9). Sync
- * builds and the host leave it 0. */
+/* rt_frame_cap: the frame boundary returns at most once per field, so each
+ * frame takes at least one field of mouse motion (translator-design D9). UW
+ * leaves it 0 on every platform (owner, 2026-11-28). */
 extern volatile uint32_t rt_fields;
 extern uint8_t rt_frame_cap;
 /* Production platforms set rt_mouse_scale: in flight, AX=0Bh motion is scaled

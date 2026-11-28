@@ -1214,7 +1214,8 @@ int amiga_guest_open(void)
         plat_log("UW frame bench needs the sync image (make amiga-sync)");
         return 0;
     }
-    rt_frame_cap = 1;       /* one game frame per field (runtime.h) */
+    /* rt_frame_cap stays 0: UW's loop runs as on the PC, its polls not held to
+     * one per field (owner, 2026-11-28, docs/design.md). */
     /* rt_mouse_scale stays 0: UW moves its own pointer by AX=0Bh's motion on every
      * screen (MEASURED: the reference's AX=0Bh reads from the first menu), so WC2's
      * flight scaling would change the pointer's travel with the frame rate. */
