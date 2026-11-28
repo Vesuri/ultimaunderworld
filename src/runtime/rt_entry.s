@@ -9,6 +9,7 @@ G_IRQ	equ	9
 G_ES	equ	5
 G_SS	equ	3
 G_DS	equ	1
+G_DF	equ	12
 
 	xdef	rt_int
 	xdef	rt_irq
@@ -44,6 +45,7 @@ G_DS	equ	1
 	xref	rt_ega_read_c
 	xref	rt_ega_write_c
 	xref	rt_ega_string_c
+	xref	rt_vga_fast,rt_vga_fast_planes,rt_vga_planes,rt_vga_dirty
 	xdef	rt_vram_mark
 	xdef	rt_ems_es
 	xdef	rt_ems_seg
@@ -730,8 +732,78 @@ ega_done:
 ; instruction as lowered. vga.c runs it when an element reaches A0000h-
 ; AFFFFh (AX, CX, SI, DI updated; other registers and the CCR kept), else
 ; it continues at a0 with every register and the CCR as at entry.
+; UW's common case first, here: one STOSB, or one MOVSB from DS with DS
+; wholly outside the window, to ES = A000h while the write logic is a plain
+; store to the map mask's planes (vga.c rt_vga_fast): the four plane bytes of
+; offset DI as one long, as vga.c vga_write; DI (and SI) stepped by DF.
 rt_ega_string:
 	move.w	ccr,-(a7)
+	tst.b	rt_vga_fast
+	beq	.general
+	cmp.w	#$a000,G_ES(a6)
+	bne	.general
+	move.l	d6,-(a7)
+	cmp.l	#$101,d7		; STOSB
+	beq.s	.stos
+	cmp.l	#$100,d7		; MOVSB, DS source
+	bne	.general_d6
+	move.w	G_DS(a6),d6
+	sub.w	#$9001,d6
+	cmp.w	#$1fff,d6		; DS 9001h-AFFFh reaches the window
+	bcs	.general_d6
+	move.w	#$7fff,d6
+	sub.w	a4,d6
+	move.b	0(a3,d6.w),d6		; DS:SI
+	bsr.s	.cell
+	tst.b	G_DF(a6)
+	bne.s	.movs_back
+	addq.w	#1,a4
+	addq.w	#1,a5
+	bra.s	.fast_done
+.movs_back:
+	subq.w	#1,a4
+	subq.w	#1,a5
+	bra.s	.fast_done
+.stos:
+	move.b	d0,d6			; AL
+	bsr.s	.cell
+	tst.b	G_DF(a6)
+	bne.s	.stos_back
+	addq.w	#1,a5
+	bra.s	.fast_done
+.stos_back:
+	subq.w	#1,a5
+.fast_done:
+	move.l	(a7)+,d6
+	move.w	(a7)+,ccr
+	rts
+; d6.b to the selected planes of offset DI; d7 clobbered.
+.cell:
+	andi.l	#$ff,d6
+	move.l	d6,d7
+	lsl.l	#8,d7
+	or.l	d7,d6
+	move.l	d6,d7
+	swap	d7
+	or.l	d7,d6			; the byte in all four planes
+	move.l	a0,-(a7)
+	movea.l	rt_vga_planes,a0
+	moveq	#0,d7
+	move.w	a5,d7
+	lsl.l	#2,d7
+	adda.l	d7,a0
+	move.l	rt_vga_fast_planes,d7
+	and.l	d7,d6
+	not.l	d7
+	and.l	(a0),d7
+	or.l	d6,d7
+	move.l	d7,(a0)
+	move.b	#1,rt_vga_dirty
+	movea.l	(a7)+,a0
+	rts
+.general_d6:
+	move.l	(a7)+,d6
+.general:
 	movem.l	d0-d7/a0-a6,-(a7)
 	bsr	save_regs
 	move.l	d7,-(a7)

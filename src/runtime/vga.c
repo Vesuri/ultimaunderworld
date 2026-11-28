@@ -61,6 +61,17 @@ static struct {
     uint8_t function, count;
 } wr;
 
+static inline int chained(void)
+{
+    return rt_vga_regs.memory_mode & 8;
+}
+
+/* rt_entry.s rt_ega_string's own STOSB and MOVSB to A000h: while unchained
+ * with the write logic a plain store (no set/reset, rotation or function,
+ * bit mask FFh), the byte to rt_vga_fast_planes of the offset's cell. */
+uint8_t rt_vga_fast;
+uint32_t rt_vga_fast_planes;
+
 static void derive(void)
 {
     struct rt_vga_regs *g = &rt_vga_regs;
@@ -70,11 +81,8 @@ static void derive(void)
     wr.set_reset = expand[g->set_reset & 15] & wr.esr;
     wr.function = (uint8_t)(g->data_rotate >> 3 & 3);
     wr.count = g->data_rotate & 7;
-}
-
-static inline int chained(void)
-{
-    return rt_vga_regs.memory_mode & 8;
+    rt_vga_fast = !chained() && wr.mask == ~0u && !wr.esr && !wr.function && !wr.count;
+    rt_vga_fast_planes = wr.planes;
 }
 
 static uint8_t vga_read(uint32_t off)
@@ -264,6 +272,7 @@ static void sequencer(uint8_t v)
         derive();
     } else if (g->seq_index == 4 && (v == 0x06 || v == 0x0e)) {
         g->memory_mode = v;
+        derive();
     } else {
         rt_stop("VGA sequencer register outside the surface (index, value)", g->seq_index, v);
     }
