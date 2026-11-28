@@ -49,6 +49,18 @@ checks are green for the current inputs.
   plays from the entry into the first level on that one configuration; the release audit
   passes.
 
+- **Speed** (the steps the owner approved): the PC sampler, interleaved
+  planes, cell-wide VGA writes, the 3D view presented at its copy's return with the frame cap
+  off, and presents of the changed groups only are done. Left: the EMS page copies, 3.2% of
+  the samples in 520 fields of turning on the cycle-exact 68030 (771 copies of 16 KiB for 386
+  INT 67h calls and 56 3D frames, about two per call: the write-back of the page a map
+  replaces and the copy-in at its first touch; MEASURED). The ES and DS guards do not show in
+  that profile, so X-Wing's one-entry segment caches would gain nothing measurable; fewer
+  copies need a write-back only of pages written (or X-Wing's store layout, where an access
+  goes to the store page without its copy-in), with `test_ems` and host lockstep through the
+  m07 save and m08 load. The VGA string writes (`rt_ega_string`, 28%) are the largest
+  runtime cost.
+
 - **The route past m36** (owner decision: the reference set stops at m36 for now). The
   player loses hit points at every stage from m25 (34 at m24, 4 at m35) and meets a ranged
   creature (object 218, item 77) in m37's corridor south of the third door: with 4 left,
