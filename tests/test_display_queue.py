@@ -94,6 +94,8 @@ extern uint8_t *rt_vga_planes;
 extern volatile uint8_t rt_vga_dirty;
 void rt_vga_mode(void);
 void rt_vga_frame(uint8_t *frame);
+struct plat_rect;
+int32_t rt_vga_rows(uint8_t *out, struct plat_rect *rects, const uint16_t box[4]);
 int rt_vga_displayable(void);
 void rt_video_refresh(void);
 void rt_video_frame(void);
@@ -148,6 +150,16 @@ void rt_vga_frame(uint8_t *frame)
     maybe_field();
     framing = 0;
     for (unsigned k = 0; k < 64000; ++k) frame[k] = rd8(0xa0000 + k);
+}
+/* vga.c rt_vga_rows: here always the whole page (the conversion's groups are
+ * the host lockstep's, tests/host_run.py check_present). */
+uint8_t rt_vga_blocks[8192];
+int32_t rt_vga_rows(uint8_t *frame, struct plat_rect *rects, const uint16_t box[4])
+{
+    (void)box;
+    rt_vga_frame(frame);
+    rects[0] = (struct plat_rect){0, 0, 320, 200};
+    return 1;
 }
 /* UW makes no driver calls: none is in progress where it presents unflipped. */
 int rt_vga_displayable(void)

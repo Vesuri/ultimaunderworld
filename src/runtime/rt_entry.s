@@ -45,7 +45,7 @@ G_DF	equ	12
 	xref	rt_ega_read_c
 	xref	rt_ega_write_c
 	xref	rt_ega_string_c
-	xref	rt_vga_fast,rt_vga_fast_planes,rt_vga_planes,rt_vga_dirty
+	xref	rt_vga_fast,rt_vga_fast_planes,rt_vga_planes,rt_vga_dirty,rt_vga_blocks
 	xdef	rt_vram_mark
 	xdef	rt_ems_es
 	xdef	rt_ems_seg
@@ -777,7 +777,7 @@ rt_ega_string:
 	move.l	(a7)+,d6
 	move.w	(a7)+,ccr
 	rts
-; d6.b to the selected planes of offset DI; d7 clobbered.
+; d6.b to the selected planes of offset DI, its group marked; d7 clobbered.
 .cell:
 	andi.l	#$ff,d6
 	move.l	d6,d7
@@ -799,6 +799,10 @@ rt_ega_string:
 	or.l	d6,d7
 	move.l	d7,(a0)
 	move.b	#1,rt_vga_dirty
+	move.w	a5,d7
+	lsr.w	#3,d7
+	lea	rt_vga_blocks,a0
+	st	0(a0,d7.w)		; vga.c rt_vga_blocks: DI's group written
 	movea.l	(a7)+,a0
 	rts
 .general_d6:

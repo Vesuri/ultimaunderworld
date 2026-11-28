@@ -29,6 +29,12 @@
 __attribute__((aligned(4))) uint8_t *rt_vga_planes;
 __attribute__((aligned(4))) struct rt_vga_regs rt_vga_regs;   /* latch[] long-aligned */
 volatile uint8_t rt_vga_dirty;
+/* A byte per 8 plane offsets (32 pixels of an unchained row) written since
+ * rt_vga_rows last ran; rt_vga_rows converts every row while `rows_valid` is 0
+ * (the mode set, chained memory, a start not a multiple of 8, a new start). */
+__attribute__((aligned(4))) uint8_t rt_vga_blocks[VGA_WINDOW / 8];
+static uint8_t rows_valid;
+static uint16_t rows_start;
 
 static inline int in_window(uint32_t a)
 {
@@ -120,6 +126,7 @@ static inline uint32_t alu(uint32_t d, uint32_t latch, uint8_t function, uint32_
 static inline __attribute__((always_inline)) void vga_write(uint32_t off, uint8_t v)
 {
     rt_vga_dirty = 1;
+    rt_vga_blocks[off >> 3] = 1;
     if (chained()) {
         CHAINED(off) = v;
         return;
@@ -402,6 +409,62 @@ void rt_vga_frame(uint8_t *out)
     }
 }
 
+/* The displayed page into `out` as rt_vga_frame converts it, only the 32-pixel
+ * groups of rows written since the last call (rt_vga_blocks, then cleared) and
+ * those of the box x0, y0, x1, y1 (ends exclusive; the pointer drawn into `out`
+ * at the last present); every row when the marks cannot place a row. The
+ * converted groups as rectangles in `rects` (200), rows with equal columns
+ * merged; their count. */
+int32_t rt_vga_rows(uint8_t *out, struct plat_rect *rects, const uint16_t box[4])
+{
+    struct rt_vga_regs *g = &rt_vga_regs;
+    uint32_t *marks = (uint32_t *)rt_vga_blocks;
+    if (chained() || (g->start & 7) || !rows_valid || g->start != rows_start) {
+        rt_vga_frame(out);
+        for (uint32_t k = 0; k < VGA_WINDOW / 32; ++k) {
+            marks[k] = 0;
+        }
+        rows_valid = !chained() && !(g->start & 7);
+        rows_start = g->start;
+        rects[0] = (struct plat_rect){0, 0, 320, 200};
+        return 1;
+    }
+    const uint32_t *planes = (const uint32_t *)rt_vga_planes;
+    uint32_t *to = (uint32_t *)out;
+    uint16_t box_lo = box[0] >> 5, box_hi = (uint16_t)((box[2] + 31) >> 5);
+    int32_t n = 0;
+    for (uint32_t y = 0; y < 200; ++y, to += 80) {
+        uint32_t row = (uint32_t)(g->start + y * 80u) & 0xffff;
+        uint16_t lo = 10, hi = 0;
+        for (uint16_t k = 0; k < 10; ++k) {
+            if (rt_vga_blocks[((row >> 3) + k) & (VGA_WINDOW / 8 - 1)]) {
+                lo = lo < k ? lo : k;
+                hi = (uint16_t)(k + 1);
+            }
+        }
+        if (y >= box[1] && y < box[3] && box_lo < box_hi) {
+            lo = lo < box_lo ? lo : box_lo;
+            hi = hi > box_hi ? hi : box_hi;
+        }
+        if (lo >= hi) {
+            continue;
+        }
+        for (uint32_t x = lo * 8u; x < hi * 8u; ++x) {
+            to[x] = planes[(row + x) & 0xffff];
+        }
+        uint16_t x0 = (uint16_t)(lo * 32), x1 = (uint16_t)(hi * 32);
+        if (n && rects[n - 1].y1 == y && rects[n - 1].x0 == x0 && rects[n - 1].x1 == x1) {
+            rects[n - 1].y1 = (uint16_t)(y + 1);
+        } else {
+            rects[n++] = (struct plat_rect){x0, (uint16_t)y, x1, (uint16_t)(y + 1)};
+        }
+    }
+    for (uint32_t k = 0; k < VGA_WINDOW / 32; ++k) {
+        marks[k] = 0;
+    }
+    return n;
+}
+
 /* INT 10h AX=0013h: the planes cleared, the registers as DOSBox-X's mode set
  * leaves them (chained, map mask 0Fh, graphics mode 40h, misc 05h, bit mask
  * FFh, CRTC 09h 41h, 14h 40h, 17h A3h, start 0; MEASURED: the reads at +3B40
@@ -417,6 +480,7 @@ void rt_vga_mode(void)
     for (uint32_t k = 0; k < VGA_WINDOW; ++k) {
         ((uint32_t *)rt_vga_planes)[k] = 0;
     }
+    rows_valid = 0;
     struct rt_vga_regs *g = &rt_vga_regs;
     g->map_mask = 0x0f;
     g->memory_mode = 0x0e;

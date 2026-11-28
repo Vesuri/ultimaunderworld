@@ -175,7 +175,7 @@ UNIT_TESTS = test_align test_align_convergence test_amiga_input test_block_bound
 	test_joystick_link test_joystick_replay test_jump_fusion test_key_release \
 	test_m68k_assembly test_next_branch test_oracle_boundary test_oracle_exception_writes \
 	test_reglive test_rep_lowering test_rep_replay test_replay_chords test_replay_events \
-	test_replay_run_isolation test_smc_flow test_sync_set test_irq_footprint
+	test_replay_run_isolation test_smc_flow test_sync_set test_irq_footprint test_vga_rows
 # The differential corpora: "forms" and "blocks" come from the game's code (S8: UW.EXE and
 # both drivers in scope); "space" and "boundary" are synthetic.
 X86_SHARDS = forms.0/8 forms.1/8 forms.2/8 forms.3/8 forms.4/8 forms.5/8 forms.6/8 forms.7/8 \
@@ -191,7 +191,7 @@ TESTS = t-lint t-decode t-guards t-checks t-host-smoke $(BLOCK_TESTS) $(subst /,
 test: gen-check build/host/uw.elf
 	@$(MAKE) -s -k -j$(JOBS) $(TESTS)
 
-SAB_TESTS = t-sab-x86 t-sab-m68k t-sab-host-smoke t-sab-smoke t-sab-irq
+SAB_TESTS = t-sab-x86 t-sab-m68k t-sab-host-smoke t-sab-smoke t-sab-irq t-sab-vga-rows
 # One at a time: the x86 and 68020 plants each run UW_JOBS processes themselves.
 test-sabotage: gen-check build/host/uw.elf
 	@$(MAKE) -s -k $(SAB_TESTS)
@@ -222,14 +222,16 @@ t-sab-m68k:
 	$(call RUN,sabotage-m68k,$(PYTHON) tests/m68k_sabotage.py)
 t-sab-irq:
 	$(call RUN,sabotage-irq,$(PYTHON) tests/test_irq_footprint.py --sabotage)
+t-sab-vga-rows:
+	$(call RUN,sabotage-vga-rows,$(PYTHON) tests/test_vga_rows.py --sabotage)
 
 # Gate 5 (S9a): host lockstep against the synced host references (tools/reference.py --host,
 # recorded once with the poll points of tests/sync-set.csv), one run per milestone, in
 # parallel; the monitor and dead-stack plants at the shortest milestone where each fires.
 HOST_MILESTONES = m01-title m02-menu m03-chargen m04-character m05-level1 m06-options m07-save \
 	m08-load m09-turn
-HOST_PLANTS_m01-title = irq-save,dead-rmw,irq-footprint,irq-sync,irq-bounds,irq-far
-HOST_PLANTS_m05-level1 = irq-stale
+HOST_PLANTS_m01-title = irq-save,dead-rmw,irq-footprint,irq-sync,irq-bounds,irq-far,present-rect
+HOST_PLANTS_m05-level1 = irq-stale,present-cell
 HOST_PLANTS_m07-save = write
 t-host-%:
 	$(call RUN,host-$*,$(PYTHON) tests/host_run.py --milestone $*)

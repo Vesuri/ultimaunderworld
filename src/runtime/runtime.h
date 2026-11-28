@@ -182,6 +182,10 @@ struct rt_vga_regs {
 extern uint8_t *rt_vga_planes;
 /* A plane byte written since the last present (video.c rt_video_refresh). */
 extern volatile uint8_t rt_vga_dirty;
+/* A byte per 8 plane offsets written since rt_vga_rows last ran (vga.c). */
+extern uint8_t rt_vga_blocks[];
+struct plat_rect;
+int32_t rt_vga_rows(uint8_t *out, struct plat_rect *rects, const uint16_t box[4]);
 extern struct rt_vga_regs rt_vga_regs;
 void rt_vga_mode(void);
 int rt_vga_out(uint32_t port, uint32_t value, uint32_t width);

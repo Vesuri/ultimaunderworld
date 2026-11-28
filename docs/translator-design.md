@@ -397,7 +397,9 @@ caller's DS where the I2 analysis cannot see it; host runs check, I3) and `irq-s
   `annotations/frame-calls.csv`, also `emit.driver_calls`), whose return
   publishes when the planes were written (`rt_vga_dirty`); for 50 fields after
   a publication the unflipped presents of UW's other screens stand down
-  (`PUBLISHED_FIELDS`). Frame cap (`rt_frame_cap`, WC2's
+  (`PUBLISHED_FIELDS`). A UW present converts only the groups of the displayed page
+  its plane writes marked (`rt_vga_rows`, 32 pixels a group; `tests/test_vga_rows.py`,
+  host lockstep's `check_present`). Frame cap (`rt_frame_cap`, WC2's
   production Amiga; user 2026-10-29; off for UW, owner 2026-11-28): a poll returns at most once per field
   (`rt_fields`), waiting with the service's tick hold lifted so IRQ0 runs; the
   game's loop never reads the retrace, so on a fast CPU it would outpace the

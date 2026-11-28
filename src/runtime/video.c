@@ -184,6 +184,13 @@ static void present(void)
         plat_palette(rt_dac);
     }
     int32_t n = 0;
+    uint16_t box[4] = {0, 0, 0, 0};
+    if (rt_pointer.masked_y1) {
+        box[0] = rt_pointer.masked_x0;
+        box[1] = rt_pointer.masked_y0;
+        box[2] = rt_pointer.masked_x1;
+        box[3] = rt_pointer.masked_y1;
+    }
     /* The pointer masked at the last present: from VGA memory again (pointer.c). */
     for (uint16_t y = rt_pointer.masked_y0; y < rt_pointer.masked_y1; ++y) {
         struct vram_row *row = &rt_vram_rows[y];
@@ -216,13 +223,12 @@ static void present(void)
     ready = 0;
     rt_present_due = 0;
     if (rd8(BDA_MODE) == 0x13 && rt_vga_planes) {
-        /* UW: the displayed page whole, from the VGA planes (vga.c); which
-         * rows changed is not tracked (the presentation is S11a's). */
+        /* UW: the displayed page's groups written since the last present and
+         * the pointer's last box, from the VGA planes (vga.c rt_vga_rows). */
         rt_vga_dirty = 0;
-        rt_vga_frame((uint8_t *)frame);
-        rects[0] = (struct plat_rect){0, 0, 320, 200};
+        n = rt_vga_rows((uint8_t *)frame, rects, box);
         rt_pointer_mask((uint8_t *)frame);
-        plat_present((const uint8_t *)frame, rects, 1);
+        plat_present((const uint8_t *)frame, rects, n);
     }
 }
 

@@ -322,6 +322,8 @@ SABOTAGE = {
     "psp": "one PSP byte changed at the guest entry",
     "dac": "one DAC gun off at each DAC change",
     "vga-site": "the video memory sites' byte writes skip the VGA model (rt_ega_write8 returns at once)",
+    "present-cell": "rt_ega_string's single STOSB/MOVSB marks no group written (its st dropped): the row stays unconverted",
+    "present-rect": "each present's first rectangle one 32-pixel group narrower: the group is never shown",
     "far": "every dispatch row near-only (rt_dispatch_far must stop, R14e)",
     "retrace": "one VGA status read answered with bit 3 flipped",
     "irq-stack": "rt_irq_async runs the IRQ0 handler on the interrupted stack (private SS:SP not set, I4)",
@@ -354,7 +356,7 @@ SABOTAGE = {
 # interrupt, so they are left out there. hook-cf's key never reaches the BIOS
 # buffer: the first INT 16h that finds it in the reference finds none (the run
 # stops at that service's return).
-SABOTAGE_CATCH = {"sb-block": "SB blocks", "sb-irq": "IRQ 7 without a DSP block",
+SABOTAGE_CATCH = {"present-cell": "shown stale", "present-rect": "shown stale", "sb-block": "SB blocks", "sb-irq": "IRQ 7 without a DSP block",
                   "irq-save": "saved interrupted stack", "dead-rmw": "ram 6D64F",
                   "irq-footprint": "outside the footprint", "irq-sync": "not a sync access",
                   "irq-bounds": "irq-bounds.csv", "irq-stale": "irq-stale.csv", "irq-far": "far table load",
@@ -502,6 +504,7 @@ class Host:
         # UW: a VGA window access by generated code outside the video memory sites
         # (memwatch.c watch_window; vga_allowed)
         self.display_miss: str | None = None
+        self.shown: bytearray | None = None     # check_present: the screen the presents built
         # memwatch.c: the memory hooks in C, passing on only the accesses the
         # checks act on (the Python hooks below keep their own tests)
         self.machine = bytearray(GUEST_BYTES)
@@ -528,6 +531,11 @@ class Host:
         e.write(self.syms["rt_present_due"], b"\1")  # a vertical blank is always due
         if sabotage == "vga-site":      # the sites' byte writes skip the model
             e.write(self.syms["rt_ega_write8"], b"\x4e\x75")  # rts
+        if sabotage == "present-cell":  # st 0(a0,d7.w) -> nop; nop
+            a = self.syms["rt_ega_string"]
+            code = e.read(a, 0x200)
+            k = code.index(bytes.fromhex("50f07000"))
+            e.write(a + k, bytes.fromhex("4e714e71"))
         if sabotage in ("irq-stack", "irq-state", "irq-sentinel", "irq-offset"):
             a = self.syms["rt_irq_async"]
             code = e.read(a, self.syms["rt_irq_async_back"] + 0x40 - a)
@@ -861,6 +869,45 @@ class Host:
         k = max((i for i in range(len(self.sym_sorted)) if self.sym_sorted[i][0] <= pc), default=None)
         return f"{self.sym_sorted[k][1]}+{pc - self.sym_sorted[k][0]:x}" if k is not None else f"{pc:x}"
 
+    def check_present(self, frame: int, rects: int, n: int) -> None:
+        """UW: the screen the presents built, each copying its rectangles from the
+        frame, equals the VGA model's displayed page converted here (outside the
+        pointer's box, drawn into the frame): the rows rt_vga_rows left out were
+        unchanged since a present that showed them."""
+        planes, start = self.vga_state()
+        if planes is None or self.display_miss:
+            return
+        if self.shown is None:
+            self.shown = bytearray(64000)
+        fr = self.mem(frame, 64000)
+        r = self.mem(rects, 8 * n)
+        for k in range(n):
+            x0, y0, x1, y1 = struct.unpack_from(">4H", r, 8 * k)
+            if self.sabotage == "present-rect" and k == 0 and x1 - x0 > 32:
+                x1 -= 32
+            for y in range(y0, y1):
+                self.shown[y * 320 + x0:y * 320 + x1] = fr[y * 320 + x0:y * 320 + x1]
+        if self.mem(self.syms["rt_vga_regs"], 3)[2] & 8:     # chained: byte a, plane a & 3
+            want = b"".join(planes[16 * g:16 * g + 4] for g in range(16000))
+        else:
+            rows = []
+            for y in range(200):
+                off = (start + y * 80) & 0xFFFF
+                rows.append(planes[off * 4:off * 4 + 320] if off <= 0x10000 - 80 else
+                            b"".join(planes[((off + x) & 0xFFFF) * 4:((off + x) & 0xFFFF) * 4 + 4]
+                                     for x in range(80)))
+            want = b"".join(rows)
+        bx0, by0, bx1, by1 = struct.unpack(">4H", self.mem(self.syms["rt_pointer"] + 10, 8))
+        for y in range(200):
+            got, ref = self.shown[y * 320:y * 320 + 320], want[y * 320:y * 320 + 320]
+            if got == ref:
+                continue
+            bad = [x for x in range(320) if got[x] != ref[x] and not (by0 <= y < by1 and bx0 <= x < bx1)]
+            if bad:
+                self.display_miss = (f"present {self.presents}: {len(bad)} pixels of row {y} shown stale, "
+                                     f"first x={bad[0]} shown {got[bad[0]]:02x} planes {ref[bad[0]]:02x}")
+                return
+
     def vga_state(self) -> tuple[bytes | None, int]:
         """UW: the VGA model's planes (None before the mode set) and CRTC start."""
         base = int.from_bytes(self.mem(self.syms["rt_vga_planes"], 4), "big")
@@ -1059,6 +1106,7 @@ class Host:
             res = self.mouse_buttons & (3 if self.sabotage == "mouse-buttons" else 7)
         elif n == "plat_present":
             self.presents += 1
+            self.check_present(args[0], args[1], args[2])
             self.e.write(self.syms["rt_present_due"], b"\1")
         elif n == "plat_palette":
             if self.sabotage == "dac":
