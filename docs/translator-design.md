@@ -392,7 +392,12 @@ caller's DS where the I2 analysis cannot see it; host runs check, I3) and `irq-s
   BIOS call runs; publications between polls are not presented, so an erase
   and its redraw (PANEL gauges) are never shown apart (user 2026-10-28).
   Before the first poll, or after one second of IRQ0 deliveries without one,
-  each publication presents as before. Frame cap (production Amiga,
+  each publication presents as before. UW has no driver: its one bracket is
+  the 3D view's far call to its copy into video memory (UW.EXE+2101E,
+  `annotations/frame-calls.csv`, also `emit.driver_calls`), whose return
+  publishes when the planes were written (`rt_vga_dirty`); for 50 fields after
+  a publication the unflipped presents of UW's other screens stand down
+  (`PUBLISHED_FIELDS`). Frame cap (production Amiga,
   `rt_frame_cap`; user 2026-10-29): a poll returns at most once per field
   (`rt_fields`), waiting with the service's tick hold lifted so IRQ0 runs; the
   game's loop never reads the retrace, so on a fast CPU it would outpace the

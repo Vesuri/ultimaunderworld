@@ -606,6 +606,14 @@ class Program:
         self.driver_calls |= {(m, o) for m, u in self.units.items() if m not in VRAM_MODULES
                               for o, i in u.insns.items()
                               if i.op == "callf" and (m, self.pointer_slot(i)) in slots}
+        # ... and UW's own per-frame graphics calls (frame-calls.csv): a direct far call
+        # into the routine that copies a finished frame to video memory
+        for r in image.rows("frame-calls.csv"):
+            m, o = r["module"], int(r["offset"], 16)
+            i = self.units[m].insns.get(o) if m in self.units else None
+            if i is None or i.op != "callf":
+                raise LowerError(f"frame-calls.csv: {m}+{o:05X} is no far call")
+            self.driver_calls.add((m, o))
         # VROOMM: overlays by their code range, the stub cells far transfers reach
         self.ovls = M.overlays() if M.ROOT in self.units else []
         self.ovl_of = {f"O{o.stub >> 4:04X}": o for o in self.ovls}

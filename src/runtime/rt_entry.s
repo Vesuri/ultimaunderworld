@@ -977,14 +977,18 @@ vram_row:	; row of each 64-byte block of the frame: k / 5
 	even
 
 ; D9: a graphics driver call returned here (a `call far [mem]` into a driver of
-; VRAM_MODULES, translator/emit.py; UW has none until S11a), d7.l = the
-; popped CS:IP for the caller's return check, kept. The outermost return
-; publishes what the driver drew.
+; VRAM_MODULES, translator/emit.py; UW: the game's own per-frame graphics
+; call, annotations/frame-calls.csv), d7.l = the popped CS:IP for the
+; caller's return check, kept. The outermost return publishes what the call
+; drew: rows a driver marked, or (UW) the VGA planes written.
 rt_vdrv_return:
 	subq.w	#1,rt_vdrv_depth
 	bne.s	.inner
 	tst.w	rt_vram_bottom
+	bne.s	.publish
+	tst.b	rt_vga_dirty
 	beq.s	.inner
+.publish:
 	movem.l	d0-d1/a0-a1,-(a7)
 	jsr	rt_video_publish
 	movem.l	(a7)+,d0-d1/a0-a1

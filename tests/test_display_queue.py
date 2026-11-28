@@ -167,7 +167,10 @@ static int framed(void) { return polled && rt_irq0_runs - poll_irq0 < 18; }
 static unsigned next(unsigned n) { seed = seed * 1103515245u + 12345u; return (seed >> 8) % n; }
 void rt_stop(const char *what, uint32_t a, uint32_t b) { fprintf(stderr, "stop %s\n", what); abort(); }
 void rt_unsupported(const char *what, uint16_t v, uint16_t cs, uint16_t ip) { rt_stop(what, v, 0); }
-/* The field task: a level-1 interrupt, never nested in itself. */
+/* The field task: a level-1 interrupt, never nested in itself. An unflipped
+ * present (the page as it stands) waits 50 fields after a publication: the
+ * per-frame call's frames are the presents then (video.c PUBLISHED_FIELDS). */
+static unsigned last_publish, published_any;
 static void field(void)
 {
     if (fielding) return;
@@ -177,7 +180,13 @@ static void field(void)
     blanked = 1;
     opened += waiting && !rt_irq_mask;
     raced += driving || spanning || framing || display;
+    unsigned was = unflipped_presents;
     rt_video_refresh();
+    if (unflipped_presents != was && published_any && rt_fields - last_publish < 50) {
+        fprintf(stderr, "field %u: an unflipped present %u fields after a publication\n",
+                rt_fields, rt_fields - last_publish);
+        exit(1);
+    }
     fielding = 0;
 }
 void maybe_field(void) { if (!next(rate)) field(); }
@@ -249,6 +258,8 @@ static void driver(unsigned depth)
         since_poll = 1;
         poll_owed = 0;              /* drawing over the poll's frame: superseded */
         unsigned before = presents;
+        last_publish = rt_fields;
+        published_any = 1;
         rt_video_publish();
         if (presents - before > 1) {
             fprintf(stderr, "a present inside a publication's present\n");
@@ -257,13 +268,16 @@ static void driver(unsigned depth)
     }
 }
 /* UW's drawing: VGA memory written without a driver call (vga_write). */
-static unsigned dirty_since;
+static unsigned dirty_since, dirty_presents;   /* the first unshown draw's field, presents then */
 static void uw_draw(void)
 {
     unsigned y = next(200), x0 = next(320), x1 = x0 + 1 + next(320 - x0);
     for (unsigned x = x0; x < x1; ++x) wr8(0xa0000 + y * 320 + x, (uint8_t)next(256));
     rt_vga_dirty = 1;
-    if (!dirty_since) dirty_since = rt_fields + 1;
+    if (!dirty_since) {
+        dirty_since = rt_fields + 1;
+        dirty_presents = presents;
+    }
 }
 /* INT 33h AX=3 after a frame's drawing. */
 static void poll(void)
@@ -328,8 +342,8 @@ int main(void)
             fprintf(stderr, "step %u: a %s frame was not shown\n", step, framed() ? "polled" : "published");
             return 1;
         }
-        if (!rt_vga_dirty || !unflipped) dirty_since = 0;
-        else if (rt_fields - dirty_since > 40) {
+        if (!rt_vga_dirty || !unflipped || presents != dirty_presents) dirty_since = 0;
+        else if (rt_fields - dirty_since > 70) {   /* UNFLIPPED_FIELDS after PUBLISHED_FIELDS */
             fprintf(stderr, "step %u: an unflipped draw was not shown\n", step);
             return 1;
         }
@@ -407,6 +421,9 @@ if __name__ == '__main__':
                          ('    frame_field = rt_fields;\n', ''),
                          # UW's unflipped drawing: never shown; shown while not displayable
                          ('(rt_vga_dirty || dac_changed)', 'dac_changed'),
-                         ('rt_vga_displayable() && ', '')]:
+                         ('rt_vga_displayable() && ', ''),
+                         # unflipped presents between the per-frame call's publications
+                         ('    publish_field = rt_fields;\n', ''),
+                         (' &&\n               rt_fields - publish_field >= PUBLISHED_FIELDS', '')]:
             assert old in video
             run_video(video.replace(old, new, 1), False)

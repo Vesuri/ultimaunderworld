@@ -138,6 +138,8 @@ uint8_t rt_frame_cap;
 static uint32_t frame_field;     /* rt_fields when the last poll returned */
 #define UNFLIPPED_FIELDS 10
 static uint32_t unflipped_field; /* rt_fields at the last present without a page flip */
+#define PUBLISHED_FIELDS 50
+static uint32_t publish_field;   /* rt_fields at the last publication (rt_video_publish) */
 static uint8_t dac_index, dac_component;  /* rt_dac_out, rt_dac_in */
 static uint8_t dac_changed;      /* port writes not yet shown (present) */
 static volatile uint8_t busy;    /* the main thread presents or sets the video mode or DAC */
@@ -261,10 +263,14 @@ void rt_video_refresh(void)
     if (published && !rt_vdrv_depth && !busy && (ready || !framed())) {
         present();
     } else if (!busy && rd8(BDA_MODE) == 0x13 && rt_vga_planes && (rt_vga_dirty || dac_changed) &&
-               rt_vga_displayable() && rt_fields - unflipped_field >= UNFLIPPED_FIELDS) {
+               rt_vga_displayable() && rt_fields - unflipped_field >= UNFLIPPED_FIELDS &&
+               rt_fields - publish_field >= PUBLISHED_FIELDS) {
         /* UW: no driver calls publish; a screen drawn or faded without a page
          * flip (rt_video_start) is shown as it stands, at most every
-         * UNFLIPPED_FIELDS fields (the whole page's conversion each time). */
+         * UNFLIPPED_FIELDS fields (the whole page's conversion each time),
+         * unless the game's per-frame call (annotations/frame-calls.csv)
+         * published within PUBLISHED_FIELDS: then its frames are the
+         * presents. */
         unflipped_field = rt_fields;
         present();
     }
@@ -276,6 +282,7 @@ void rt_video_publish(void)
     set_busy(1);
     published = 1;
     ready = 0;
+    publish_field = rt_fields;
     if (rt_present_due && !framed()) {
         present();
     }
