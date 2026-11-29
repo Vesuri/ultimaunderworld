@@ -49,20 +49,19 @@ checks are green for the current inputs.
   plays from the entry into the first level on that one configuration; the release audit
   passes.
 
-- **Speed** (the steps the owner approved): the PC sampler, interleaved
-  planes, cell-wide VGA writes, the 3D view presented at its copy's return with the frame cap
-  off, and presents of the changed groups only are done. Left: the EMS page copies, 3.2% of
-  the samples in 520 fields of turning on the cycle-exact 68030 (771 copies of 16 KiB for 386
-  INT 67h calls and 56 3D frames, about two per call: the write-back of the page a map
-  replaces and the copy-in at its first touch; MEASURED). The ES and DS guards do not show in
-  that profile, so X-Wing's one-entry segment caches would gain nothing measurable; fewer
-  copies need X-Wing's store layout, where an access goes to the store page without its
-  copy-in (a write-back only of pages written needs the unguarded DS and SS stores tracked),
-  with `test_ems` and host lockstep through the m07 save and m08 load. In order (owner,
-  2026-11-29): the VGA string writes first (`rt_ega_string`, 28%, nearly all the 3D view's
-  copy at UW.EXE+014EC, one plane at a time, and its walk's `add si,3` flags, 12%); then
-  one measurement of whether the game's INT 67h maps put consecutive store pages at
-  consecutive frame pages; X-Wing's layout only if they do.
+- **Speed** (the steps the owner approved): the PC sampler, interleaved planes, cell-wide VGA
+  writes, the 3D view presented at its copy's return with the frame cap off, presents of the
+  changed groups only and the inline single-plane VGA byte stores are done (cycle-exact
+  68030, 520 fields of turning: 77 3D frames copied, MEASURED). Left, largest first: the
+  inline store at the 3D view's copy (UW.EXE+014EC's MOVSB cells, 23.6% of samples), its
+  walk's `add si,3` cells (8.5%, all six arithmetic flags stored at each though only the walk's
+  return can read them) and the walk's per-cell decode (8.4%); the EMS page copies (4.5%).
+  X-Wing's EMS store layout does not fit (owner's condition, 2026-11-29): the game maps 7
+  pages per 3D frame with INT 67h AX=4402h and 4403h, frame pages 0 and 1 never remapped,
+  page 2 among logical pages 4, 7 and 6 and page 3 among 13h, 10h and 0Dh, so the two
+  remapped frame pages never hold consecutive store pages (MEASURED, 532 calls in the window).
+  Fewer copies would need a write-back only of pages written, which needs the unguarded DS
+  and SS stores tracked.
 
 - **The route past m36** (owner decision: the reference set stops at m36 for now). The
   player loses hit points at every stage from m25 (34 at m24, 4 at m35) and meets a ranged
