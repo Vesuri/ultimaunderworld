@@ -77,6 +77,10 @@ static inline int chained(void)
  * bit mask FFh), the byte to rt_vga_fast_planes of the offset's cell. */
 uint8_t rt_vga_fast;
 uint32_t rt_vga_fast_planes;
+/* The translator's inline single MOVSB/STOSB to A000h (lower.py ega_pre):
+ * while rt_vga_fast with exactly one plane selected, that plane's byte in a
+ * cell (0-3); else 80h. 80h before the mode set (no planes). */
+uint8_t rt_vga_fast1 = 0x80;
 
 static void derive(void)
 {
@@ -89,6 +93,9 @@ static void derive(void)
     wr.count = g->data_rotate & 7;
     rt_vga_fast = !chained() && wr.mask == ~0u && !wr.esr && !wr.function && !wr.count;
     rt_vga_fast_planes = wr.planes;
+    static const uint8_t one[16] = {0x80, 0, 1, 0x80, 2, 0x80, 0x80, 0x80,
+                                    3, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80};
+    rt_vga_fast1 = rt_vga_fast ? one[g->map_mask & 15] : 0x80;
 }
 
 static uint8_t vga_read(uint32_t off)

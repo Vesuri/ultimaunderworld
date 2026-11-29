@@ -669,7 +669,10 @@ class Lowering:
             self.e(f"bra {plain}")
             rep = 0 if not i.rep else 2 if i.rep == "repne" else 1
             src = ("ds", "es", "ss", "cs").index(i.seg or "ds")
-            self.cold += [f"{hit}:",
+            self.cold += [f"{hit}:"]
+            if i.op in ("movs", "stos") and i.width == 8 and not rep and src == 0:
+                self.cold += self.vga_byte(i.op, f"{hit}_call", keep)
+            self.cold += [f"{hit}_call:",
                           f"\tmove.l #{hx(self.EGA_STRING[i.op] | i.width // 8 << 8 | rep << 16 | src << 24)},d7",
                           f"\tlea {plain},a0", "\tjsr rt_ega_string"] + (["\tmove d6,ccr"] if keep else []) + [
                           f"\tbra {self.ega_end}"]
@@ -681,6 +684,33 @@ class Lowering:
         if keep:
             self.e("move d6,ccr")
         self.stats["VGA operand"] += 1
+
+    def vga_byte(self, op: str, call: str, keep: bool) -> list[str]:
+        """A single MOVSB (from a DS wholly outside the window) or STOSB to ES =
+        A000h while the write logic stores to exactly one plane (vga.c
+        rt_vga_fast1, its byte in a cell): the byte to that plane's byte of
+        DI's cell, the group marked (rt_vga_blocks) and the planes dirty, SI
+        and DI stepped by DF, as rt_ega_string's single-byte path; anything
+        else to `call`. Clobbers d7, a0; the CCR from d6 when `keep`."""
+        back = f"{call}_df"
+        out = ["\tcmp.w #$a000,G_ES(a6)", f"\tbne {call}", "\ttst.b rt_vga_fast1", f"\tbmi {call}"]
+        if op == "movs":
+            out += ["\tmove.w G_DS(a6),d7", "\tsub.w #$9001,d7", "\tcmp.w #$1fff,d7", f"\tbcs {call}"]
+        out += ["\tmoveq #0,d7", "\tmove.w a5,d7", "\tlsl.l #2,d7", "\tor.b rt_vga_fast1,d7",
+                "\tmovea.l rt_vga_planes,a0", "\tadda.l d7,a0"]
+        if op == "movs":
+            out += ["\tmove.w #$7fff,d7", "\tsub.w a4,d7", "\tmove.b 0(a3,d7.w),(a0)"]
+        else:
+            out += ["\tmove.b d0,(a0)"]
+        out += ["\tmove.w a5,d7", "\tlsr.w #3,d7", "\tlea rt_vga_blocks,a0", "\tst 0(a0,d7.w)",
+                "\tmove.b #1,rt_vga_dirty", "\ttst.b G_DF(a6)", f"\tbne {back}"]
+        restore = ["\tmove d6,ccr"] if keep else []
+        for step, label in (("addq", None), ("subq", back)):
+            out += [f"{label}:"] if label else []
+            out += [f"\t{step}.w #1,a5"] + ([f"\t{step}.w #1,a4"] if op == "movs" else [])
+            out += restore + [f"\tbra {self.ega_end}"]
+        self.stats["VGA inline byte"] += 1
+        return out
 
     def ega_post(self, ega) -> None:
         if ega[0] == "string":

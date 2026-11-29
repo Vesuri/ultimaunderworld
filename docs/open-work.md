@@ -56,10 +56,13 @@ checks are green for the current inputs.
   INT 67h calls and 56 3D frames, about two per call: the write-back of the page a map
   replaces and the copy-in at its first touch; MEASURED). The ES and DS guards do not show in
   that profile, so X-Wing's one-entry segment caches would gain nothing measurable; fewer
-  copies need a write-back only of pages written (or X-Wing's store layout, where an access
-  goes to the store page without its copy-in), with `test_ems` and host lockstep through the
-  m07 save and m08 load. The VGA string writes (`rt_ega_string`, 28%) are the largest
-  runtime cost.
+  copies need X-Wing's store layout, where an access goes to the store page without its
+  copy-in (a write-back only of pages written needs the unguarded DS and SS stores tracked),
+  with `test_ems` and host lockstep through the m07 save and m08 load. In order (owner,
+  2026-11-29): the VGA string writes first (`rt_ega_string`, 28%, nearly all the 3D view's
+  copy at UW.EXE+014EC, one plane at a time, and its walk's `add si,3` flags, 12%); then
+  one measurement of whether the game's INT 67h maps put consecutive store pages at
+  consecutive frame pages; X-Wing's layout only if they do.
 
 - **The route past m36** (owner decision: the reference set stops at m36 for now). The
   player loses hit points at every stage from m25 (34 at m24, 4 at m35) and meets a ranged
