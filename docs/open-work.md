@@ -56,7 +56,7 @@ checks are green for the current inputs.
      play on the 68030 image (2026-11-30, `amiga/run.sh`, `UW_SPEECH=0`) has the captions,
      the Shift name and the arrows with no stop;
   2. the release ([release](release.md), [whdload](whdload.md)): `make release` built and
-     audited `dist/UW-0.1-prealpha.lha` (2026-11-30). Left: the owner's run of the
+     audited `dist/UltimaUnderworld-0.1-prealpha.lha` (2026-11-30). Left: the owner's run of the
      preinstalled copy on the A1200, the slave's run mode, and Fast/Chip measured with
      MemFree (both PROVISIONAL in `whdload/UwSlave.s`); the ReadMe says the WHDLoad start
      is not played through yet.

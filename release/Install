@@ -1,9 +1,9 @@
 ; Adapted from X-Wing release/Install at 871ea0a, with Wing Commander 2's PC0: floppies at bd4f356 (manifest/references.tsv).
 ; Ultima Underworld WHDLoad installation. Commodore Installer V43 or newer.
 ; File-install flow with WHDLoad Install Template / RAY Pokeri conventions.
-; $VER: Install 0.1 (30.11.2026)
+; $VER: Install 0.1 (01.12.2026)
 (set @app-name "Ultima Underworld")
-(set #prefix "UW")
+(set #prefix "UltimaUnderworld")
 (if (< @installer-version (* 43 65536))
   (abort "This installation requires Amiga Installer 43 or newer."))
 (welcome)
@@ -17,7 +17,7 @@
     (run ("SYS:Utilities/More \"%s\"" #readme))))
 ; Same prerequisite check as the WHDLoad install template.
 (if (<> 0 (run "cd SYS:\nWhich WHDLoad >NIL:"))
-  (message "WHDLoad was not found on the command path. The UW icon starts the game without it; UW (WHDLoad) needs WHDLoad 17 or newer, see https://www.whdload.de/" (all)))
+  (message "WHDLoad was not found on the command path. The UltimaUnderworld icon starts the game without it; UltimaUnderworld(WHDLoad) needs WHDLoad 17 or newer, see https://www.whdload.de/" (all)))
 (set #kick-ready 0)
 (if (and (exists "Devs:Kickstarts/kick40068.A1200") (exists "Devs:Kickstarts/kick40068.A1200.RTB")) (set #kick-ready 1))
 (if (and (exists "Devs:Kickstarts/kick40068.A4000") (exists "Devs:Kickstarts/kick40068.A4000.RTB")) (set #kick-ready 1))
@@ -25,24 +25,24 @@
   ((if (and (exists "WHDCOMMON:kick40068.A1200") (exists "WHDCOMMON:kick40068.A1200.RTB")) (set #kick-ready 1))
    (if (and (exists "WHDCOMMON:kick40068.A4000") (exists "WHDCOMMON:kick40068.A4000.RTB")) (set #kick-ready 1))))
 (if (= #kick-ready 0)
-  (message "WHDLoad needs a Kickstart 3.1 image and matching .RTB file in Devs:Kickstarts or WHDCOMMON: before playing with UW (WHDLoad). See ReadMe for supported image names." (all)))
+  (message "WHDLoad needs a Kickstart 3.1 image and matching .RTB file in Devs:Kickstarts or WHDCOMMON: before playing with UltimaUnderworld(WHDLoad). See ReadMe for supported image names." (all)))
 (if (getenv "WHDLInstPath")
   (set @default-dest (getenv "WHDLInstPath")))
 (set #parent
-  (askdir (prompt "Where should Ultima Underworld be installed? A UW drawer will be created here.")
+  (askdir (prompt "Where should Ultima Underworld be installed? An UltimaUnderworld drawer will be created here.")
     (help "Choose a writable hard disk drawer with at least 32 MB free, 38 MB when installing from PC floppies. The installed game takes about 15 MB; the files are first unpacked into a staging drawer beside it.")
     (default @default-dest)))
 (run ("setenv WHDLInstPath \"%s\"\ncopy ENV:WHDLInstPath ENVARC:" #parent))
 (set #dest (tackon #parent #prefix))
 (set #data (tackon #dest "data"))
-(set #helper (tackon #source "UWInstallData"))
+(set #helper (tackon #source "UltimaUnderworldInstallData"))
 (set #staging (tackon #dest "InstallStaging"))
 (set #copies (tackon #dest "InstallDisks"))
 (if (exists #dest)
   ((set #remove-existing
      (askbool
        (prompt ("The drawer \"%s\" already exists. Remove it, including saved games, before installing?" #dest))
-       (help "Remove deletes the whole UW drawer. Keep updates the program and keeps your saved games; you can then keep or replace the game files.")
+       (help "Remove deletes the whole UltimaUnderworld drawer. Keep updates the program and keeps your saved games; you can then keep or replace the game files.")
        (choices "Remove" "Keep") (default 0)))
    (if #remove-existing
      (delete #dest (all) (infos) (optional "force") (help @delete-help)))))
@@ -86,14 +86,14 @@
    (copyfiles (source #staging) (dest #data) (all) (help @copyfiles-help))
    (delete #staging (all) (optional "force") (help @delete-help))
    (if (exists #copies) (delete #copies (all) (optional "force") (help @delete-help)))))
-(copyfiles (source (tackon #source "Uw")) (dest #data) (help @copyfiles-help))
-(copyfiles (source (tackon #source "Uw.slave")) (dest #dest) (help @copyfiles-help))
-; UW starts the program directly: Workbench finds the default tool from the drawer.
-(copyfiles (source (tackon #source "Uw.inf")) (dest #dest) (newname "UW.info") (help @copyfiles-help))
-(tooltype (dest (tackon #dest "UW")) (setdefaulttool "data/Uw") (setstack 16384) (noposition))
-(copyfiles (source (tackon #source "Uw.inf")) (dest #dest) (newname "UW (WHDLoad).info") (help @copyfiles-help))
-(tooltype (dest (tackon #dest "UW (WHDLoad)")) (setdefaulttool "WHDLoad")
-  (settooltype "Slave" "Uw.slave") (settooltype "PreLoad" "")
+(copyfiles (source (tackon #source "UltimaUnderworld")) (dest #data) (help @copyfiles-help))
+(copyfiles (source (tackon #source "UltimaUnderworld.slave")) (dest #dest) (help @copyfiles-help))
+; UltimaUnderworld starts the program directly: Workbench finds the default tool from the drawer.
+(copyfiles (source (tackon #source "UltimaUnderworld.inf")) (dest #dest) (newname "UltimaUnderworld.info") (help @copyfiles-help))
+(tooltype (dest (tackon #dest "UltimaUnderworld")) (setdefaulttool "data/UltimaUnderworld") (setstack 16384) (noposition))
+(copyfiles (source (tackon #source "UltimaUnderworld.inf")) (dest #dest) (newname "UltimaUnderworld(WHDLoad).info") (help @copyfiles-help))
+(tooltype (dest (tackon #dest "UltimaUnderworld(WHDLoad)")) (setdefaulttool "WHDLoad")
+  (settooltype "Slave" "UltimaUnderworld.slave") (settooltype "PreLoad" "")
   (setstack 16384) (noposition))
 (copyfiles (source (tackon #source "ReadMe")) (dest #dest) (infos) (help @copyfiles-help))
 ; openwbobject was added after Installer 43; retain the template version gate.

@@ -4,7 +4,7 @@
 
     python3 tools/package_release.py amiga/out/Uw-release.exe dist
 
-  dist/UW-<version>-prealpha.lha   the release, labelled pre-alpha (docs/release.md)
+  dist/UltimaUnderworld-<version>-prealpha.lha   the release, labelled pre-alpha (docs/release.md)
 
 The members are an explicit allowlist; none may equal an original: the hashes of
 release/originals.sha256 (the floppy images and their archive) and of every manifest
@@ -22,27 +22,27 @@ ORIGINAL_LISTS = ['release/originals.sha256'] + [f'manifest/{n}.sha256' for n in
     'dos-configured-adlib', 'milestones')]
 ORIGINAL_HASHES = {line.split()[0] for name in ORIGINAL_LISTS
                    for line in (ROOT / name).read_text().splitlines() if line.strip()}
-PREFIX = 'UW Install'
+PREFIX = 'UltimaUnderworld Install'
 LABEL = 'prealpha'
-STAMP = release.dos_stamp(2026, 11, 30)
+STAMP = release.dos_stamp(2026, 12, 1)
 ICONS = ROOT / 'release/icons'
 
 
 def archive_name(version):
-    return f'UW-{version}-{LABEL}.lha'
+    return f'UltimaUnderworld-{version}-{LABEL}.lha'
 
 
 def installer_icon(game=False):
-    # Uw.inf is distributed as is; Installer copies it to both game icons and configures them.
+    # UltimaUnderworld.inf is distributed as is; Installer copies it to both game icons and configures them.
     return release.installer_icon(ICONS, 'Ultima Underworld', game=game)
 
 
 def members(executable, root=ROOT):
     return {
-        'Uw': Path(executable).read_bytes(),
-        'Uw.slave': (root / 'build/whdload/Uw.slave').read_bytes(),
-        'Uw.inf': installer_icon(game=True),
-        'UWInstallData': (root / 'build/install-data/UWInstallData.exe').read_bytes(),
+        'UltimaUnderworld': Path(executable).read_bytes(),
+        'UltimaUnderworld.slave': (root / 'build/whdload/UltimaUnderworld.slave').read_bytes(),
+        'UltimaUnderworld.inf': installer_icon(game=True),
+        'UltimaUnderworldInstallData': (root / 'build/install-data/UltimaUnderworldInstallData.exe').read_bytes(),
         'Install': (ROOT / 'release/Install').read_bytes(),
         'Install.info': installer_icon(),
         'ReadMe': (ROOT / 'release/ReadMe').read_bytes(),

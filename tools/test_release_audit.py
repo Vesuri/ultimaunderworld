@@ -33,7 +33,7 @@ def stand_in():
     """A minimal HUNK executable holding the release's $VER (never packaged for release)."""
     version = (ROOT / 'VERSION').read_text().strip()
     # Compressible filler of at most 8 distinct bytes, so never an original block itself.
-    body = b'\x4e\x75\0\0' + f'$VER: Uw {version} ({check_release.DATE})'.encode() + b'\0' + b'stand-in ' * 2000
+    body = b'\x4e\x75\0\0' + f'$VER: Ultima Underworld {version} ({check_release.DATE})'.encode() + b'\0' + b'stand-in ' * 2000
     body += bytes(-len(body) % 4)
     n = len(body) // 4
     return struct.pack('>6I', 0x3f3, 0, 1, 0, 0, n) + struct.pack('>2I', 0x3e9, n) + body + struct.pack('>I', 0x3f2)
@@ -55,7 +55,7 @@ def main():
 
     with tempfile.TemporaryDirectory(prefix='release-audit-', dir=ROOT / 'tmp') as t:
         t = Path(t)
-        exe = t / 'Uw'
+        exe = t / 'UltimaUnderworld'
         if args.exe:
             exe.write_bytes(args.exe.read_bytes())
             print(f'executable: {args.exe}')
@@ -91,10 +91,10 @@ def main():
             return edit
 
         audit('control')
-        audit('block-forward', plant('Uw', block), 'original bytes in Uw')
-        audit('block-reversed', plant('Uw', block[::-1]), 'original bytes in Uw')
-        audit('block-63-bytes', plant('Uw', block[:63]))
-        audit('disk-block-in-slave', plant('Uw.slave', disk_block, 1001), 'original bytes in Uw.slave')
+        audit('block-forward', plant('UltimaUnderworld', block), 'original bytes in UltimaUnderworld')
+        audit('block-reversed', plant('UltimaUnderworld', block[::-1]), 'original bytes in UltimaUnderworld')
+        audit('block-63-bytes', plant('UltimaUnderworld', block[:63]))
+        audit('disk-block-in-slave', plant('UltimaUnderworld.slave', disk_block, 1001), 'original bytes in UltimaUnderworld.slave')
         audit('original-file', lambda f: f.update({'ReadMe': (check_release.INSTALL / 'INSTALL.DAT').read_bytes()}),
               'refusing to package original game data: ReadMe')
         audit('readme-speed', lambda f: f.update({'ReadMe': f['ReadMe'].replace(b'not optimized', b'not optimized; 12 fps')}),
@@ -103,10 +103,10 @@ def main():
               'PRE-ALPHA')
 
         def expmem(files):
-            s = bytearray(files['Uw.slave'])
+            s = bytearray(files['UltimaUnderworld.slave'])
             h = s.index(b'\x70\xff\x4e\x75WHDLOADS')
             struct.pack_into('>I', s, h + 32, 0x880000)
-            files['Uw.slave'] = bytes(s)
+            files['UltimaUnderworld.slave'] = bytes(s)
         audit('slave-expmem', expmem, 'expected ExpMem')
     print('RELEASE AUDIT PLANTS PASS' if not fails else f'RELEASE AUDIT PLANTS FAIL: {fails}')
     sys.exit(1 if fails else 0)

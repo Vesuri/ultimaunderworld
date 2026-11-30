@@ -335,12 +335,12 @@ install-data:
 test-install-data:
 	@$(MAKE) -s t-install-data t-sab-install-data t-install-data-amiga
 t-install-data: install-data
-	$(call RUN,install-data,python3 tools/install-data/test_install.py build/install-data/UWInstallData)
+	$(call RUN,install-data,python3 tools/install-data/test_install.py build/install-data/UltimaUnderworldInstallData)
 t-sab-install-data: install-data
 	$(call RUN,sabotage-install-data,python3 tools/install-data/test_install.py --sabotage \
-		build/install-data/UWInstallData build/install-data/plant/UWInstallData)
+		build/install-data/UltimaUnderworldInstallData build/install-data/plant/UltimaUnderworldInstallData)
 t-install-data-amiga: install-data
-	$(call RUN,install-data-amiga,python3 tools/install-data/test_amiga.py build/install-data/UWInstallData.exe)
+	$(call RUN,install-data-amiga,python3 tools/install-data/test_amiga.py build/install-data/UltimaUnderworldInstallData.exe)
 # The release audit's plants (tools/test_release_audit.py): on a stand-in executable until
 # the release image is built; release-check audits the real archive.
 t-sab-release: whdload install-data
@@ -350,31 +350,31 @@ t-sab-release: whdload install-data
 # the release image. The run mode needs the game running live (open work: pre-alpha 2).
 t-whdload: whdload install-data
 	$(call RUN,whdload,bash -c 'for m in smoke boot load; do python3 tools/test_whdload.py --mode $$m \
-		--exe build/install-data/UWInstallData.exe || exit 1; done')
+		--exe build/install-data/UltimaUnderworldInstallData.exe || exit 1; done')
 t-sab-whdload: whdload install-data
-	$(call RUN,sabotage-whdload,python3 tools/test_whdload.py --sabotage --exe build/install-data/UWInstallData.exe)
+	$(call RUN,sabotage-whdload,python3 tools/test_whdload.py --sabotage --exe build/install-data/UltimaUnderworldInstallData.exe)
 test-whdload: whdload amiga-release
 	@$(ENV) for m in smoke boot load run; do $(NICE) python3 tools/test_whdload.py --mode $$m || exit 1; done
 # Installer 43 on release/Install (tools/test_release_installer.py): every mode, with the
 # helper standing in for the game executable until the release image is built
 # (test-release-installer installs the real one).
 t-release-installer: whdload install-data
-	$(call RUN,release-installer,python3 tools/test_release_installer.py --exe build/install-data/UWInstallData.exe)
+	$(call RUN,release-installer,python3 tools/test_release_installer.py --exe build/install-data/UltimaUnderworldInstallData.exe)
 t-sab-release-installer: whdload install-data
 	$(call RUN,sabotage-release-installer,python3 tools/test_release_installer.py --sabotage \
-		--exe build/install-data/UWInstallData.exe)
+		--exe build/install-data/UltimaUnderworldInstallData.exe)
 test-release-installer: whdload install-data amiga-release
 	@$(ENV) $(NICE) python3 tools/test_release_installer.py
 
 # The archive, from committed sources only; never a diagnostic build.
-RELEASE_ARCHIVE = dist/UW-$$(cat VERSION)-prealpha.lha
+RELEASE_ARCHIVE = dist/UltimaUnderworld-$$(cat VERSION)-prealpha.lha
 release:
 	@git diff --quiet HEAD || { echo "release needs a clean tree: commit or stash first"; exit 1; }
 	$(MAKE) amiga-release whdload install-data
 	mkdir -p dist
 	@$(ENV) $(PYTHON) tools/package_release.py amiga/out/Uw-release.exe dist
 	@$(ENV) $(NICE) $(PYTHON) tools/check_release.py $(RELEASE_ARCHIVE)
-	cd dist && shasum -a 256 "UW-$$(cat ../VERSION)-prealpha.lha" > "UW-$$(cat ../VERSION)-prealpha.lha.sha256"
+	cd dist && shasum -a 256 "UltimaUnderworld-$$(cat ../VERSION)-prealpha.lha" > "UltimaUnderworld-$$(cat ../VERSION)-prealpha.lha.sha256"
 release-check:
 	@$(ENV) $(NICE) $(PYTHON) tools/check_release.py $(RELEASE_ARCHIVE)
 # Reproducible: a second build from scratch in its own directory gives the same stripped image.

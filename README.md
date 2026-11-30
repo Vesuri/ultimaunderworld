@@ -9,7 +9,7 @@ repository's static translator; there is no x86 emulator. The game runs as the o
 VGA version (320×200, 256 colours) on AGA, set up as on a PC with a Sound Blaster: its
 music and sound effects play on Paula.
 
-Current Amiga release: **0.1 (30.11.2026), a pre-alpha**.
+Current Amiga release: **0.1 (01.12.2026), a pre-alpha**.
 
 ## What to expect from 0.1
 
@@ -30,9 +30,9 @@ it is for people who want to try the port early and report what they find.
 - **Unsupported paths stop the game:** where the game does something the port does not
   support yet, it stops rather than guessing. Most of the game beyond the start of the first
   level is untested.
-  - Started from the **UW** icon, a stop returns to Workbench without a message.
+  - Started from the **UltimaUnderworld** icon, a stop returns to Workbench without a message.
   - Under WHDLoad the requester says "Ultima Underworld stopped".
-  - From a Shell (in the installed drawer's `data`, run `Uw`), a line starting with
+  - From a Shell (in the installed drawer's `data`, run `UltimaUnderworld`), a line starting with
     `UW_STOP` names the stop.
   - Please [report it](https://github.com/Vesuri/ultimaunderworld/issues) with that line
     and what you were doing.
@@ -58,16 +58,16 @@ it is for people who want to try the port early and report what they find.
   themselves in `PC0:` (CrossDOS, a high-density drive). Other releases, such as the CD-ROM
   editions, are not supported.
 
-Extract `UW-0.1-prealpha.lha`, open its **UW Install** drawer and run **Install**. Select
+Extract `UltimaUnderworld-0.1-prealpha.lha`, open its **UltimaUnderworld Install** drawer and run **Install**. Select
 the destination and where the disks are. Every file is checked, and damaged or other disks
 are refused. The game is installed as the original installer sets it up for a Sound
 Blaster, with the animating cut scenes and speech turned off. It takes about 15 MB; the
 install needs 32 MB free while it runs, 38 MB from floppies. Updating keeps saved games.
 
-The installed **UW** drawer has two icons for the same program:
+The installed **UltimaUnderworld** drawer has two icons for the same program:
 
-- **UW** starts the game directly: no WHDLoad or Kickstart image needed.
-- **UW (WHDLoad)** starts it with WHDLoad: **Help** quits at any time and Workbench comes
+- **UltimaUnderworld** starts the game directly: no WHDLoad or Kickstart image needed.
+- **UltimaUnderworld(WHDLoad)** starts it with WHDLoad: **Help** quits at any time and Workbench comes
   back as it was.
 
 No original game code or data, Kickstart image or WHDLoad binary is distributed. See
@@ -87,7 +87,7 @@ WHDLoad SDK includes. The environment comes from AmigaXDev's `make setup`
 (`~/.local/share/amiga/env.sh`).
 
 ```sh
-make release          # dist/UW-$(cat VERSION)-prealpha.lha, audited; clean tree only
+make release          # dist/UltimaUnderworld-$(cat VERSION)-prealpha.lha, audited; clean tree only
 make amiga            # standalone executable: amiga/out/Uw.exe
 make status           # every check: green, red, stale or never
 ```

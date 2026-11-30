@@ -2,7 +2,7 @@
 # Adapted from X-Wing tools/check_release.py at 871ea0a, with Wing Commander 2's at bd4f356 (manifest/references.tsv).
 """Audit the exact minimal LHA release, its checksums and its members.
 
-    python3 tools/check_release.py dist/UW-$(cat VERSION)-prealpha.lha [--exe amiga/out/Uw-release.exe]
+    python3 tools/check_release.py dist/UltimaUnderworld-$(cat VERSION)-prealpha.lha [--exe amiga/out/Uw-release.exe]
 
 Every member is decoded independently with Lhasa (`lha pq`) and must equal its build
 output. No member may equal an original (package_release.py's lists) or hold any 64-byte
@@ -21,13 +21,15 @@ import subprocess
 from pathlib import Path
 from package_release import ORIGINAL_HASHES, PREFIX, ROOT, archive_name, crc16, members
 
-DATE = '30.11.2026'
-STAMP = (((2026 - 1980) << 9) | (11 << 5) | 30) << 16
+DATE = '01.12.2026'
+STAMP = (((2026 - 1980) << 9) | (12 << 5) | 1) << 16
 INSTALL = Path(os.environ.get('UW_INSTALLED', ROOT / 'tmp/dos/installed/UW'))
 IMAGES = Path(os.environ.get('UW_IMAGES', ROOT / 'tmp/dos/disks'))
 CHIP, EXP = 0xC0000, 0x700000 + 0x80000     # the slave's BaseMem; ExpMem: game plus Kickstart
 SIZE = 64
-EXECUTABLES = ('Uw', 'Uw.slave', 'UWInstallData')
+# Each executable's $VER name: the game's is its title.
+EXECUTABLES = {'UltimaUnderworld': 'Ultima Underworld', 'UltimaUnderworld.slave': 'UltimaUnderworld.slave',
+               'UltimaUnderworldInstallData': 'UltimaUnderworldInstallData'}
 # The original's file kinds (docs/source-inventory.md): never a member's name.
 ORIGINAL_SUFFIXES = ('.exe', '.lzh', '.img', '.ima', '.7z', '.cfg', '.dat', '.ark', '.gr', '.tr', '.pak', '.byt',
                      '.cmb', '.xmi', '.adv', '.voc', '.ad', '.mt', '.olb', '.doc', '.anm', '.bit', '.ovl')
@@ -97,11 +99,11 @@ def check(archive, exe, blocks=None):
         assert at is None, f'original bytes in {name} at offset {at}'
     for name in EXECUTABLES:
         assert payloads[name][:4] == b'\0\0\3\xf3', 'not an Amiga HUNK executable: ' + name
-    for name, kind in (('Uw.inf', 4), ('ReadMe.info', 4), ('Install.info', 4), ('@drawer', 2)):
+    for name, kind in (('UltimaUnderworld.inf', 4), ('ReadMe.info', 4), ('Install.info', 4), ('@drawer', 2)):
         assert payloads[name][:4] == b'\xe3\x10\0\1' and payloads[name][48] == kind, 'bad icon: ' + name
     v = version.encode()
-    for name in EXECUTABLES:
-        assert b'$VER: ' + name.encode() + b' ' + v + b' (' + DATE.encode() + b')' in payloads[name], 'version: ' + name
+    for name, title in EXECUTABLES.items():
+        assert b'$VER: ' + title.encode() + b' ' + v + b' (' + DATE.encode() + b')' in payloads[name], 'version: ' + name
     assert b'$VER: Install ' + v + b' (' + DATE.encode() + b')' in payloads['Install'], 'version: Install'
     readme = payloads['ReadMe']
     assert b'version ' + v + b' (' + DATE.encode() + b'):' in readme, 'version: ReadMe History'
@@ -113,20 +115,20 @@ def check(archive, exe, blocks=None):
     # No speed claim in the pre-alpha (owner, docs/design.md): no rate or timing figure.
     claim = re.search(rb'\d[\d.,]*\s*(fps|frames? (per|a) second|ms\b|percent|%|times faster)', readme, re.I)
     assert not claim, f'speed figure in the ReadMe: {claim[0]!r}' if claim else ''
-    assert b'Pre-alpha' in payloads['Uw.slave'] or b'pre-alpha' in payloads['Uw.slave'], 'slave info: pre-alpha'
+    assert b'Pre-alpha' in payloads['UltimaUnderworld.slave'] or b'pre-alpha' in payloads['UltimaUnderworld.slave'], 'slave info: pre-alpha'
     # WHDLoadSlave header, whdload.i: flags +14, BaseMem +16, keyexit +31, ExpMem +32.
-    slave = payloads['Uw.slave']
+    slave = payloads['UltimaUnderworld.slave']
     signature = b'\x70\xff\x4e\x75WHDLOADS'
     assert slave.count(signature) == 1, 'ambiguous WHDLoad header'
     header = slave.index(signature)
     flags = struct.unpack_from('>H', slave, header + 14)[0]
-    assert flags & 0x32 == 0x32, 'Uw.slave must set NoError, Req68020 and ReqAGA'
+    assert flags & 0x32 == 0x32, 'UltimaUnderworld.slave must set NoError, Req68020 and ReqAGA'
     assert struct.unpack_from('>I', slave, header + 16)[0] == CHIP, f'expected {CHIP >> 10} KiB Chip'
     assert struct.unpack_from('>I', slave, header + 32)[0] == EXP, f'expected ExpMem {EXP:#x}'
     assert slave[header + 31] == 0x5f, 'Help must be the quit key'
     # ws_DontCache (+28, relative to the header): the executable stays out of the file cache.
     dont = struct.unpack_from('>h', slave, header + 28)[0]
-    pattern = b'(Uw)\0'
+    pattern = b'(UltimaUnderworld)\0'
     assert dont and slave[header + dont:header + dont + len(pattern)] == pattern, 'ws_DontCache pattern'
     assert b'APPNAME=Ultima Underworld\0' in payloads['Install.info']
     assert not any(n.lower().endswith(ORIGINAL_SUFFIXES) for n in payloads), 'an original file name'

@@ -12,7 +12,7 @@ OUT := ../build/whdload
 # reservation (docs/whdload.md, Memory). A sizing variant escapes the $ for make
 # and the shell: make -C whdload memfree 'FASTSIZE=\$$600000'.
 .PHONY: all test smoke boot-test load-test memfree FORCE
-all: $(OUT)/Uw.slave
+all: $(OUT)/UltimaUnderworld.slave
 test: $(OUT)/UwTest.slave
 smoke: $(OUT)/Smoke.slave
 boot-test: $(OUT)/BootTest.slave
@@ -25,7 +25,7 @@ $(OUT)/MemFree.slave: VASMFLAGS += -DMEMFREE=\$$100 $(if $(FASTSIZE),-DFASTSIZE=
 
 # Reassemble the small slave on every invocation: SDK includes and assembler
 # options must never leave an old diagnostic slave in a release package.
-$(OUT)/Uw.slave $(OUT)/UwTest.slave $(OUT)/MemFree.slave $(OUT)/BootTest.slave $(OUT)/LoadTest.slave: UwSlave.s FORCE
+$(OUT)/UltimaUnderworld.slave $(OUT)/UwTest.slave $(OUT)/MemFree.slave $(OUT)/BootTest.slave $(OUT)/LoadTest.slave: UwSlave.s FORCE
 	@mkdir -p $(OUT)/include/lvo
 	@for lib in dos exec graphics expansion; do ln -sf "$(NDK)/lvo/$${lib}_lib.i" "$(OUT)/include/lvo/$$lib.i"; done
 	@# kick31.s leaves ws_DontCache 0; this copy, found first, points it at slv_DontCache.

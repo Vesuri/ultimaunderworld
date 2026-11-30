@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 # Adapted from Wing Commander 2 tools/install-data/test_install.py at bd4f356 (manifest/references.tsv).
-"""Host test of UWInstallData against the original installer's tree, and its plants.
+"""Host test of UltimaUnderworldInstallData against the original installer's tree, and its plants.
 
-    python3 tools/install-data/test_install.py build/install-data/UWInstallData
+    python3 tools/install-data/test_install.py build/install-data/UltimaUnderworldInstallData
     python3 tools/install-data/test_install.py --sabotage HELPER PLANT_HELPER
 
 Local inputs (never committed):

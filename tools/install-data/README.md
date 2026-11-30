@@ -1,4 +1,4 @@
-# UWInstallData
+# UltimaUnderworldInstallData
 
 Adapted from Wing Commander 2's `tools/install-data` at `bd4f356` (with X-Wing's at `871ea0a`;
 `manifest/references.tsv`, [upstream](../../docs/upstream.md)). Standalone C99 installer
@@ -40,7 +40,7 @@ Build and test (`amiga/env.sh` sourced for the Amiga binary), or the Makefile's
 `make install-data` and `make test-install-data`:
 
 - `make -C tools/install-data amiga`: the 68020 binary (freestanding, no unresolved
-  symbols), `build/install-data/UWInstallData.exe`.
+  symbols), `build/install-data/UltimaUnderworldInstallData.exe`.
 - `make -C tools/install-data test`: `test_install.py`, the host helper from the images and
   from the copied files (made by `tools/dos_inspect.py`'s own FAT12 reader) byte-identical
   to `tmp/dos/installed/UW`, and its refusals; then `--sabotage` with the plant build

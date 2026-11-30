@@ -45,15 +45,15 @@ slv_CurrentDir dc.b "data",0
 ; reads (each read of an uncached file is an OS switch). UW.EXE stays cached: the
 ; runtime's EXEC reads it (machine.c exec_root), and the overlay manager reads
 ; overlays from it during play (docs/vroomm.md).
-slv_DontCache dc.b "(Uw)",0
-slv_name dc.b "Ultima Underworld: The Stygian Abyss",0
+slv_DontCache dc.b "(UltimaUnderworld)",0
+slv_name dc.b "Ultima Underworld",0
 slv_copy dc.b "1992 Origin Systems, Blue Sky Productions",0
 slv_info dc.b "Amiga port by Vesuri",10
-        dc.b "Version 0.1 pre-alpha (30.11.2026)",10
+        dc.b "Version 0.1 pre-alpha (01.12.2026)",10
         dc.b "Help quits",0
 slv_config dc.b 0                 ; no Custom options
-        dc.b "$VER: Uw.slave 0.1 (30.11.2026)",0
-_program dc.b "Uw",0
+        dc.b "$VER: UltimaUnderworld.slave 0.1 (01.12.2026)",0
+_program dc.b "UltimaUnderworld",0
 _args_line dc.b 10,0              ; an empty argument line, as a Shell passes it
         EVEN
 
@@ -290,7 +290,7 @@ _unload
 .unloadseg
         move.l d7,d1
         jmp (_LVOUnLoadSeg,a6)
-_failed dc.b "Ultima Underworld stopped. Started from a Shell in the data drawer, Uw names the stop.",0
+_failed dc.b "Ultima Underworld stopped. Started from a Shell in the data drawer, UltimaUnderworld names the stop.",0
         IFD MEMFREE
 _memfreename dc.b "memfree",0
         ENDC

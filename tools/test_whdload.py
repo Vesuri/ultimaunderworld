@@ -19,7 +19,7 @@ a 68020) ends it with COREDUMP and the dump is judged:
     cache on where WHDLoad uses the MMU (68040/060, 68030 with MMU), otherwise the
     instruction cache alone.
 The MemFree slave's low-water marks (Chip, Fast) are read from its $100 slot.
---installed runs an installed UW drawer as it is (slave, data/Uw, data).
+--installed runs an installed UltimaUnderworld drawer as it is (slave, data/UltimaUnderworld, data).
 --setup a1200-040: full 68040 with its MMU and FPU, JIT off, on $FSUAE_MMU; the report
 must show TC=8000 (translation on; AmigaXDev whdload-mmu.md). The default --setup a1200 is a
 68030 (D1's minimum) without MMU emulation, 8 MiB Zorro II and 8 MiB Zorro III Fast.
@@ -47,7 +47,7 @@ WHDLOAD = Path(os.environ.get('WHDLOAD', AMIGA / 'WHDLoad')) / 'C/WHDLoad'
 WORKBENCH = Path(os.environ.get('WORKBENCH_ADF', AMIGA / 'Workbenchv2.04rev37.67Workbench.adf'))
 KICK31 = Path(os.environ.get('KICKSTART_A1200', KICKSTARTS / 'kick40068.A1200'))
 SETUPS = ('a1200', 'a1200-030', 'a1200-040', 'a1200-060')
-SLAVES = {'smoke': 'Smoke.slave', 'boot': 'BootTest.slave', 'load': 'LoadTest.slave', 'run': 'Uw.slave'}
+SLAVES = {'smoke': 'Smoke.slave', 'boot': 'BootTest.slave', 'load': 'LoadTest.slave', 'run': 'UltimaUnderworld.slave'}
 
 
 def blocks(data, size=64):
@@ -106,7 +106,7 @@ def check_block(exe, data, base):
     its bytes the hunk's, relocated to the segments' addresses, BSS zero."""
     adr = (data / 'test-blockadr').read_bytes() if (data / 'test-blockadr').exists() else b''
     if len(adr) != 12:
-        raise SystemExit(f'FAIL: load: no relocated block saved: dos.LoadSeg loaded Uw ({base})')
+        raise SystemExit(f'FAIL: load: no relocated block saved: dos.LoadSeg loaded UltimaUnderworld ({base})')
     at, size, used = (int.from_bytes(adr[k:k + 4], 'big') for k in (0, 4, 8))
     block = (data / 'test-block').read_bytes()
     assert len(block) == size and used <= size, (size, used, len(block))
@@ -154,7 +154,7 @@ def main():
     p.add_argument('--exe', type=Path, default=ROOT / 'amiga/out/Uw-release.exe',
                    help='stripped (make amiga-release): LoadSeg reads symbol hunks in small pieces')
     p.add_argument('--data', type=Path, default=ROOT / 'tmp/dos/installed/UW')
-    p.add_argument('--installed', type=Path, help='installed UW drawer, used unchanged')
+    p.add_argument('--installed', type=Path, help='installed UltimaUnderworld drawer, used unchanged')
     p.add_argument('--setup', choices=SETUPS, default='a1200')
     p.add_argument('--whdload-mmu', action='store_true', help="WHDLoad's MMU option (68030)")
     p.add_argument('--fast', type=int, default=16384, help='host Fast RAM in KiB: 8 MiB Zorro II, the rest Zorro III')
@@ -189,12 +189,12 @@ def main():
         d.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(WHDLOAD, game / 'WHDLoad')
     if not args.installed:
-        shutil.copyfile(args.slave or ROOT / 'build/whdload' / SLAVES[args.mode], game / 'Uw.slave')
+        shutil.copyfile(args.slave or ROOT / 'build/whdload' / SLAVES[args.mode], game / 'UltimaUnderworld.slave')
     if args.mode != 'smoke':
         shutil.copyfile(KICK31, boot / 'devs/Kickstarts' / KICK31.name)
         shutil.copyfile(KICK31.with_name(KICK31.name + '.RTB'), boot / 'devs/Kickstarts' / (KICK31.name + '.RTB'))
     if args.mode in ('load', 'run') and not args.installed:
-        shutil.copyfile(args.exe, data / 'Uw')
+        shutil.copyfile(args.exe, data / 'UltimaUnderworld')
     if args.mode == 'run' and not args.installed:
         shutil.copytree(args.data, data, dirs_exist_ok=True)
         # copytree copies read-only modes to the drawer itself too.
@@ -212,7 +212,7 @@ def main():
     if args.whdload_mmu:
         options.append('MMU')
     options += args.option
-    command = 'WHDLoad Uw.slave ' + ' '.join(options)
+    command = 'WHDLoad UltimaUnderworld.slave ' + ' '.join(options)
     print('Command:', command, flush=True)
     (boot / 's/WHDLoad.prefs').write_text('Expert\nReadDelay=0\n')
     (boot / 's/startup-sequence').write_text(

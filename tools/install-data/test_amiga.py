@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 # Adapted from Wing Commander 2 tools/install-data/test_amiga.py at bd4f356 (manifest/references.tsv).
-"""UWInstallData on the emulated Amiga (FS-UAE, A1200, Kickstart 3.1).
+"""UltimaUnderworldInstallData on the emulated Amiga (FS-UAE, A1200, Kickstart 3.1).
 
-    python3 tools/install-data/test_amiga.py build/install-data/UWInstallData.exe [--cpu 68030]
+    python3 tools/install-data/test_amiga.py build/install-data/UltimaUnderworldInstallData.exe [--cpu 68030]
 
 Boots the Workbench floppy's C: and runs the helper from a Shell with a 16 KiB stack on
 the 4 disk images (disk1.img..disk4.img), then compares the installed drawer on the
@@ -38,12 +38,12 @@ def main():
     boot, work = base / 'boot', base / 'work'
     for d in (boot / 's', work / 'disks', base / 'state'):
         d.mkdir(parents=True)
-    shutil.copyfile(args.helper, boot / 'UWInstallData')
+    shutil.copyfile(args.helper, boot / 'UltimaUnderworldInstallData')
     for n in range(1, 5):
         shutil.copyfile(IMAGES / f'disk{n}.img', work / f'disks/disk{n}.img')
     (boot / 's/startup-sequence').write_text(
         'DF0:C/Assign C: DF0:C\nStack 16384\nFailAt 999\n'
-        'DH0:UWInstallData DH1:disks DH1:UW >DH1:output\n'
+        'DH0:UltimaUnderworldInstallData DH1:disks DH1:UW >DH1:output\n'
         'If WARN\nEcho failed >DH1:failed\nElse\nEcho passed >DH1:passed\nEndIf\n')
     with (base / 'emulator.log').open('w') as log:
         emu = subprocess.Popen([os.environ.get('FSUAE', 'fs-uae'), '--amiga_model=A1200', '--cpu=' + args.cpu,
@@ -76,7 +76,7 @@ def main():
     diff = same_as_installed(work / 'UW')
     if diff:
         sys.exit(f'FAIL: {diff} ({base})')
-    print(f'PASS: UWInstallData on the {args.cpu} installs the original installer\'s tree')
+    print(f'PASS: UltimaUnderworldInstallData on the {args.cpu} installs the original installer\'s tree')
     shutil.rmtree(base)
 
 

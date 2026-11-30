@@ -38,12 +38,12 @@
    captions instead of being narrated.
  - Unsupported paths: the port stops rather than guessing when the game
    does something it does not support yet, and most of the game beyond
-   the start of the first level is untested. Started with the UW icon, a
-   stop returns to Workbench without a message; under WHDLoad the
-   requester says "Ultima Underworld stopped". Started from a Shell (cd
-   to the drawer's data, then Uw), the Shell shows a line beginning with
-   UW_STOP that names the stop. Please report it with that line and
-   what you were doing (see Contact).
+   the start of the first level is untested. Started with the
+   UltimaUnderworld icon, a stop returns to Workbench without a message;
+   under WHDLoad the requester says "Ultima Underworld stopped". Started
+   from a Shell (cd to the drawer's data, then UltimaUnderworld), the
+   Shell shows a line beginning with UW_STOP that names the stop. Please
+   report it with that line and what you were doing (see Contact).
  - Saving: saved games are written as on the PC, but saving has barely
    been tested. Keep copies of saved games you care about.
  - Machines: played in an emulated A1200 with a 68030, started directly
@@ -67,15 +67,16 @@
 
  Starting:
  ---------
- The UW drawer has two icons. Both run the same program.
+ The UltimaUnderworld drawer has two icons. Both run the same program.
 
- UW starts the game directly, from Workbench. It needs no WHDLoad and no
- Kickstart image. The game takes over the machine while it runs.
+ UltimaUnderworld starts the game directly, from Workbench. It needs no
+ WHDLoad and no Kickstart image. The game takes over the machine while it
+ runs.
 
- UW (WHDLoad) starts it with WHDLoad, with PreLoad. Help quits at any time
- and Workbench comes back as it was. The data cache needs the MMU: WHDLoad
- uses it on a 68040 or 68060, on a 68030 only with the WHDLoad option MMU
- (add the tooltype MMU to the icon).
+ UltimaUnderworld(WHDLoad) starts it with WHDLoad, with PreLoad. Help
+ quits at any time and Workbench comes back as it was. The data cache
+ needs the MMU: WHDLoad uses it on a 68040 or 68060, on a 68030 only with
+ the WHDLoad option MMU (add the tooltype MMU to the icon).
 
  For WHDLoad, the game requires an installed A1200 or A4000 Kickstart 3.1
  image. The kickstart image must be located in the directory
@@ -120,7 +121,7 @@
 
  History:
  --------
- version 0.1 (30.11.2026):
+ version 0.1 (01.12.2026):
  - initial pre-alpha release: from the start into the first level, with
    music and sound effects, captions instead of speech, unoptimized
 
@@ -142,5 +143,5 @@
  Blue Sky Productions.
  Amiga port by Vesa Halttunen (Vesuri), assisted by AI.
  WHDLoad kickemu by Wepl and the WHDLoad team.
- UWInstallData uses the AmigaXDev installer helpers (LGPL 2.1 or later,
- see LICENSE.LGPL.txt; source at the address above).
+ UltimaUnderworldInstallData uses the AmigaXDev installer helpers (LGPL
+ 2.1 or later, see LICENSE.LGPL.txt; source at the address above).

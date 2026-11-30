@@ -6,7 +6,7 @@
 
 The installation files are the package members (tools/package_release.py from the current
 build, the executable from --exe, default amiga/out/Uw-release.exe), or with --archive
-those decoded from a release archive. --keep copies the last mode's installed UW drawer
+those decoded from a release archive. --keep copies the last mode's installed UltimaUnderworld drawer
 to DIR (it holds game data: local only). --sabotage runs the plant: the package's Install
 with the direct icon's default tool changed (data/Uw to data/UW.EXE), in the fresh mode;
 the check must refuse the installed icon.
@@ -14,7 +14,7 @@ the check must refuse the installed icon.
 Modes: fresh (images), files (the four disks' files in one drawer), floppies (the PC0:
 loop: each "insert disk" request is answered by assigning PC0: to that disk's files),
 keep (Use existing), replace (images over a damaged install), remove, bad-disks (Replace
-with a corrupted image: refused). UWInstallData runs on the emulated 68020; the installed
+with a corrupted image: refused). UltimaUnderworldInstallData runs on the emulated 68020; the installed
 game files must equal the original installer's tree (tmp/dos/installed/UW; UW.CFG with
 no speech device, test_install.expected), saved games
 must survive Keep and Replace, a refused source must leave the install as it was, and the
@@ -128,7 +128,7 @@ def fixture(mode, base):
             target.mkdir(exist_ok=True)
             for name in fat.files:
                 (target / name).write_bytes(fat.read(name))
-    data = out / 'UW/data'
+    data = out / 'UltimaUnderworld/data'
     if mode in ('keep', 'replace', 'remove', 'bad-disks'):
         data.mkdir(parents=True)
         for name, path in REFERENCE_FILES.items():
@@ -176,7 +176,7 @@ def emulate(base, seconds):
 
 def check(mode, base):
     asked = lambda name: (base / name).exists()
-    dest = base / 'out/UW'
+    dest = base / 'out/UltimaUnderworld'
     data = dest / 'data'
     assert (base / 'multiview-readme').read_text().strip() == 'DH0:ReadMe'
     assert asked('more-readme') == (mode == 'fresh')
@@ -191,14 +191,14 @@ def check(mode, base):
     if mode == 'bad-disks':
         # Refused before anything was copied: the earlier install is unchanged.
         assert asked('disks-refused')
-        assert not (data / 'Uw').exists() and not (dest / 'Uw.slave').exists()
+        assert not (data / 'UltimaUnderworld').exists() and not (dest / 'UltimaUnderworld.slave').exists()
         files = {k: p for k, p in tree(data).items() if k != 'SAVE1/PLAYER.DAT'}
         assert files.keys() == REFERENCE_FILES.keys()
         assert (data / 'SAVE1/PLAYER.DAT').read_bytes() == SAVE
         return
     assert asked('disks-asked') == (mode in ('fresh', 'files', 'replace', 'remove'))
     files = tree(data)
-    assert files.pop('UW') and (data / 'Uw').read_bytes() == PACKAGE['Uw']
+    assert files.pop('ULTIMAUNDERWORLD') and (data / 'UltimaUnderworld').read_bytes() == PACKAGE['UltimaUnderworld']
     kept = mode in ('keep', 'replace')
     save = files.pop('SAVE1/PLAYER.DAT', None)
     assert (save is not None) == kept and (not kept or save.read_bytes() == SAVE), 'SAVE1/PLAYER.DAT'
@@ -206,18 +206,19 @@ def check(mode, base):
     for name, path in REFERENCE_FILES.items():
         expected = b'damaged' if mode == 'keep' and name == DAMAGED else installed_bytes(name, path)
         assert files[name].read_bytes() == expected, name
-    assert (dest / 'Uw.slave').read_bytes() == PACKAGE['Uw.slave']
+    assert (dest / 'UltimaUnderworld.slave').read_bytes() == PACKAGE['UltimaUnderworld.slave']
     assert (dest / 'ReadMe').exists() and (dest / 'ReadMe.info').exists()
     assert (dest / 'old-marker').exists() == kept
-    # UW.info starts the program directly, UW (WHDLoad).info through the slave; both are
+    # UltimaUnderworld.info starts the program directly, UltimaUnderworld(WHDLoad).info through the slave; both are
     # the package's game icon (a project icon, do_Type 4) with a 16 KiB stack.
-    direct, whdload = (dest / 'UW.info').read_bytes(), (dest / 'UW (WHDLoad).info').read_bytes()
+    direct, whdload = ((dest / 'UltimaUnderworld.info').read_bytes(),
+                       (dest / 'UltimaUnderworld(WHDLoad).info').read_bytes())
     for icon in (direct, whdload):
         assert icon[:4] == b'\xe3\x10\0\1' and icon[48] == 4 and icon[74:78] == (16384).to_bytes(4, 'big')
-    assert b'data/Uw\0' in direct and b'WHDLoad' not in direct and b'Slave' not in direct
+    assert b'data/UltimaUnderworld\0' in direct and b'WHDLoad' not in direct and b'Slave' not in direct
     assert b'WHDLoad\0' in whdload
     whdload = whdload.lower()
-    assert b'slave=uw.slave\0' in whdload and b'preload\0' in whdload
+    assert b'slave=ultimaunderworld.slave\0' in whdload and b'preload\0' in whdload
 
 
 REFERENCE_FILES = {}
@@ -240,7 +241,7 @@ def main():
             if name.startswith(PREFIX + '/'):
                 PACKAGE[name[len(PREFIX) + 1:]] = subprocess.run(['lha', 'pq', str(args.archive), name],
                                                                  check=True, capture_output=True).stdout
-        assert {'Install', 'Uw', 'Uw.slave', 'UWInstallData'} <= PACKAGE.keys(), sorted(PACKAGE)
+        assert {'Install', 'UltimaUnderworld', 'UltimaUnderworld.slave', 'UltimaUnderworldInstallData'} <= PACKAGE.keys(), sorted(PACKAGE)
     else:
         PACKAGE.update(members(args.exe))
     REFERENCE_FILES.update(host_tree(INSTALLED))
@@ -249,9 +250,9 @@ def main():
     if args.sabotage:
         global SCRIPT
         text = PACKAGE['Install'].decode('latin-1')
-        assert text.count('(setdefaulttool "data/Uw")') == 1
+        assert text.count('(setdefaulttool "data/UltimaUnderworld")') == 1
         planted = Path(tempfile.mkdtemp(prefix='installer-plant-', dir=ROOT / 'tmp')) / 'Install'
-        planted.write_bytes(text.replace('(setdefaulttool "data/Uw")', '(setdefaulttool "data/UW.EXE")').encode('latin-1'))
+        planted.write_bytes(text.replace('(setdefaulttool "data/UltimaUnderworld")', '(setdefaulttool "data/UW.EXE")').encode('latin-1'))
         SCRIPT = str(planted)
         base = Path(tempfile.mkdtemp(prefix='installer-sabotage-', dir=ROOT / 'tmp'))
         fixture('fresh', base)
@@ -273,8 +274,8 @@ def main():
         print(f'PASS: Installer {mode}', flush=True)
         if args.keep and mode == args.modes[-1]:
             shutil.rmtree(args.keep, ignore_errors=True)
-            shutil.copytree(base / 'out/UW', args.keep, ignore=shutil.ignore_patterns('*.uaem'))
-            shutil.copyfile(base / 'out/UW.info', args.keep.with_name(args.keep.name + '.info'))
+            shutil.copytree(base / 'out/UltimaUnderworld', args.keep, ignore=shutil.ignore_patterns('*.uaem'))
+            shutil.copyfile(base / 'out/UltimaUnderworld.info', args.keep.with_name(args.keep.name + '.info'))
             print('Installed drawer:', args.keep)
         shutil.rmtree(base)
 
