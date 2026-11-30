@@ -14,26 +14,27 @@ Blaster music and speech, animating cut scenes (`manifest/dos-installed.sha256`;
 speech device: the port plays no speech yet, and with speech off the game draws the
 introduction's captions ([design](design.md)).
 
-## State (2026-11-30)
+## State (2026-12-01)
 
 Built and tested (MEASURED):
 
-- `make release` at `f0af8cb`: `dist/UltimaUnderworld-0.1-prealpha.lha`, 750,924 bytes, SHA-256
-  `ab13807d…77be63bfc`; the audit passes (10 members, no original block among 443,268,
-  forward or reversed). The release image strips to 2,413,768 bytes of hunk payload with
-  no symbol.
+- `make release` at `d48c9ed`: `dist/UltimaUnderworld-0.1-prealpha.lha`, 751,108 bytes,
+  SHA-256 `af0a728f…ce2ca3`; the audit passes (10 members, no original block among 443,268,
+  forward or reversed).
 - Real Installer 43 installs that archive in FS-UAE (`test_release_installer.py fresh
   --archive`): the game files equal the pinned tree but for `UW.CFG`'s speech device, and
   `data/UltimaUnderworld` equals the release image. That drawer, packed, is
   `dist/UltimaUnderworld-0.1-prealpha-preinstalled.lha` (303 files, the owner's test copy).
-- `UltimaUnderworldInstallData` on the host and on the 68020 (`t-install-data`, `t-install-data-amiga`),
-  its plants and a planted speech-on helper caught; Installer 43 in every mode and its plant
-  (`t-release-installer`, `t-sab-release-installer`); the slaves' `smoke`, `boot` and `load`
-  and their plants (`t-whdload`, `t-sab-whdload`); the audit's plants (`t-sab-release`).
+- `UWInstallData` (now `UltimaUnderworldInstallData`) on the host and on the 68020, its
+  plants and a planted speech-on helper caught; Installer 43 in every mode and its plant; the
+  slaves' `smoke`, `boot` and `load` and their plants; the audit's plants.
+- The release image on a cycle-exact 68040 (FS-UAE `a1200-040`) runs the logo, the title
+  and the introduction's captions; the owner's real A1200 lost every wait, click and key to
+  an empty joystick port read as pressed (fixed in `d48c9ed`, not yet re-run there).
 
 Not yet:
 
-- the release image on real hardware (the owner's A1200 with the preinstalled copy);
+- the release image with the port 2 fix on the owner's A1200 (the preinstalled copy);
 - `test_whdload.py --mode run`: the game played under the slave;
 - the slave's memory: `CHIPMEMSIZE` and `FASTMEMSIZE` are PROVISIONAL until the MemFree
   slave measures them ([whdload.md](whdload.md#memory)).
