@@ -21,8 +21,7 @@ public:
     // From the vertical blank: a byte from the keyboard, if one arrived. Also
     // from the I/O windows' VERTB server.
     static void __attribute__((noinline)) keyboard();
-    // From the vertical blank and plat_mouse: the mouse counters' motion and
-    // the buttons.
+    // From the vertical blank: the mouse counters' motion and the buttons.
     static void __attribute__((noinline)) sample();
 
     // An Amiga raw key edge, from the keyboard or a diagnostic

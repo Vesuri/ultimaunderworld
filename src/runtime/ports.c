@@ -236,9 +236,13 @@ static void dsp_out(uint16_t port, uint8_t v)
     case 0xd0:          /* UW: halt DMA (DOSBox-X sblaster.cpp: MODE_DMA_PAUSE, the block's
                          * end event removed, no IRQ 7); SBDIG.ADV +01AA halts a playing
                          * block before the next 40h and 14h (MEASURED: host-m02-menu
-                         * sound.csv). Continue (D4h) is not modelled. */
+                         * sound.csv). Continue (D4h) is not modelled. After the block's
+                         * end with its IRQ 7 raised and not yet taken (Esc in the
+                         * introduction's speech) the line stays raised: DOSBox-X removes
+                         * only the pending events, and the PIC delivers the IRQ (DERIVED,
+                         * the pinned sblaster.cpp). */
         if (rt_irq7_line) {
-            rt_stop("DSP halt DMA after the block's IRQ 7 was raised", v, 0);
+            return;
         }
         if (rt_sb_playing) {
             rt_sb_playing = 0;

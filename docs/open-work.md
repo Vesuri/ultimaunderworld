@@ -49,9 +49,9 @@ checks are green for the current inputs.
      and Shift held while typing the name, where the keyboard handler's flag at DS:01E2h
      makes it execute `int 2` (UW.EXE+208A8, INFERRED that Shift sets the flag). One
      reference run with speech off, a capitalised name and the arrows clicked covers all
-     three. The vertical mouse moves half as far as on the reference: the production
-     image counts one vertical mickey per Amiga count (WC2's choice for its flight), the
-     reference machine two;
+     three. With speech off and no stop, the 68030 image still showed no captions under the
+     face (the owner's run, T): whether the original shows them with Sound Blaster music
+     and no speech is not measured either;
   2. the release ([release](release.md), [whdload](whdload.md); the tooling is imported):
      the slave's run mode and Fast/Chip measured with MemFree (both
      PROVISIONAL in `whdload/UwSlave.s`), the ReadMe's "What has been checked" true after

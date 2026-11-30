@@ -300,12 +300,17 @@ extern "C" uint32_t plat_mouse(int32_t* dx, int32_t* dy)
 #ifdef UW_REPLAY
     return replay_mouse(dx, dy);
 #endif
-    Input::sample();
+    // The counters are sampled at the vertical blank only: the motion arrives
+    // in field-sized packets, as a PC mouse's reports, not in the 0- and
+    // 1-count readings of every call, which the game halves to 0 (UW.EXE+20A98:
+    // motion * 100 / [360h], 200) and so loses on slow moves.
     Disable();
     *dx = mouseDX;
     *dy = mouseDY;
     mouseDX = mouseDY = 0;
-    uint32_t buttons = mouseLatched | scriptButtons;  // includes this sample's mouseButtons
+    // The last sample's level, so a held button shows in every call of the
+    // field, and any press latched since the last call.
+    uint32_t buttons = mouseButtons | mouseLatched | scriptButtons;
     mouseLatched = 0;
     Enable();
     ++amiga_mouse_reads;
