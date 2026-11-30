@@ -197,7 +197,8 @@ to select the AdLib with no speech, leaving the voice files. Only `DATA\UW.CFG` 
 asks for disk 3 again and never finishes (`make test-dos`).
 
 So a native installer (S12a) needs a FAT12 reader, an lh5 decoder, the install table and
-a `UW.CFG` writer.
+a `UW.CFG` writer. The Amiga's helper writes `UW.CFG` with speech none (0) until the port
+plays speech ([design](design.md)).
 
 `UW.EXE` boots on the installed tree and sets mode 13h at 220 ms emulated (a smoke run).
 

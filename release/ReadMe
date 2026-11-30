@@ -11,35 +11,50 @@
  unofficial Amiga port of the 1992 PC game by Blue Sky Productions and
  Origin Systems, from its four-floppy PC release.
 
- THIS IS A PRE-ALPHA. It is a first look at the port, ahead of its alpha:
- most of the game has not been checked yet, and it is not optimized.
- Please read "What to expect" before installing.
+ THIS IS A PRE-ALPHA. It is a first look at the port: the game runs from
+ its start into the first level of the Abyss, most of the game has not
+ been checked yet, and it is not optimized. Please read "What to expect"
+ before installing.
 
 
  What to expect:
  ---------------
- What has been checked: the port's code was run on the Amiga side and
- compared step by step against the PC original running under DOSBox-X,
- from the start to the first level's 3D view. It was then played from the
- start into the first level on one emulated Amiga configuration with a
- fast CPU.
+ What has been checked: the port runs the original game's own code,
+ translated for the 68000 family. That code was compared step by step
+ against the PC original running under DOSBox-X, from the start through
+ the title, the main menu and character creation into the first level,
+ walking, turning and saving a game. The game was then played on an
+ emulated A1200 with a 50 MHz 68030: the introduction with its captions,
+ character creation and the first level, with the mouse and the keyboard.
 
  What to expect when playing:
- - Speed: nothing has been optimized yet, and the speed has not been
-   measured. Use the fastest CPU you have.
+ - Speed: on a 50 MHz 68030 the game is playable: the frame rate of the
+   3D view is acceptable for walking and looking around, though not as
+   smooth as on a fast PC. A faster CPU helps. Only the first speed work
+   is done, and there are plenty of known optimization opportunities;
+   future releases will address them.
+ - Speech: not supported yet; it will be in a future release. The game
+   is installed with speech turned off, so the introduction shows its
+   captions instead of being narrated.
  - Unsupported paths: the port stops rather than guessing when the game
-   does something it does not support yet, and most of the game is
-   untested. Under WHDLoad a stop shows the requester "Ultima Underworld
-   stopped"; started from a Shell (cd to the drawer's data, then Uw), the
-   Shell shows a line beginning with UW_STOP. Please report it with that
-   line and what you were doing (see Contact).
+   does something it does not support yet, and most of the game beyond
+   the start of the first level is untested. Started with the UW icon, a
+   stop returns to Workbench without a message; under WHDLoad the
+   requester says "Ultima Underworld stopped". Started from a Shell (cd
+   to the drawer's data, then Uw), the Shell shows a line beginning with
+   UW_STOP that names the stop. Please report it with that line and
+   what you were doing (see Contact).
  - Saving: saved games are written as on the PC, but saving has barely
    been tested. Keep copies of saved games you care about.
- - Machines: tested only in an emulator, not on real hardware.
- - Memory: not measured yet; 8 MB Fast RAM is the target.
- - Sound: the game is set up as on a PC with a Sound Blaster, with music,
-   sound effects and speech. The Amiga side of the sound is not finished:
-   parts of it may be missing or wrong.
+ - Machines: played in an emulated A1200 with a 68030, started directly
+   (without WHDLoad). Not yet tested on real hardware, and the WHDLoad
+   start has not been played through yet.
+ - Memory: the direct start runs in 8 MB Fast RAM. The WHDLoad start's
+   memory has not been measured yet.
+ - Sound: the music and sound effects are those of the PC version with a
+   Sound Blaster, played on Paula. This part is not finished: some sounds
+   may be missing or wrong.
+ - Input: mouse and keyboard, as on the PC. No joystick.
 
 
  Requirements:
@@ -87,7 +102,8 @@
 
  Every file is checked; damaged or other disks are refused. The game is
  installed as the original installer sets it up for a Sound Blaster, with
- speech and the animating cut scenes. The installed game takes about 15 MB;
+ the animating cut scenes, but with speech turned off until the port
+ supports it. The installed game takes about 15 MB;
  the install needs 32 MB free while it runs, 38 MB from PC floppies.
 
  To update, select the same parent drawer and choose Keep. Use existing (the
@@ -99,20 +115,20 @@
  --------
  Mouse and keyboard work as in the PC original; keys are at their US
  keyboard positions. See the original manual for the controls. Under
- WHDLoad, the QuitKey (Help) quits immediately.
+ WHDLoad, the QuitKey (Help) quits immediately, without saving.
 
 
  History:
  --------
- version 0.1 (25.11.2026):
- - initial pre-alpha release: from the start into the first level,
-   unoptimized
+ version 0.1 (30.11.2026):
+ - initial pre-alpha release: from the start into the first level, with
+   music and sound effects, captions instead of speech, unoptimized
 
 
  Contact:
  --------
  Updates, source code and bug reports for this port:
- https://github.com/Vesuri/ultima-underworld
+ https://github.com/Vesuri/ultimaunderworld
 
  For the full WHDLoad package, other installs and updates refer to:
 	http://www.whdload.de/

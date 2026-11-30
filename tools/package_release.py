@@ -24,7 +24,7 @@ ORIGINAL_HASHES = {line.split()[0] for name in ORIGINAL_LISTS
                    for line in (ROOT / name).read_text().splitlines() if line.strip()}
 PREFIX = 'UW Install'
 LABEL = 'prealpha'
-STAMP = release.dos_stamp(2026, 11, 25)
+STAMP = release.dos_stamp(2026, 11, 30)
 ICONS = ROOT / 'release/icons'
 
 

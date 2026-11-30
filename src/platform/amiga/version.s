@@ -8,5 +8,5 @@
 | Keep the date hardcoded so identical source trees produce identical builds.
 	.section .rodata.version,"aR"
 	.balign 2
-	.asciz "$VER: Uw 0.1 (25.11.2026)"
+	.asciz "$VER: Uw 0.1 (30.11.2026)"
 	.balign 2

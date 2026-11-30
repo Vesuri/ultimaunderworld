@@ -21,8 +21,8 @@ import subprocess
 from pathlib import Path
 from package_release import ORIGINAL_HASHES, PREFIX, ROOT, archive_name, crc16, members
 
-DATE = '25.11.2026'
-STAMP = (((2026 - 1980) << 9) | (11 << 5) | 25) << 16
+DATE = '30.11.2026'
+STAMP = (((2026 - 1980) << 9) | (11 << 5) | 30) << 16
 INSTALL = Path(os.environ.get('UW_INSTALLED', ROOT / 'tmp/dos/installed/UW'))
 IMAGES = Path(os.environ.get('UW_IMAGES', ROOT / 'tmp/dos/disks'))
 CHIP, EXP = 0xC0000, 0x700000 + 0x80000     # the slave's BaseMem; ExpMem: game plus Kickstart
@@ -107,7 +107,7 @@ def check(archive, exe, blocks=None):
     assert b'version ' + v + b' (' + DATE.encode() + b'):' in readme, 'version: ReadMe History'
     for heading in (b'THIS IS A PRE-ALPHA', b'not optimized', b'What to expect:', b'Requirements:', b'Starting:',
                     b'Installation:', b'Playing:', b'History:', b'Contact:', b'Credits:',
-                    b'https://github.com/Vesuri/ultima-underworld'):
+                    b'https://github.com/Vesuri/ultimaunderworld'):
         assert heading in readme, heading
     assert b'TODO' not in readme, 'ReadMe placeholder left'
     # No speed claim in the pre-alpha (owner, docs/design.md): no rate or timing figure.

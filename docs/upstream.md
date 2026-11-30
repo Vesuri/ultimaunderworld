@@ -192,6 +192,8 @@ upstream (`up`), is this port's only (`uw`) or is a rename (`ren`).
 | INT 02h as the reference's vector, DOS's IRET at 0070:000E: no effect (m42-arrows, MEASURED) | `src/runtime/machine.c` (`rt_int_c`) | uw |
 | Code-pointer variables through DS as well as CS (`jmp/call [V]`, no base or index), several rows per variable with the jump `sites` each serves (each reached only from its own writer): the caption routines' word 4CF8h, 53 and 16 table targets (`annotations/code-vars.csv`); a jump site no row serves is a conflict | `tools/sweep.py` (`code_vars`, `switch`) | uw |
 | Curated video memory sites (evidence DERIVED, listed from the code) kept across regeneration until a trace reaches them: the caption run's 26 stores no trace entered | `tools/vga_sites.py` | uw |
+| `DATA/UW.CFG` written with no speech device (0 for the original's 1): the Amiga plays no speech yet, and with speech off the game draws the introduction's captions (owner, 2026-11-30); the helper's table carries that file's hash, and the tests expect it | `tools/install-data/install.c`, `hashes.py`, `README.md`, `test_install.py`, `tools/test_release_installer.py` | uw |
+| The 0.1 pre-alpha dated 30.11.2026 (the `$VER`s, the slave's info, the LHA stamp), the repository's address, the ReadMe rewritten for players (what has been checked and played, speed in words with no figure, speech not yet, the WHDLoad start not played through) | `release/ReadMe`, `release/Install`, `tools/check_release.py`, `tools/package_release.py`, `tools/install-data/install_config.h`, `whdload/UwSlave.s` | uw |
 
 Still WC2's facts in the imported code, re-derived in their step: the cost model's
 coefficients (`tools/cost_model.json`, S9f).

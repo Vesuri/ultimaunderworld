@@ -49,10 +49,10 @@ slv_DontCache dc.b "(Uw)",0
 slv_name dc.b "Ultima Underworld: The Stygian Abyss",0
 slv_copy dc.b "1992 Origin Systems, Blue Sky Productions",0
 slv_info dc.b "Amiga port by Vesuri",10
-        dc.b "Version 0.1 pre-alpha (25.11.2026)",10
+        dc.b "Version 0.1 pre-alpha (30.11.2026)",10
         dc.b "Help quits",0
 slv_config dc.b 0                 ; no Custom options
-        dc.b "$VER: Uw.slave 0.1 (25.11.2026)",0
+        dc.b "$VER: Uw.slave 0.1 (30.11.2026)",0
 _program dc.b "Uw",0
 _args_line dc.b 10,0              ; an empty argument line, as a Shell passes it
         EVEN

@@ -9,9 +9,10 @@ is described in [whdload.md](whdload.md).
 The Amiga release ships no game data. The user installs it from their own four-floppy DOS
 release with `UWInstallData` ([tools/install-data](../tools/install-data/README.md)), which
 writes the 297 files Origin's installer writes for the reference machine's answers: Sound
-Blaster music and speech, animating cut scenes, `DATA/UW.CFG` for them
-(`manifest/dos-installed.sha256`; [source inventory](source-inventory.md), "The installed
-tree").
+Blaster music and speech, animating cut scenes (`manifest/dos-installed.sha256`;
+[source inventory](source-inventory.md), "The installed tree"), but `DATA/UW.CFG` with no
+speech device: the port plays no speech yet, and with speech off the game draws the
+introduction's captions ([design](design.md)).
 
 ## State (2026-11-25)
 
@@ -51,14 +52,15 @@ Not yet (each waits for the pre-alpha's earlier items):
 
 - **Version:**
   - `VERSION` holds `0.1`.
-  - The literal version and date 25.11.2026 appear in the game's `$VER`
+  - The literal version and date 30.11.2026 appear in the game's `$VER`
     (`src/platform/amiga/version.s`), in the slave's `slv_info` and `$VER`, in the helper's
     `$VER` (`tools/install-data/install_config.h`), in `Install`'s `$VER`, in the ReadMe's
     History and in the archive's LHA date stamp.
   - Nothing is stamped at build time, so `tools/check_release.py` asserts all of them.
 - **Label:** pre-alpha: the archive's name (`UW-0.1-prealpha.lha`), the slave's
-  `slv_info`, the ReadMe's notice. No speed claim: the audit refuses a rate or timing
-  figure in the ReadMe.
+  `slv_info`, the ReadMe's notice. No speed figure: the ReadMe says in words that a 50 MHz
+  68030 plays it acceptably (the owner's play), and the audit refuses a rate or timing
+  figure in it.
 - **Release image:**
   - `make amiga-release` builds `build/amiga-release` with `RELEASE=1` (`UW_RELEASE`: the
     Shell template and tool types take `ANALOGJOYSTICK` only).
@@ -72,7 +74,7 @@ Not yet (each waits for the pre-alpha's earlier items):
     `UWInstallData`, `Install`, `Install.info`, `ReadMe`, `ReadMe.info` and
     `LICENSE.LGPL.txt`, under `UW Install/` with the drawer icon;
   - packs them with AmigaXDev's `amigaxdev.release`: LH5, level-0 headers, sorted members
-    and the DOS stamp of 25.11.2026;
+    and the DOS stamp of 30.11.2026;
   - refuses any member whose SHA-256 is an original's: `release/originals.sha256` (the
     four images and their archive) and every manifest that pins original or byte-derived
     material (`originals`, `dos-disks`, `dos-disk-files`, `dos-lha-members`,
@@ -118,6 +120,13 @@ Not yet (each waits for the pre-alpha's earlier items):
   image, the slaves and the helper, then packages and audits
   `dist/UW-$(cat VERSION)-prealpha.lha` and writes its `.sha256`; `make release-check`
   audits that archive again.
+
+- **Preinstalled copy (the owner's test machine only):** `tools/test_release_installer.py
+  fresh --archive dist/UW-0.1-prealpha.lha --keep tmp/preinstalled/UW` installs the release
+  archive with real Installer 43 in FS-UAE and keeps the drawer; `tools/package_preinstalled.py
+  tmp/preinstalled/UW dist` packs it, with its drawer icon, as
+  `dist/UW-0.1-prealpha-preinstalled.lha`. It holds the installed game files: never
+  published or committed.
 
 Publishing (X-Wing's `tools/publish_release.py`) is not imported: the owner decides how the
 pre-alpha is published.

@@ -15,7 +15,8 @@ Modes: fresh (images), files (the four disks' files in one drawer), floppies (th
 loop: each "insert disk" request is answered by assigning PC0: to that disk's files),
 keep (Use existing), replace (images over a damaged install), remove, bad-disks (Replace
 with a corrupted image: refused). UWInstallData runs on the emulated 68020; the installed
-game files must equal the original installer's tree (tmp/dos/installed/UW), saved games
+game files must equal the original installer's tree (tmp/dos/installed/UW; UW.CFG with
+no speech device, test_install.expected), saved games
 must survive Keep and Replace, a refused source must leave the install as it was, and the
 two icons must carry their default tools, tool types and stack. Inputs are local: the
 floppy images and the installed tree (as tools/install-data/test_install.py), Installer 43,
@@ -34,7 +35,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools/install-data'))
 sys.path.insert(0, str(ROOT / 'tools'))
-from test_install import FILES, IMAGES, INSTALLED  # noqa: E402
+from test_install import FILES, IMAGES, INSTALLED, expected as installed_bytes  # noqa: E402
 from test_install import tree as host_tree  # noqa: E402
 from dos_inspect import Fat12  # noqa: E402
 from package_release import PREFIX, members  # noqa: E402
@@ -132,7 +133,7 @@ def fixture(mode, base):
         data.mkdir(parents=True)
         for name, path in REFERENCE_FILES.items():
             (data / name).parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(path, data / name)
+            (data / name).write_bytes(installed_bytes(name, path))
         (data / 'SAVE1').mkdir()
         (data / 'SAVE1/PLAYER.DAT').write_bytes(SAVE)
         if mode in ('keep', 'replace'):
@@ -203,7 +204,7 @@ def check(mode, base):
     assert (save is not None) == kept and (not kept or save.read_bytes() == SAVE), 'SAVE1/PLAYER.DAT'
     assert files.keys() == REFERENCE_FILES.keys(), sorted(files.keys() ^ REFERENCE_FILES.keys())[:8]
     for name, path in REFERENCE_FILES.items():
-        expected = b'damaged' if mode == 'keep' and name == DAMAGED else path.read_bytes()
+        expected = b'damaged' if mode == 'keep' and name == DAMAGED else installed_bytes(name, path)
         assert files[name].read_bytes() == expected, name
     assert (dest / 'Uw.slave').read_bytes() == PACKAGE['Uw.slave']
     assert (dest / 'ReadMe').exists() and (dest / 'ReadMe.info').exists()

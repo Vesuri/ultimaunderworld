@@ -13,7 +13,9 @@
  * each decoded member must match its header's CRC-16. Every disk file is checked by
  * SHA-256 before use, and every file written by SHA-256 against the original
  * installer's tree (hashes.h, from manifest/: names and hashes only). DATA/UW.CFG
- * is written for those answers, as the original writes it.
+ * is written for those answers with the speech device off: the Amiga plays no speech
+ * yet, and with speech off the game draws the introduction's captions (owner,
+ * 2026-11-30, docs/design.md).
  * Destination must be new; on any failure or Ctrl-C the files created are removed. */
 #include "io.h"
 #include "sha256.h"
@@ -27,11 +29,12 @@
 #define FILES (sizeof installed / sizeof *installed)
 #define NAME 32
 
-/* DATA/UW.CFG for the reference answers: <card> <irq> <io> <dma> sound, the same for
- * speech, then <n> cuts; -1 takes the card's defaults. Card 3 is the Sound Blaster
- * for music, speech card 1 the Sound Blaster, cut scenes 0 the animating ones
- * (docs/source-inventory.md; checked against the pinned tree's hash below). */
-static const char config[] = "3 -1 -1 -1 sound\r\n1 -1 -1 -1 speech\r\n0 cuts\r\n";
+/* DATA/UW.CFG: <card> <irq> <io> <dma> sound, the same for speech, then <n> cuts; -1
+ * takes the card's defaults. Card 3 is the Sound Blaster for music, cut scenes 0 the
+ * animating ones, as the original writes them for the reference answers
+ * (docs/source-inventory.md); speech card 0 is none, where the original writes 1, the
+ * Sound Blaster (the one byte that differs from the pinned tree). */
+static const char config[] = "3 -1 -1 -1 sound\r\n0 -1 -1 -1 speech\r\n0 cuts\r\n";
 
 typedef struct { File f; int open; uint32_t data; uint16_t fat[2880]; unsigned clusters; } Disk;
 static Disk disk_image[DISKS];
