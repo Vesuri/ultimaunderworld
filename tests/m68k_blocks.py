@@ -75,6 +75,7 @@ def program_image(p: emit.Program, cache: Path, extra: tuple = ()) -> tuple[byte
         order += [emit.label(mod, o) for o in sorted(p.units[mod].insns)]
         order += [emit.walk_label(m, lo) for m, lo, _ in sorted(p.smc_forms) if m == mod]
         order += [emit.walk_label(m, lo) for m, lo, _ in sorted(p.smc_cells) if m == mod]
+        order += [emit.walk_label(m, lo) + "_call" for m, lo, _ in sorted(p.walk_reads) if m == mod]
         for _ws, starts, nodes, _rng in p.comps:   # R6 guarded copies and their guards
             if next(iter(nodes))[0] == mod:
                 order += [emit.copy_label(*n) for n in sorted(nodes)]
@@ -339,20 +340,31 @@ def walks(p: emit.Program, h, m, addr, stop_names, cases: int,
           edges: int = 8, steps: int = 24, on_batch=None) -> tuple[int, list[str]]:
     count, bad = 0, []
     cached = {lab for lab, *_ in p.cells}
+    vga_walks = {(m_, lo_) for m_, lo_, hi_ in p.smc_cells
+                 if any(m == m_ and lo_ <= o <= hi_ for m, o in p.vga_sites)}
 
     def one(mod, u, cs, lo, data, e, code, n, want, what, edge=False, entry="", cold=True,
-            force=None, memory=(), self_write=False):
+            force=None, memory=(), self_write=False, live=STATUS):
         """Walk from `e` over `code` (the region image, patched): `n` x86
         instructions, then the 68k reaches `want` (T_RET, or rt_stop_unknown
         at the x86's IP). `entry`: the walk's label suffix (`_x` the exact
-        walk); `cold`: the cell cache dropped first (the harness wrote the
-        bytes), else it holds what the store hooks told it. False when the
+        walk, `_call` the cell walk's direct-call copy); `cold`: the cell cache
+        dropped first (the harness wrote the bytes), else it holds what the
+        store hooks told it; `live`: the flags compared besides DF and IF (the
+        call copy's emit.walk_exit_live). False when the
         case stores over its own bytes (unless `self_write`; an edge case also
         when the x86 then ran them into an exception)."""
         nonlocal count
         ip = u.ip_of(e)
         regs, flags, flagsx, _ = h.state({"regs": {"cs": cs}, "ip": ip})
         regs.update(force or {})
+        if (mod, lo) in vga_walks:
+            # this harness has no VGA model: a cell walk's VGA sites run with ES and
+            # DS outside the window (9001h-AFFFh; host lockstep and test_vga_rows
+            # cover the model)
+            for sname in ("es", "ds"):
+                if 0x9001 <= regs[sname] <= 0xAFFF:
+                    regs[sname] ^= 0x8000
         ret_ip = h.rng.randrange(0x10000)
         sp_lin = regs["ss"] * 16 + regs["sp"]
         patches = [(sp_lin, ret_ip.to_bytes(2, "little")),
@@ -399,7 +411,7 @@ def walks(p: emit.Program, h, m, addr, stop_names, cases: int,
         for sname in ("es", "ss", "ds"):
             if mo[sname] != out[sname]:
                 diffs.append(f"{sname} 68k={mo[sname]:04x} x86={out[sname]:04x}")
-        for f in sorted(set(STATUS) - undef) + ["DF", "IF"]:
+        for f in sorted(set(live) - undef) + ["DF", "IF"]:
             if mf[f] != fl >> FLAG_BIT[f] & 1:
                 diffs.append(f"{f} 68k={mf[f]} x86={fl >> FLAG_BIT[f] & 1}")
         for a in sorted(set(umem) | mwrites):
@@ -417,10 +429,14 @@ def walks(p: emit.Program, h, m, addr, stop_names, cases: int,
         return True
 
     def both(*a, exact=True, **k):
-        """Through the cell cache (dropped first), and the exact walk."""
+        """Through the cell cache (dropped first), and the exact walk; a cell walk
+        that direct calls enter also through its call copy."""
         r = one(*a, **k)
         if r and exact and emit.walk_label(a[0], a[3]) in cached:
             one(*a, **dict(k, entry="_x"))
+        region = next((r_ for r_ in p.walk_reads if r_[:2] == (a[0], a[3])), None)
+        if r and region:
+            one(*a, **dict(k, entry="_call", live=p.walk_exit_live(region)))
         return r
 
     images_of = region_images(p)
@@ -949,7 +965,8 @@ def main(argv=None, on_batch=None) -> int:
     m.load(img)
     reloc = {name: relocated(mods[name]) for name in p.units}
     count, bad, skipped, exits = Counter(), [], Counter(), Counter()
-    walks_at = {emit.walk_label(mo, lo) for mo, lo, _ in list(p.smc_forms) + list(p.smc_cells)}
+    walks_at = {emit.walk_label(mo, lo) for mo, lo, _ in list(p.smc_forms) + list(p.smc_cells)} | \
+        {emit.walk_label(mo, lo) + "_call" for mo, lo, _ in p.walk_reads}   # a direct call's copy
 
     def block_cases(mod, run, states, force=None, posted=None, copy=False, memory=(), expected=None,
                     forced_flags=None, fall=frozenset(), patch_code=None):

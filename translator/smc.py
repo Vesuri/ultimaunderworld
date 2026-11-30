@@ -373,7 +373,7 @@ def exact(label: str, cs: str, first_ip: int, last_ip: int, forms: list[str],
 
 # -- UW (S8): the exact walk over a region's listed cells --------------------------
 def cells(label: str, cs: str, first_ip: int, last_ip: int, forms: list[tuple[bytes, list[int], list]],
-          stats=None) -> list[str]:
+          stats=None, state: str | None = None) -> list[str]:
     """The exact walk over a region whose cells are whole instructions (UW's generated
     scaler, UW.EXE+0283A..034B9: the 14 cells its generators emit, docs/map.md). Entered
     like `walk`: d7 = entry IP, the guest return IP pushed. Each cell is matched from
@@ -382,11 +382,13 @@ def cells(label: str, cs: str, first_ip: int, last_ip: int, forms: list[tuple[by
     `{label}_imm`); it must lie inside the region; any other byte stops
     (rt_stop_unknown). The IP of the next cell is kept in `{label}_ip` (the lowerings use
     d6/d7), so each cell runs exactly as its instruction would; a RET cell returns. No
-    poll point: the cells hold no loop."""
+    poll point: the cells hold no loop. `state`: the walk whose `_ip` and `_imm` it
+    uses (default its own; cells_data)."""
     base = f"({cs})*16"
+    st = state or label
     lines = [f"{label}:\t; self-modified cells {first_ip:04X}..{last_ip:04X} (D16): exact cell walk",
-             f"\tmove.w d7,{label}_ip",
-             f"{label}_cell:", "\tmoveq #0,d7", f"\tmove.w {label}_ip,d7",
+             f"\tmove.w d7,{st}_ip",
+             f"{label}_cell:", "\tmoveq #0,d7", f"\tmove.w {st}_ip,d7",
              f"\tcmp.w #{hx(first_ip)},d7", f"\tblo {label}_miss",
              f"\tcmp.w #{hx(last_ip)},d7", f"\tbhi {label}_miss",
              f"\tlea (-{base}-1,a6),a0", "\tsuba.l d7,a0"]
@@ -401,14 +403,14 @@ def cells(label: str, cs: str, first_ip: int, last_ip: int, forms: list[tuple[by
         for p, n in ops:
             if n != 1:
                 raise LowerError(f"walk cell {code.hex()}: only byte operands")
-            lines.append(f"\tmove.b {1 - p}(a0),{label}_imm")
-        lines.append(f"\taddq.w #{len(code)},{label}_ip")
+            lines.append(f"\tmove.b {1 - p}(a0),{st}_imm")
+        lines.append(f"\taddq.w #{len(code)},{st}_ip")
         text, extra = body
         lines += text
         cold += extra
         if text[-1] != "\trts":
             lines.append(f"\tbra {label}_cell")
-    lines += [f"{label}_miss:", "\tmoveq #0,d7", f"\tmove.w {label}_ip,d7",
+    lines += [f"{label}_miss:", "\tmoveq #0,d7", f"\tmove.w {st}_ip,d7",
               f"\tmove.l #{cs},d6", "\tjmp rt_stop_unknown"]
     return lines + cold
 

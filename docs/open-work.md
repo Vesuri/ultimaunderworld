@@ -49,13 +49,14 @@ checks are green for the current inputs.
   plays from the entry into the first level on that one configuration; the release audit
   passes.
 
-- **Speed** (the steps the owner approved): the PC sampler, interleaved planes, cell-wide VGA
-  writes, the 3D view presented at its copy's return with the frame cap off, presents of the
-  changed groups only and the inline single-plane VGA byte stores are done (cycle-exact
-  68030, 520 fields of turning: 77–80 3D frames copied, MEASURED). Left, largest first: the
-  inline store at the 3D view's copy (UW.EXE+014EC's MOVSB cells, 20.5% of samples), its
-  walk's `add si,3` cells (8.5%, all six arithmetic flags stored at each though only the walk's
-  return can read them) and the walk's per-cell decode (8.4%); the EMS page copies (4.5%).
+- **Speed** (paused by the owner 2026-11-30 for the pre-alpha; the steps the owner
+  approved): the PC sampler, interleaved planes, cell-wide VGA writes, the 3D view presented
+  at its copy's return with the frame cap off, presents of the changed groups only, the
+  inline single-plane VGA byte stores and the cell walks' call copies with no flags stored
+  are done (cycle-exact 68030, 520 fields of turning: 96–98 3D frames copied against 75–76
+  before the call copies, two interleaved pairs, MEASURED). Left, largest first: the inline
+  store at the 3D view's copy (UW.EXE+014EC's MOVSB cells, 20.5% of samples before the call
+  copies) and the walk's per-cell decode (8.4%); the EMS page copies (4.5%).
   X-Wing's EMS store layout does not fit (owner's condition, 2026-11-29): the game maps 7
   pages per 3D frame with INT 67h AX=4402h and 4403h, frame pages 0 and 1 never remapped,
   page 2 among logical pages 4, 7 and 6 and page 3 among 13h, 10h and 0Dh, so the two
@@ -63,11 +64,12 @@ checks are green for the current inputs.
   Fewer copies would need a write-back only of pages written, which needs the unguarded DS
   and SS stores tracked.
 
-- **Two red checks** (MEASURED, 2026-11-30, both failing equally on the tree before the
-  inline VGA stores): `blocks` (all eight shards; shard 0 has 33 mismatches, every one a cell walk of
-  UW.EXE+014EC or +0161E stopping at the `rt_ega_string` stub, at a VGA-window segment, where the
-  x86 side runs on) and `unit-test_amiga_input` (`probe.cpp` line 51: the IRQ ring's tail
-  or entry after an edge). `sab-smoke` waits without end, as item 1 of the pre-alpha says.
+- **Two red checks** (MEASURED, 2026-11-30): `blocks` (all eight shards: ordinary blocks with
+  VGA-window segments stopping at the `rt_ega_*` stubs where the x86 side runs on, the
+  UW.EXE+00AF8 and +00E6D cases, and +2101E's `rt_vdrv_return` protocol; the cell walks'
+  VGA-window cases now pass, the harness flipping those segments out of the window) and
+  `unit-test_amiga_input` (`probe.cpp` line 51: the IRQ ring's tail or entry after an edge).
+  `sab-smoke` waits without end, as item 1 of the pre-alpha says.
 
 - **The route past m36** (owner decision: the reference set stops at m36 for now). The
   player loses hit points at every stage from m25 (34 at m24, 4 at m35) and meets a ranged

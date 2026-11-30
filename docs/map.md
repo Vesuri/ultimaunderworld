@@ -151,7 +151,10 @@ over the reference set).
   decoded code outside a listed region fail generation (`cfg.check_code_stores`).
 - The generated scaler (+283A..+34B9) runs as an exact walk over its 14 listed cells
   (`smc.cells`), with any other byte a stop; the planar row copy (+14EC..+162C) the same
-  over its three.
+  over its three. Each also has a call copy, entered by its direct calls (+1A9C; +14A6,
+  +14B3, +14C0, +14CA), whose cells compute only the flags a cell reads or a return site
+  needs: none for either walk (DERIVED, the liveness pass); every other entry runs the
+  walk that computes them all.
 - The two-form cells (the hidden IRETs, the TEST skip at +CD54) are generated as both
   instructions.
 - The INT 0 thunk is a far jump over its code variable's seven targets and stops on any

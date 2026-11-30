@@ -108,6 +108,11 @@ def walk_label(mod: str, first: int) -> str:
     return f"{TAG[mod]}_{first:05X}_walk"
 
 
+def smc_call_label(mod: str, off: int) -> str:
+    """A direct near call's entry into a cell walk (Program.walk_calls)."""
+    return f"{TAG[mod]}_{off:05X}_smcc"
+
+
 # The one cell cache's entry points and data, exported to the runtime's natives.
 WALK_ALIASES = (("smc_walk", ""), ("smc_walk_wb", "_wb"), ("smc_walk_plant", "_plant"),
                 ("smc_walk_cov", "_cov"))
@@ -915,7 +920,41 @@ class Program:
             out |= self.live_in.get(r, ALL)
         return out
 
+    def walk_calls(self) -> None:
+        """Direct near calls into a cell walk (smc_cells): call node -> region. Such
+        a call enters the walk's call copy (cells_text), whose RET goes back to one
+        of these calls (another site stops at its return check), so its cells need
+        only the flags any cell reads and those live at these calls' return sites;
+        every other entry runs the copy with every flag live."""
+        self.walk_call: dict = {}
+        self.walk_call_entries: set = set()
+        self.walk_reads: dict = {}
+        for n, site, targets in self.calls:
+            i = self.node_insn(n)
+            if i.op != "call" or not isinstance(i.operands[0], Rel) or SMC not in targets:
+                continue
+            u = self.units[n[0]]
+            t = u.off_of(u.cs[n[1]], i.operands[0].target)
+            r = next(((m, lo, hi) for m, lo, hi in self.smc_cells if m == n[0] and lo <= t <= hi), None)
+            if r and t in u.smc_entries:
+                self.walk_call[n] = r
+                self.walk_call_entries.add((n[0], t))
+        for r in set(self.walk_call.values()):
+            reads = set()
+            for form in self.smc_cells[r]:
+                reads |= transfer(decode(image.form_bytes(form, self.units[r[0]].module.data), 0),
+                                  set(), program=True)
+            self.walk_reads[r] = reads
+
+    def walk_exit_live(self, r) -> set:
+        out = set(self.walk_reads[r])
+        for c, rr in self.walk_call.items():
+            if rr == r:
+                out |= self.live_in[self.call_site[c]]
+        return out
+
     def liveness(self) -> None:
+        self.walk_calls()
         nodes = sorted(self.succ, key=lambda n: (n[0], -n[1]))
         for n in nodes:
             self.live_in[n] = set()
@@ -940,6 +979,11 @@ class Program:
                         out |= self.ret_live_of(n)
                     elif s == UNKNOWN:
                         out |= unknown
+                    elif s == SMC and n in self.walk_call:
+                        # a direct call into a cell walk runs its call walk
+                        # (cells_text): the flags its cells read and those
+                        # live at its direct calls' return sites
+                        out |= self.walk_exit_live(self.walk_call[n])
                     elif s == SMC:
                         # A matched walk that defines/reads no flags passes its
                         # caller's requirements through unchanged. The return
@@ -1219,7 +1263,7 @@ class Program:
             if t in u.insns:
                 return label(mod, t)
             if t in u.smc_entries:
-                return smc_label(mod, t)
+                return smc_call_label(mod, t) if (mod, off) in self.walk_call else smc_label(mod, t)
             return None
 
         site = u.far_targets.get(off)
@@ -1593,36 +1637,45 @@ class Program:
     def cells_text(self, mod: str, lo: int, hi: int, forms: list[str], stats: Counter) -> list[str]:
         """UW (S8): the exact walk over a region's listed cells (smc.cells): each cell's
         decoded instruction lowered with every flag live (a byte operand read from the
-        walk's `_imm`)."""
+        walk's `_imm`); and, when direct calls enter it (walk_calls), its call copy
+        `_call`, the same cells lowered with only walk_exit_live live (the same
+        `_ip` and `_imm`)."""
         u = self.units[mod]
         if u.ip_of(lo) > u.ip_of(hi) or u.segment(lo) != u.segment(hi):
             raise LowerError(f"{mod}+{lo:05X}: self-modified region crosses a segment")
         wl = walk_label(mod, lo)
-        out = []
-        for k, form in enumerate(forms):
-            code = image.form_bytes(form, u.module.data)
-            ops = image.form_operands(form)
-            hole = {p + d for p, n in ops for d in range(n)}
-            i = decode(code, 0)
-            if i.size != len(code):
-                raise LowerError(f"{mod}+{lo:05X}: walk cell {form} is not one instruction")
-            if ops:
-                (p, n), = ops
-                if p + n != len(code) or n != 1:
-                    raise LowerError(f"{mod}+{lo:05X}: walk cell {form}: only a final byte operand")
-                o = i.operands[-1]
-                i = dataclasses.replace(i, operands=i.operands[:-1] + (
-                    RtImm(o.width, f"{wl}_imm", 1, i.width == 16),))
-            ctx = dataclasses.replace(self.ctx(mod, lo, stats, insn=i), label=f"{wl}_c{k}",
-                                      ega=any(m == mod and lo <= o <= hi for m, o in self.vga_sites),
-                                      reloc=frozenset(), code_regions=())
-            lw, = plan([i], [set(ALL)], {0}, lambda _: ctx, program=True)
-            if lw.ccr_only:
-                raise LowerError(f"{mod}+{lo:05X}: walk cell {form} leaves flags in the CCR")
-            stats.update(lw.stats)
-            out.append((code, [p for p in range(len(code)) if p not in hole], (lw.out, lw.cold), ops))
-        stats["self-modified cell walk"] += 1
-        return smc.cells(wl, cs_expr(u.segment(lo)), u.ip_of(lo), u.ip_of(hi), out)
+        region = (mod, lo, hi)
+        copies = [(wl, set(ALL))]
+        if region in self.walk_reads:
+            copies.append((f"{wl}_call", self.walk_exit_live(region)))
+        lines = []
+        for label, live in copies:
+            out = []
+            for k, form in enumerate(forms):
+                code = image.form_bytes(form, u.module.data)
+                ops = image.form_operands(form)
+                hole = {p + d for p, n in ops for d in range(n)}
+                i = decode(code, 0)
+                if i.size != len(code):
+                    raise LowerError(f"{mod}+{lo:05X}: walk cell {form} is not one instruction")
+                if ops:
+                    (p, n), = ops
+                    if p + n != len(code) or n != 1:
+                        raise LowerError(f"{mod}+{lo:05X}: walk cell {form}: only a final byte operand")
+                    o = i.operands[-1]
+                    i = dataclasses.replace(i, operands=i.operands[:-1] + (
+                        RtImm(o.width, f"{wl}_imm", 1, i.width == 16),))
+                ctx = dataclasses.replace(self.ctx(mod, lo, stats, insn=i), label=f"{label}_c{k}",
+                                          ega=any(m == mod and lo <= o <= hi for m, o in self.vga_sites),
+                                          reloc=frozenset(), code_regions=())
+                lw, = plan([i], [set(live)], {0}, lambda _: ctx, program=True)
+                if lw.ccr_only:
+                    raise LowerError(f"{mod}+{lo:05X}: walk cell {form} leaves flags in the CCR")
+                stats.update(lw.stats)
+                out.append((code, [p for p in range(len(code)) if p not in hole], (lw.out, lw.cold), ops))
+            stats["self-modified cell walk"] += 1
+            lines += smc.cells(label, cs_expr(u.segment(lo)), u.ip_of(lo), u.ip_of(hi), out, state=wl)
+        return lines
 
     def stub_cells_text(self, stats: Counter) -> list[str]:
         """The VROOMM stub cells (docs/vroomm.md, "Stub"), read in guest RAM: the header's
@@ -1738,6 +1791,9 @@ class Program:
             lo, _ = self.region(mod, off)
             lines += [f"{smc_label(mod, off)}:\t; self-modified code (D16)",
                       f"\tmove.l #{hx(u.ip_of(off))},d7", f"\tbra {walk_label(mod, lo)}"]
+            if (mod, off) in self.walk_call_entries:
+                lines += [f"{smc_call_label(mod, off)}:\t; a direct call's entry (walk_calls)",
+                          f"\tmove.l #{hx(u.ip_of(off))},d7", f"\tbra {walk_label(mod, lo)}_call"]
         if mod == M.ROOT:
             lines += self.stub_cells_text(stats)
         for (m, lo, hi), forms in sorted(self.smc_forms.items()):
