@@ -24,8 +24,8 @@ jumps; never sweeps linearly. Switch forms (Borland): `cmp bx,N; ja/jbe; shl bx,
 jmp cs:[bx+T]` (N+1 entries) and the value search `mov cx,N ... mov ax,cs:[bx+V];
 cmp; je; inc bx; inc bx; loop; ...; jmp cs:[bx+V+2N]`; others come from
 annotations/tables.csv (also `call/jmp cs:[di+T]` and `add di,T; call/jmp cs:[di]`, the
-table at T). `call/jmp cs:[V]` through a code-pointer variable takes its targets from
-annotations/code-vars.csv; every decoded write to V must store one of them.
+table at T). `call/jmp cs:[V]` or `ds:[V]` through a code-pointer variable takes its targets
+from annotations/code-vars.csv; every decoded write to V must store one of them.
 
 Agreement (gate 2): every executed instruction start is a start reached from the seeds
 above (`executed_not_reached` 0) and no flow conflicts with another (`conflicts` 0);
@@ -159,13 +159,21 @@ def noreturn() -> set[tuple[str, int]]:
         return {(r["module"], int(r["offset"], 16)) for r in csv.DictReader(f)}
 
 
-def code_vars() -> dict[tuple[str, int], tuple[list[int], set[int]]]:
-    """annotations/code-vars.csv: a near code-pointer word cs:[V] with every value its
-    writers store (targets, IPs) and the writers that store a register (sites)."""
+def code_vars() -> dict[tuple[str, int], tuple[list, set[int], dict]]:
+    """annotations/code-vars.csv: a near code-pointer word cs:[V] or ds:[V] with every value
+    its writers store (targets, IPs), the writers that store a register (sites), and per
+    jump site the targets it takes: a row's `sites` (the jumps it alone serves, each reached
+    only from its own writer), or every jump when empty. A variable may have several rows."""
+    out: dict[tuple[str, int], tuple[list, set[int], dict]] = {}
     with (M.REPO / "annotations/code-vars.csv").open() as f:
-        return {(r["module"], int(r["variable"], 16)): ([target(t) for t in r["targets"].split()],
-                                                       {int(w, 16) for w in r["writers"].split()})
-                for r in csv.DictReader(f)}
+        for r in csv.DictReader(f):
+            ts = [target(t) for t in r["targets"].split()]
+            allv, writers, by_site = out.setdefault((r["module"], int(r["variable"], 16)), ([], set(), {}))
+            allv += ts
+            writers |= {int(w, 16) for w in r["writers"].split()}
+            for site in [int(x, 16) for x in r["sites"].split()] or [None]:
+                by_site.setdefault(site, []).extend(ts)
+    return out
 
 
 def target(t: str) -> tuple[int | None, int]:
@@ -402,11 +410,17 @@ class Sweep:
         reg = i.reg_name(mem.base)
         f = u.file
         disp = mem.disp & 0xFFFF
-        if i.reg_name(mem.segment) == "cs" and not mem.base and not mem.index and (f, disp) in self.code_vars:
-            # `call/jmp cs:[V]` through a curated code-pointer variable (check_code_vars);
-            # a far one lists segment:offset targets
+        if (i.reg_name(mem.segment) if mem.segment else "ds") in ("cs", "ds") and not mem.base \
+                and not mem.index and (f, disp) in self.code_vars:
+            # `call/jmp cs:[V]` or `ds:[V]` through a curated code-pointer variable
+            # (check_code_vars); a far one lists segment:offset targets
+            by_site = self.code_vars[(f, disp)][2]
+            listed = by_site.get(off, by_site.get(None))
+            if listed is None:
+                self.conflicts.append((f, off, f"code variable {disp:X}: jump site not listed"))
+                return
             targets = []
-            for seg, ip in self.code_vars[(f, disp)][0]:
+            for seg, ip in listed:
                 if seg is None:
                     t, tu, tcs = self.p.near(u, cs, ip), u, cs
                 else:
@@ -474,7 +488,7 @@ class Sweep:
         """Every decoded write to a curated code-pointer variable (V or V+1 by any segment
         with no base or index, so a DS equal to CS is covered) is `mov [V], imm` with imm a
         listed target, or a listed register writer; any other is a conflict."""
-        for (f, v), (ips, writers) in self.code_vars.items():
+        for (f, v), (ips, writers, _) in self.code_vars.items():
             for at, i in self.insn.get(f, {}).items():
                 ops = i.operands
                 if not ops or ops[0].type != x86.X86_OP_MEM or ops[0].mem.base or ops[0].mem.index \
@@ -789,7 +803,8 @@ def plant(name: str) -> None:
         honest = code_vars
 
         def code_vars():
-            return {k: ([t for t in ts if t != (0x06E7, 0x5BD1)], w) for k, (ts, w) in honest().items()}
+            keep = lambda ts: [t for t in ts if t != (0x06E7, 0x5BD1)]  # noqa: E731
+            return {k: (keep(ts), w, {s: keep(x) for s, x in by.items()}) for k, (ts, w, by) in honest().items()}
 
 
 if __name__ == "__main__":

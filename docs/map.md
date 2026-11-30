@@ -158,8 +158,10 @@ over the reference set).
 - The two-form cells (the hidden IRETs, the TEST skip at +CD54) are generated as both
   instructions.
 - The INT 0 thunk is a far jump over its code variable's seven targets and stops on any
-  other target.
-- The sync set is 1,962 poll points (`tests/sync-set.csv`, `test_sync_set`): the loop
+  other target. The caption and text routines' two jumps through ds:[4CF8h] (+04E3D,
+  +05446) are near jumps over the block starts of the tables their writers read (53 and
+  16, DERIVED) and stop on any other.
+- The sync set is 1,963 poll points (`tests/sync-set.csv`, `test_sync_set`): the loop
   heads, and with the footprint proof on (`gen.IRQ_PROOF`, S9) the IF transitions, the
   INT sites and the sync accesses of `annotations/irq-sync.csv`. A guarded region's poll
   comes before its guard, so every form polls.

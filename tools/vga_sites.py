@@ -2,7 +2,8 @@
 """The video memory sites of the trace corpus (vga.csv, module code only) as
 annotations/vga-sites.csv rows: module, offset, the accesses traced (read8, write16,
 ...), evidence. translator/emit.py gives these instructions the VGA device lowering
-(lower.py); make gen's coverage fails on a traced site the annotation lacks.
+(lower.py); make gen's coverage fails on a traced site the annotation lacks. Rows whose
+evidence starts with DERIVED (sites no trace reached, listed from the code) are kept.
 --check: compare the annotation with the corpus (exit 1 on a missing site)."""
 from __future__ import annotations
 
@@ -47,10 +48,16 @@ def main() -> int:
         for m, o in bad:
             print(f"FAIL: traced video memory site {m}+{o:05X} not in annotations/vga-sites.csv")
         return 1 if bad else 0
+    rows = {k: [" ".join(sorted(acc)), "MEASURED: the corpus vga.csv"] for k, acc in traced().items()}
+    with ANNOTATION.open() as f:   # curated rows (no trace reached them) are kept until one does
+        for r in csv.DictReader(f):
+            k = (r["module"], int(r["offset"], 16))
+            if r["evidence"].startswith("DERIVED") and k not in rows:
+                rows[k] = [r["access"], r["evidence"]]
     w = csv.writer(sys.stdout, lineterminator="\n")
     w.writerow(["module", "offset", "access", "evidence"])
-    for (m, o), acc in sorted(traced().items()):
-        w.writerow([m, f"0x{o:05x}", " ".join(sorted(acc)), "MEASURED: the corpus vga.csv"])
+    for (m, o), (acc, why) in sorted(rows.items()):
+        w.writerow([m, f"0x{o:05x}", acc, why])
     return 0
 
 

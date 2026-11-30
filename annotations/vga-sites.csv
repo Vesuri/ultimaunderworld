@@ -60,6 +60,32 @@ UW.EXE,0x04101,read8 write8,MEASURED: the corpus vga.csv
 UW.EXE,0x04107,read8 write8,MEASURED: the corpus vga.csv
 UW.EXE,0x0414d,read8 write8,MEASURED: the corpus vga.csv
 UW.EXE,0x04298,read8,MEASURED: the corpus vga.csv
+UW.EXE,0x04e50,write8,"DERIVED: the stosb at +0Eh and +14h of the unrolled caption run's 21-byte block, as at the traced blocks +04F53-+05286; blocks +04E42-+04F3E are jmp [4CF8h] targets (code-vars.csv) no trace entered"
+UW.EXE,0x04e56,write8,"DERIVED: the stosb at +0Eh and +14h of the unrolled caption run's 21-byte block, as at the traced blocks +04F53-+05286; blocks +04E42-+04F3E are jmp [4CF8h] targets (code-vars.csv) no trace entered"
+UW.EXE,0x04e65,write8,"DERIVED: the stosb at +0Eh and +14h of the unrolled caption run's 21-byte block, as at the traced blocks +04F53-+05286; blocks +04E42-+04F3E are jmp [4CF8h] targets (code-vars.csv) no trace entered"
+UW.EXE,0x04e6b,write8,"DERIVED: the stosb at +0Eh and +14h of the unrolled caption run's 21-byte block, as at the traced blocks +04F53-+05286; blocks +04E42-+04F3E are jmp [4CF8h] targets (code-vars.csv) no trace entered"
+UW.EXE,0x04e7a,write8,"DERIVED: the stosb at +0Eh and +14h of the unrolled caption run's 21-byte block, as at the traced blocks +04F53-+05286; blocks +04E42-+04F3E are jmp [4CF8h] targets (code-vars.csv) no trace entered"
+UW.EXE,0x04e80,write8,"DERIVED: the stosb at +0Eh and +14h of the unrolled caption run's 21-byte block, as at the traced blocks +04F53-+05286; blocks +04E42-+04F3E are jmp [4CF8h] targets (code-vars.csv) no trace entered"
+UW.EXE,0x04e8f,write8,"DERIVED: the stosb at +0Eh and +14h of the unrolled caption run's 21-byte block, as at the traced blocks +04F53-+05286; blocks +04E42-+04F3E are jmp [4CF8h] targets (code-vars.csv) no trace entered"
+UW.EXE,0x04e95,write8,"DERIVED: the stosb at +0Eh and +14h of the unrolled caption run's 21-byte block, as at the traced blocks +04F53-+05286; blocks +04E42-+04F3E are jmp [4CF8h] targets (code-vars.csv) no trace entered"
+UW.EXE,0x04ea4,write8,"DERIVED: the stosb at +0Eh and +14h of the unrolled caption run's 21-byte block, as at the traced blocks +04F53-+05286; blocks +04E42-+04F3E are jmp [4CF8h] targets (code-vars.csv) no trace entered"
+UW.EXE,0x04eaa,write8,"DERIVED: the stosb at +0Eh and +14h of the unrolled caption run's 21-byte block, as at the traced blocks +04F53-+05286; blocks +04E42-+04F3E are jmp [4CF8h] targets (code-vars.csv) no trace entered"
+UW.EXE,0x04eb9,write8,"DERIVED: the stosb at +0Eh and +14h of the unrolled caption run's 21-byte block, as at the traced blocks +04F53-+05286; blocks +04E42-+04F3E are jmp [4CF8h] targets (code-vars.csv) no trace entered"
+UW.EXE,0x04ebf,write8,"DERIVED: the stosb at +0Eh and +14h of the unrolled caption run's 21-byte block, as at the traced blocks +04F53-+05286; blocks +04E42-+04F3E are jmp [4CF8h] targets (code-vars.csv) no trace entered"
+UW.EXE,0x04ece,write8,"DERIVED: the stosb at +0Eh and +14h of the unrolled caption run's 21-byte block, as at the traced blocks +04F53-+05286; blocks +04E42-+04F3E are jmp [4CF8h] targets (code-vars.csv) no trace entered"
+UW.EXE,0x04ed4,write8,"DERIVED: the stosb at +0Eh and +14h of the unrolled caption run's 21-byte block, as at the traced blocks +04F53-+05286; blocks +04E42-+04F3E are jmp [4CF8h] targets (code-vars.csv) no trace entered"
+UW.EXE,0x04ee3,write8,"DERIVED: the stosb at +0Eh and +14h of the unrolled caption run's 21-byte block, as at the traced blocks +04F53-+05286; blocks +04E42-+04F3E are jmp [4CF8h] targets (code-vars.csv) no trace entered"
+UW.EXE,0x04ee9,write8,"DERIVED: the stosb at +0Eh and +14h of the unrolled caption run's 21-byte block, as at the traced blocks +04F53-+05286; blocks +04E42-+04F3E are jmp [4CF8h] targets (code-vars.csv) no trace entered"
+UW.EXE,0x04ef8,write8,"DERIVED: the stosb at +0Eh and +14h of the unrolled caption run's 21-byte block, as at the traced blocks +04F53-+05286; blocks +04E42-+04F3E are jmp [4CF8h] targets (code-vars.csv) no trace entered"
+UW.EXE,0x04efe,write8,"DERIVED: the stosb at +0Eh and +14h of the unrolled caption run's 21-byte block, as at the traced blocks +04F53-+05286; blocks +04E42-+04F3E are jmp [4CF8h] targets (code-vars.csv) no trace entered"
+UW.EXE,0x04f0d,write8,"DERIVED: the stosb at +0Eh and +14h of the unrolled caption run's 21-byte block, as at the traced blocks +04F53-+05286; blocks +04E42-+04F3E are jmp [4CF8h] targets (code-vars.csv) no trace entered"
+UW.EXE,0x04f13,write8,"DERIVED: the stosb at +0Eh and +14h of the unrolled caption run's 21-byte block, as at the traced blocks +04F53-+05286; blocks +04E42-+04F3E are jmp [4CF8h] targets (code-vars.csv) no trace entered"
+UW.EXE,0x04f22,write8,"DERIVED: the stosb at +0Eh and +14h of the unrolled caption run's 21-byte block, as at the traced blocks +04F53-+05286; blocks +04E42-+04F3E are jmp [4CF8h] targets (code-vars.csv) no trace entered"
+UW.EXE,0x04f28,write8,"DERIVED: the stosb at +0Eh and +14h of the unrolled caption run's 21-byte block, as at the traced blocks +04F53-+05286; blocks +04E42-+04F3E are jmp [4CF8h] targets (code-vars.csv) no trace entered"
+UW.EXE,0x04f37,write8,"DERIVED: the stosb at +0Eh and +14h of the unrolled caption run's 21-byte block, as at the traced blocks +04F53-+05286; blocks +04E42-+04F3E are jmp [4CF8h] targets (code-vars.csv) no trace entered"
+UW.EXE,0x04f3d,write8,"DERIVED: the stosb at +0Eh and +14h of the unrolled caption run's 21-byte block, as at the traced blocks +04F53-+05286; blocks +04E42-+04F3E are jmp [4CF8h] targets (code-vars.csv) no trace entered"
+UW.EXE,0x04f4c,write8,"DERIVED: the stosb at +0Eh and +14h of the unrolled caption run's 21-byte block, as at the traced blocks +04F53-+05286; blocks +04E42-+04F3E are jmp [4CF8h] targets (code-vars.csv) no trace entered"
+UW.EXE,0x04f52,write8,"DERIVED: the stosb at +0Eh and +14h of the unrolled caption run's 21-byte block, as at the traced blocks +04F53-+05286; blocks +04E42-+04F3E are jmp [4CF8h] targets (code-vars.csv) no trace entered"
 UW.EXE,0x04f61,write8,MEASURED: the corpus vga.csv
 UW.EXE,0x04f67,write8,MEASURED: the corpus vga.csv
 UW.EXE,0x04f76,write8,MEASURED: the corpus vga.csv

@@ -49,12 +49,13 @@ checks are green for the current inputs.
      UW.EXE+2EEA9, the stop's 36DB:0339, into `lcall [bx+0Eh]`'s at +1B936, and the keyboard
      handler's `int 2` at UW.EXE+208A8 (AX=001Eh, Shift+A; DOS's IRET, every register
      unchanged, MEASURED; not run without Shift in m04). On the 68060 production image the
-     Shift name and the three arrows play with no stop (MEASURED, `amiga/pc_profile.sh`),
-     but the speech-off introduction stops at 08B4:4692 (UW.EXE+04F92), another block start
-     no trace reached: `jmp [4CF8h]` takes its targets from two tables (69 block starts),
-     which the reference set reaches 30 of. Left: those targets from the tables, then the
-     owner's play of the three; and a 68030 run with speech off that showed neither captions
-     nor a stop (the owner's run of an earlier image, not explained);
+     Shift name and the three arrows play with no stop, and the speech-off introduction
+     draws its captions with no stop for 4,665 fields (MEASURED, `amiga/pc_profile.sh`), its
+     two jumps through `[4CF8h]` taking every block start of their tables (53 and 16,
+     DERIVED in `annotations/code-vars.csv`; the reference set traces 30). Left: the
+     owner's play of the three on the 68030 image; and the owner's earlier 68030 run with
+     speech off that showed neither captions nor a stop (an image before these targets, not
+     explained);
   2. the release ([release](release.md), [whdload](whdload.md); the tooling is imported):
      the slave's run mode and Fast/Chip measured with MemFree (both
      PROVISIONAL in `whdload/UwSlave.s`), the ReadMe's "What has been checked" true after

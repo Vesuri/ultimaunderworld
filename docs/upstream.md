@@ -190,6 +190,8 @@ upstream (`up`), is this port's only (`uw`) or is a rename (`ren`).
 | A milestone's speech device (`speech`, `reference/milestones.csv`): the run copy's `DATA\UW.CFG` line 2 rewritten (`pc_run.py --speech`, recorded in `clock-inputs.json`); the pinned installation untouched | `tools/{reference.py,pc_run.py}` | uw |
 | `UW_SPEECH`, the speech device on the copied install's `UW.CFG`, as `amiga/run.sh` sets it | `amiga/debug.sh` | uw |
 | INT 02h as the reference's vector, DOS's IRET at 0070:000E: no effect (m42-arrows, MEASURED) | `src/runtime/machine.c` (`rt_int_c`) | uw |
+| Code-pointer variables through DS as well as CS (`jmp/call [V]`, no base or index), several rows per variable with the jump `sites` each serves (each reached only from its own writer): the caption routines' word 4CF8h, 53 and 16 table targets (`annotations/code-vars.csv`); a jump site no row serves is a conflict | `tools/sweep.py` (`code_vars`, `switch`) | uw |
+| Curated video memory sites (evidence DERIVED, listed from the code) kept across regeneration until a trace reaches them: the caption run's 26 stores no trace entered | `tools/vga_sites.py` | uw |
 
 Still WC2's facts in the imported code, re-derived in their step: the cost model's
 coefficients (`tools/cost_model.json`, S9f).
