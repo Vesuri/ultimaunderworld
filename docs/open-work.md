@@ -40,6 +40,18 @@ checks are green for the current inputs.
      (`tests/test_amiga_smoke.py`) still passes only on the launch's loud stop of a file not
      found, which the playing image never makes: its good run waits in the title with no
      timeout (MEASURED, 18 minutes) and needs a new pass condition, such as the title drawn;
+     the owner's live play (2026-11-30, 68030 production image, `amiga/run.sh`) found three
+     paths no reference run takes, each a loud stop: the left arrow under the 3D view
+     clicked (`dispatch: no translated entry at CS:IP 36DB:0339`, INFERRED an overlay
+     segment); speech off (`UW_SPEECH=0`), where the introduction's captions jump through
+     `jmp [4CF8h]` at UW.EXE+04E3D into the unrolled run +05079..+0529B at +050E2, one of
+     the three 21-byte block starts (+050CD, +050E2, +0519F) the reference never reached;
+     and Shift held while typing the name, where the keyboard handler's flag at DS:01E2h
+     makes it execute `int 2` (UW.EXE+208A8, INFERRED that Shift sets the flag). One
+     reference run with speech off, a capitalised name and the arrows clicked covers all
+     three. The vertical mouse moves half as far as on the reference: the production
+     image counts one vertical mickey per Amiga count (WC2's choice for its flight), the
+     reference machine two;
   2. the release ([release](release.md), [whdload](whdload.md); the tooling is imported):
      the slave's run mode and Fast/Chip measured with MemFree (both
      PROVISIONAL in `whdload/UwSlave.s`), the ReadMe's "What has been checked" true after

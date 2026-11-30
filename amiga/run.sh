@@ -4,7 +4,7 @@
 #   ./run.sh [path-to-kickstart-rom]
 # Run a different binary with $UW_EXE; extra fs-uae args via $EXTRA_ARGS (they win);
 # AMIGA_CPU=68030 (the a1200-030 preset, amiga/env.sh) for the development model;
-# DEBUG=1 adds the gdb stub.
+# DEBUG=1 adds the gdb stub; UW_SPEECH=0 turns the speech off (below).
 set -euo pipefail
 cd "$(dirname "$0")"
 . ./env.sh
@@ -24,6 +24,11 @@ printf 'C:SetPatch QUIET\ncd dh1:\nUw %s\n' "${UW_ARGS:-}" > "$DH0/s/startup-seq
 cp -f "$SETPATCH" "$DH0/c/SetPatch"
 cp -f "$EXE" "$DH1/Uw"
 rsync -a ../tmp/dos/installed/UW/ "$DH1/" && chmod -R u+w "$DH1"  # the pinned install (make dos-install)
+# UW_SPEECH=0: the speech device on UW.CFG's second line (0 none, 1 Sound Blaster),
+# as the installed INSTALL.EXE sets it; the pinned install is left as it is.
+if [ -n "${UW_SPEECH:-}" ]; then
+  sed -i '' "2s/^-*[0-9]*/$UW_SPEECH/" "$DH1/DATA/UW.CFG"
+fi
 # A resumed .uss saved by a halted GDB session makes any build look frozen.
 rm -f "$RUN"/state/*.uss
 
