@@ -14,39 +14,29 @@ Blaster music and speech, animating cut scenes (`manifest/dos-installed.sha256`;
 speech device: the port plays no speech yet, and with speech off the game draws the
 introduction's captions ([design](design.md)).
 
-## State (2026-11-25)
+## State (2026-11-30)
 
-Built and tested now (MEASURED):
+Built and tested (MEASURED):
 
-- `UWInstallData` on the host, from the images and from the copied files, equals the
-  pinned tree byte for byte; its refusals and the plants of its LHA gates pass
-  (`t-install-data`, `t-sab-install-data`). The 68020 build installs the same tree in
-  FS-UAE (`t-install-data-amiga`).
-- The slaves build; `smoke`, `boot` and `load` pass on the 68030 (`t-whdload`), and the
-  load oracle's plants fail as they should (`t-sab-whdload`).
-- `release/Install` runs in Installer 43 in every mode (`t-release-installer`), with the
-  helper standing in for the game executable; a planted script (the direct icon's default
-  tool changed) is refused (`t-sab-release-installer`).
-- The audit and the packager catch their plants on a stand-in executable
-  (`t-sab-release`); the slave, the helper, the icons, `Install` and the ReadMe hold no
-  original block.
-- A release image built on 2026-11-25 from the working tree of that day (not a release
-  candidate: the generated program was still changing) strips to 2,215,744 bytes with no
-  symbol or debug record, holds no 64-byte original block forward or reversed
-  (`tools/test_release_audit.py --exe amiga/out/Uw-release.exe`: the control passes and
-  the plants are caught in it), and the slave's loader relocates it (`--mode load`: 6 hunks,
-  2,387,984 bytes).
+- `make release` at `f0af8cb`: `dist/UW-0.1-prealpha.lha`, 750,924 bytes, SHA-256
+  `ab13807d…77be63bfc`; the audit passes (10 members, no original block among 443,268,
+  forward or reversed). The release image strips to 2,413,768 bytes of hunk payload with
+  no symbol.
+- Real Installer 43 installs that archive in FS-UAE (`test_release_installer.py fresh
+  --archive`): the game files equal the pinned tree but for `UW.CFG`'s speech device, and
+  `data/Uw` equals the release image. That drawer, packed, is
+  `dist/UW-0.1-prealpha-preinstalled.lha` (303 files, the owner's test copy).
+- `UWInstallData` on the host and on the 68020 (`t-install-data`, `t-install-data-amiga`),
+  its plants and a planted speech-on helper caught; Installer 43 in every mode and its plant
+  (`t-release-installer`, `t-sab-release-installer`); the slaves' `smoke`, `boot` and `load`
+  and their plants (`t-whdload`, `t-sab-whdload`); the audit's plants (`t-sab-release`).
 
-Not yet (each waits for the pre-alpha's earlier items):
+Not yet:
 
-- the release image from a committed tree and the audit of the real archive
-  (`make release`, which refuses a dirty tree);
-- `test_whdload.py --mode run`: the game run live under the slave (open work, pre-alpha
-  item 2; the image itself plays live under `amiga/debug.sh`);
+- the release image on real hardware (the owner's A1200 with the preinstalled copy);
+- `test_whdload.py --mode run`: the game played under the slave;
 - the slave's memory: `CHIPMEMSIZE` and `FASTMEMSIZE` are PROVISIONAL until the MemFree
-  slave measures them ([whdload.md](whdload.md#memory));
-- the ReadMe's "What has been checked" states the pre-alpha's acceptance; it is true only
-  once the play test of item 1 holds.
+  slave measures them ([whdload.md](whdload.md#memory)).
 
 ## Pipeline
 
