@@ -172,24 +172,28 @@ void Input::end()
     ciaaBase = 0;
 }
 
-// Port 2's buttons 1 and 2. A digital joystick: fire on CIA-A PRA bit 7, the
-// second button on pin 9 (POTINP bit 14). A proportional one (rt_joystick)
-// has its pots on pins 5 and 9 and its buttons on pins 3 and 4, JOY1DAT bits
-// 9 and 1 (Hardware Manual table 8-1).
+// Port 2's buttons: a proportional joystick (rt_joystick, ANALOGJOYSTICK) has its
+// pots on pins 5 and 9 and its buttons on pins 3 and 4, JOY1DAT bits 9 and 1
+// (Hardware Manual table 8-1). Without it port 2 is not read: an empty port's
+// undriven lines read pressed on a real A1200 (owner, 2026-12-01: every timed
+// wait ended at once, clicks and keys were lost; a joystick plugged in cured
+// it; FS-UAE reads them released), and the release has no digital joystick.
+// Key-script steps (jf, jg) still press them.
 static uint8_t joystickButtons(uint16_t pins)
 {
     uint8_t script = scriptJoystick >> 4;
+    (void)pins;
     if (rt_joystick) {
         uint16_t joy = *joy1datPointer;
         return (uint8_t)((joy >> 9 & 1) | (joy & 2) | script);
     }
-    return (uint8_t)((*ciaapraPointer & 0x80 ? 0 : 1) | (pins & (1 << 14) ? 0 : 2) | script);
+    return script;
 }
 
 // JOY0DAT's counters are 8 bits and wrap: the delta is taken every field
 // (L80) and at each INT 33h request, so a frame gets the motion up to its
 // poll. Buttons: left CIA-A PRA bit 6, right and middle POTINP bits 10 and 8,
-// or'd with a digital stick's. The proportional stick's are the gameport's
+// or'd with key-script stick buttons. The proportional stick's are the gameport's
 // only: the game ors gameport and (swapped) mouse buttons, so a mouse copy
 // made each stick button both (user report, 0.92). A pot START discharges
 // the pins for a few lines, so with the proportional stick POTINP is the
@@ -213,14 +217,12 @@ void Input::sample()
     Enable();
 }
 
-// Digital joystick in port 2: JOY1DAT's directions (L78) press and release
-// the cursor keys, so they repeat and combine as the keys do.
+// Key-script directions (ju jd jl jr) press and release the cursor keys, so
+// they repeat and combine as the keys do. Port 2 itself is not read without
+// ANALOGJOYSTICK (joystickButtons).
 static void digitalJoystick()
 {
-    uint16_t joy = *joy1datPointer;
-    uint8_t right = joy >> 1 & 1, left = joy >> 9 & 1;
-    uint8_t now = (uint8_t)(((joy >> 8 ^ left) & 1) | ((joy ^ right) & 1) << 1 |
-                            left << 2 | right << 3) | (scriptJoystick & 15);
+    uint8_t now = (uint8_t)(scriptJoystick & 15);
     uint8_t changed = now ^ joystickDirections;
     joystickDirections = now;
     for (uint8_t d = 0; d < 4; ++d) {
