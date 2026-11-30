@@ -187,6 +187,9 @@ upstream (`up`), is this port's only (`uw`) or is a rename (`ren`).
 | `UW_SPEECH=N` sets the speech device on the run copy's `DATA/UW.CFG` (0 none) | `amiga/run.sh` | uw |
 | The mouse counters sampled only at the vertical blank, not at each INT 33h: UW halves each AX=0Bh reading toward zero (UW.EXE+20A98, `× 100 / [360h]`, 200), so 0- and 1-count readings at 77 calls a field lost slow moves; each call returns the last sample's button level and any press latched since (the owner's live play, 68030) | `src/platform/amiga/Input.cpp`, `Input.h` | uw |
 | DSP halt (D0h) after the block's end with its IRQ 7 raised and not yet taken leaves the line raised, as DOSBox-X removes only the pending events (DERIVED, the pinned `sblaster.cpp`); was a loud stop on Esc in the introduction's speech | `src/runtime/ports.c` | uw |
+| A milestone's speech device (`speech`, `reference/milestones.csv`): the run copy's `DATA\UW.CFG` line 2 rewritten (`pc_run.py --speech`, recorded in `clock-inputs.json`); the pinned installation untouched | `tools/{reference.py,pc_run.py}` | uw |
+| `UW_SPEECH`, the speech device on the copied install's `UW.CFG`, as `amiga/run.sh` sets it | `amiga/debug.sh` | uw |
+| INT 02h as the reference's vector, DOS's IRET at 0070:000E: no effect (m42-arrows, MEASURED) | `src/runtime/machine.c` (`rt_int_c`) | uw |
 
 Still WC2's facts in the imported code, re-derived in their step: the cost model's
 coefficients (`tools/cost_model.json`, S9f).

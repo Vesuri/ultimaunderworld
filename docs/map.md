@@ -3,7 +3,7 @@
 S7's findings (P2, gate 2): what UW.EXE and its drivers run, how they reach it, and what
 they touch. `make map` regenerates every generated piece (the annotations,
 [external surface](external-surface.md), [hot loops](hot-loops.md)); `make test-map` is
-gate 2 over the reference set (`reference host-*`: m00–m36 and m40, 38 traces) and then its plants.
+gate 2 over the reference set (`reference host-*`: m00–m36 and m40–m42, 40 traces) and then its plants.
 The overlay manager is in [vroomm](vroomm.md), the drivers in [drivers](drivers.md).
 
 ## Gate 2

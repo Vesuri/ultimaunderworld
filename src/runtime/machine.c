@@ -400,6 +400,11 @@ uint32_t rt_int_c(uint32_t d6, uint32_t ip)
         bench_service();
     }
     switch (vector) {
+    case 0x02:
+        /* The keyboard handler's INT 02h with Shift held (m42-arrows): the vector is
+         * DOS's IRET at 0070:000E, returning two instructions on with every register
+         * unchanged (MEASURED). */
+        break;
     case 0x10: rt_int10(); break;
     case 0x21: rt_int21(cs, (uint16_t)ip); break;
     case 0x16: rt_int16(); break;

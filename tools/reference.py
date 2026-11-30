@@ -12,7 +12,8 @@ horizontally, 1 vertically), buttons mb0..mb7 (docs/source-inventory.md). Snapsh
 the run ends at the last. A milestone whose `seed` names a save writer, or whose `after`
 chain has one, starts with that writer's kept saves in C:\\UW (tools/seeds.py); it runs
 after the writer when both are in one invocation, and the writer's saves are kept once
-its run passes.
+its run passes. A milestone's `speech`, when set, is the run copy's speech device
+(DATA\\UW.CFG; 0: none, the introduction's captions drawn instead).
 
 Checks per milestone:
 - the run reached its last snapshot (exit status 0);
@@ -145,6 +146,8 @@ def run(base: str, rows: dict[str, dict], name: str, pins: dict[str, str],
            '--exit-after', names[-1], '--keys', ','.join(keys(rows, name))]
     for path in saved:
         cmd += ['--seed', str(path)]
+    if m.get('speech'):
+        cmd += ['--speech', m['speech']]
     if COUNTS:
         cmd.append('--counts')
     if HOST:

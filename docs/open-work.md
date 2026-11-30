@@ -41,17 +41,20 @@ checks are green for the current inputs.
      found, which the playing image never makes: its good run waits in the title with no
      timeout (MEASURED, 18 minutes) and needs a new pass condition, such as the title drawn;
      the owner's live play (2026-11-30, 68030 production image, `amiga/run.sh`) found three
-     paths no reference run takes, each a loud stop: the left arrow under the 3D view
-     clicked (`dispatch: no translated entry at CS:IP 36DB:0339`, INFERRED an overlay
-     segment); speech off (`UW_SPEECH=0`), where the introduction's captions jump through
-     `jmp [4CF8h]` at UW.EXE+04E3D into the unrolled run +05079..+0529B at +050E2, one of
-     the three 21-byte block starts (+050CD, +050E2, +0519F) the reference never reached;
-     and Shift held while typing the name, where the keyboard handler's flag at DS:01E2h
-     makes it execute `int 2` (UW.EXE+208A8, INFERRED that Shift sets the flag). One
-     reference run with speech off, a capitalised name and the arrows clicked covers all
-     three. With speech off and no stop, the 68030 image still showed no captions under the
-     face (the owner's run, T): whether the original shows them with Sound Blaster music
-     and no speech is not measured either;
+     paths no reference run took, each a loud stop, and the reference now takes all three:
+     m41-captions (speech off, `UW_SPEECH=0`; the original draws the introduction's captions
+     with Sound Blaster music and no speech, MEASURED) brings +050E2 and +04F53, +04F68 and
+     +04FA7 into `jmp [4CF8h]`'s targets at UW.EXE+04E3D; m42-arrows (the name typed with
+     Shift held for its first letter, the arrows under the 3D view clicked) brings
+     UW.EXE+2EEA9, the stop's 36DB:0339, into `lcall [bx+0Eh]`'s at +1B936, and the keyboard
+     handler's `int 2` at UW.EXE+208A8 (AX=001Eh, Shift+A; DOS's IRET, every register
+     unchanged, MEASURED; not run without Shift in m04). On the 68060 production image the
+     Shift name and the three arrows play with no stop (MEASURED, `amiga/pc_profile.sh`),
+     but the speech-off introduction stops at 08B4:4692 (UW.EXE+04F92), another block start
+     no trace reached: `jmp [4CF8h]` takes its targets from two tables (69 block starts),
+     which the reference set reaches 30 of. Left: those targets from the tables, then the
+     owner's play of the three; and a 68030 run with speech off that showed neither captions
+     nor a stop (the owner's run of an earlier image, not explained);
   2. the release ([release](release.md), [whdload](whdload.md); the tooling is imported):
      the slave's run mode and Fast/Chip measured with MemFree (both
      PROVISIONAL in `whdload/UwSlave.s`), the ReadMe's "What has been checked" true after

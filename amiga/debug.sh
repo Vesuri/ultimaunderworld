@@ -6,6 +6,7 @@
 # development model.
 # UW_WORKBENCH=1: started from its icon by Workbench (SYS:WBStartup), tool
 # types from UW_TOOLTYPES (words), instead of UW_ARGS from the Shell.
+# UW_SPEECH: the speech device (amiga/run.sh).
 # UW_INPUT: the Shell start's input (redirected from S:swotl-input), e.g. the
 # line a ReadArgs `?` prompt reads.
 # Without a fixture: interactive gdb; `continue` runs the program.
@@ -53,6 +54,10 @@ cp -f "${3:-out/Uw.exe}" "$GAME/Uw" || exit 1
 # the pinned install (tmp/dos/installed/UW, make dos-install), the runtime's file root
 # (dos.c), writable (MODE_OLDFILE opens read-write).
 rsync -a ../tmp/dos/installed/UW/ "$GAME/" && chmod -R u+w "$GAME"
+# UW_SPEECH=0: the speech device on UW.CFG's second line, as amiga/run.sh sets it.
+if [ -n "${UW_SPEECH:-}" ]; then
+  sed -i '' "2s/^-*[0-9]*/$UW_SPEECH/" "$GAME/DATA/UW.CFG"
+fi
 rm -f "$RUN"/state/*.uss
 
 fsuae_claim_port || exit 1

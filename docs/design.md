@@ -23,7 +23,7 @@ proposal, it is a default to put to the owner, not a decision.
 | Speed bar | Set after the first profile of the translated build on the target (plan S9) (owner, 2026-11-19, decision 2) |
 | Copy protection | Open; no string in `UW.EXE` points to any, but the game's text is compressed, so the reference settles it (open work S5) |
 | Reference machine | The pinned DOSBox-X, 386 normal core, `cycles=fixed 12000` set once before any visit-count input, 640 KiB plus EMS, XMS only if the game needs it, Sound Blaster and a mouse (owner, 2026-11-19; shared `reference/dos-reference.md`). If the game needs XMS or cannot run in this shape, that comes back to the owner |
-| Reference set | m00–m36 and m40 for now (owner, 2026-11-21): the route down to level 2 (m37–m39) is rebuilt later, after the player's hit points no longer run out on it ([open work](open-work.md)) |
+| Reference set | m00–m36 and m40 for now (owner, 2026-11-21), with m41 and m42 for the paths of the owner's live play (owner, 2026-11-30): the route down to level 2 (m37–m39) is rebuilt later, after the player's hit points no longer run out on it ([open work](open-work.md)) |
 
 ## Faithfulness boundary
 

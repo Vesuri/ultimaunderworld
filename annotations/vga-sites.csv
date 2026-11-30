@@ -60,6 +60,34 @@ UW.EXE,0x04101,read8 write8,MEASURED: the corpus vga.csv
 UW.EXE,0x04107,read8 write8,MEASURED: the corpus vga.csv
 UW.EXE,0x0414d,read8 write8,MEASURED: the corpus vga.csv
 UW.EXE,0x04298,read8,MEASURED: the corpus vga.csv
+UW.EXE,0x04f61,write8,MEASURED: the corpus vga.csv
+UW.EXE,0x04f67,write8,MEASURED: the corpus vga.csv
+UW.EXE,0x04f76,write8,MEASURED: the corpus vga.csv
+UW.EXE,0x04f7c,write8,MEASURED: the corpus vga.csv
+UW.EXE,0x04f8b,write8,MEASURED: the corpus vga.csv
+UW.EXE,0x04f91,write8,MEASURED: the corpus vga.csv
+UW.EXE,0x04fa0,write8,MEASURED: the corpus vga.csv
+UW.EXE,0x04fa6,write8,MEASURED: the corpus vga.csv
+UW.EXE,0x04fb5,write8,MEASURED: the corpus vga.csv
+UW.EXE,0x04fbb,write8,MEASURED: the corpus vga.csv
+UW.EXE,0x04fca,write8,MEASURED: the corpus vga.csv
+UW.EXE,0x04fd0,write8,MEASURED: the corpus vga.csv
+UW.EXE,0x04fdf,write8,MEASURED: the corpus vga.csv
+UW.EXE,0x04fe5,write8,MEASURED: the corpus vga.csv
+UW.EXE,0x04ff4,write8,MEASURED: the corpus vga.csv
+UW.EXE,0x04ffa,write8,MEASURED: the corpus vga.csv
+UW.EXE,0x05009,write8,MEASURED: the corpus vga.csv
+UW.EXE,0x0500f,write8,MEASURED: the corpus vga.csv
+UW.EXE,0x0501e,write8,MEASURED: the corpus vga.csv
+UW.EXE,0x05024,write8,MEASURED: the corpus vga.csv
+UW.EXE,0x05033,write8,MEASURED: the corpus vga.csv
+UW.EXE,0x05039,write8,MEASURED: the corpus vga.csv
+UW.EXE,0x05048,write8,MEASURED: the corpus vga.csv
+UW.EXE,0x0504e,write8,MEASURED: the corpus vga.csv
+UW.EXE,0x0505d,write8,MEASURED: the corpus vga.csv
+UW.EXE,0x05063,write8,MEASURED: the corpus vga.csv
+UW.EXE,0x05072,write8,MEASURED: the corpus vga.csv
+UW.EXE,0x05078,write8,MEASURED: the corpus vga.csv
 UW.EXE,0x05087,write8,MEASURED: the corpus vga.csv
 UW.EXE,0x0508d,write8,MEASURED: the corpus vga.csv
 UW.EXE,0x0509c,write8,MEASURED: the corpus vga.csv

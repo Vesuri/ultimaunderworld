@@ -84,6 +84,8 @@ def main() -> int:
                         help='MODULE+HEX:N=name,...: log entry ms and N far-call stack words')
     parser.add_argument('--sound', choices=['sb', 'adlib'], default='sb')
     parser.add_argument('--set', action='append', default=[], help='extra DOSBox-X setting')
+    parser.add_argument('--speech', type=int, default=None,
+                        help="the run copy's speech device (DATA\\UW.CFG line 2; 0: none, the captions)")
     parser.add_argument('--seed', action='append', default=[], type=Path,
                         help='a pinned save directory placed in C:\\UW before the run (tools/seeds.py)')
     args = parser.parse_args()
@@ -92,6 +94,13 @@ def main() -> int:
     run = new_run('pc', args.name)
     shutil.copytree(pinned_tree(args.sound), run / 'c/UW', copy_function=shutil.copy2)
     seeds.place(args.seed, run / 'c/UW')
+    if args.speech is not None:
+        cfg = run / 'c/UW/DATA/UW.CFG'
+        lines = cfg.read_bytes().split(b'\r\n')
+        if not lines[1].endswith(b' speech'):
+            raise SystemExit(f'{cfg}: line 2 is not the speech device')
+        lines[1] = b' '.join([str(args.speech).encode()] + lines[1].split(b' ')[1:])
+        cfg.write_bytes(b'\r\n'.join(lines))
     (run / 'trace').mkdir()
     env = {k: v for k, v in os.environ.items() if not k.startswith('UW_')}
     env.update(SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy', UW_TRACE='1',
@@ -138,7 +147,8 @@ def main() -> int:
     command += ['-c', 'exit']
     (run / 'clock-inputs.json').write_text(json.dumps({
         'dos_date': '1992-04-01', 'basis': 'tools/patches/dosbox-x-uw-date.patch',
-        'bios_ticks': args.bios_ticks, 'machine': machine + args.set}, indent=2) + '\n')
+        'bios_ticks': args.bios_ticks, 'machine': machine + args.set,
+        'speech': args.speech}, indent=2) + '\n')
     deadline = args.deadline or args.time_limit * 3 + 60
     with open(run / 'stdout.txt', 'w') as out:
         proc = subprocess.Popen(command, cwd=run, env=env, stdout=out, stderr=subprocess.STDOUT)
