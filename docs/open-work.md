@@ -52,10 +52,9 @@ checks are green for the current inputs.
      Shift name and the three arrows play with no stop, and the speech-off introduction
      draws its captions with no stop for 4,665 fields (MEASURED, `amiga/pc_profile.sh`), its
      two jumps through `[4CF8h]` taking every block start of their tables (53 and 16,
-     DERIVED in `annotations/code-vars.csv`; the reference set traces 30). Left: the
-     owner's play of the three on the 68030 image; and the owner's earlier 68030 run with
-     speech off that showed neither captions nor a stop (an image before these targets, not
-     explained);
+     DERIVED in `annotations/code-vars.csv`; the reference set traces 30); the owner's live
+     play on the 68030 image (2026-11-30, `amiga/run.sh`, `UW_SPEECH=0`) has the captions,
+     the Shift name and the arrows with no stop;
   2. the release ([release](release.md), [whdload](whdload.md); the tooling is imported):
      the slave's run mode and Fast/Chip measured with MemFree (both
      PROVISIONAL in `whdload/UwSlave.s`), the ReadMe's "What has been checked" true after
