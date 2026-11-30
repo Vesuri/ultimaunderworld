@@ -136,8 +136,6 @@ volatile uint8_t rt_present_due;
 volatile uint32_t rt_fields;
 uint8_t rt_frame_cap;
 static uint32_t frame_field;     /* rt_fields when the last poll returned */
-#define UNFLIPPED_FIELDS 10
-static uint32_t unflipped_field; /* rt_fields at the last present without a page flip */
 #define PUBLISHED_FIELDS 50
 static uint32_t publish_field;   /* rt_fields at the last publication (rt_video_publish) */
 static uint8_t dac_index, dac_component;  /* rt_dac_out, rt_dac_in */
@@ -258,6 +256,18 @@ static int framed(void)
     return polled && rt_irq0_runs + rt_irq0_bios - poll_irq0 < 1193182u / rt_pit_divisor;
 }
 
+/* UW: no driver calls publish; a screen drawn or faded without a page flip
+ * (rt_video_start) is shown at the game's mouse poll after a vertical blank
+ * (rt_video_frame), or as it stands at a vertical blank after a field with
+ * no poll, unless the game's per-frame call
+ * (annotations/frame-calls.csv) published within PUBLISHED_FIELDS: then its
+ * frames are the presents. */
+static int unflipped(void)
+{
+    return rd8(BDA_MODE) == 0x13 && rt_vga_planes && (rt_vga_dirty || dac_changed) &&
+           rt_vga_displayable() && rt_fields - publish_field >= PUBLISHED_FIELDS;
+}
+
 /* After a vertical blank, at a poll point (rt_present_due 1) or in the field
  * task: the platform's own work once, then the frame if published, the main
  * thread is outside the driver and the display path, and (while frames end
@@ -268,16 +278,8 @@ void rt_video_refresh(void)
     rt_present_due = 2;
     if (published && !rt_vdrv_depth && !busy && (ready || !framed())) {
         present();
-    } else if (!busy && rd8(BDA_MODE) == 0x13 && rt_vga_planes && (rt_vga_dirty || dac_changed) &&
-               rt_vga_displayable() && rt_fields - unflipped_field >= UNFLIPPED_FIELDS &&
-               rt_fields - publish_field >= PUBLISHED_FIELDS) {
-        /* UW: no driver calls publish; a screen drawn or faded without a page
-         * flip (rt_video_start) is shown as it stands, at most every
-         * UNFLIPPED_FIELDS fields (the whole page's conversion each time),
-         * unless the game's per-frame call (annotations/frame-calls.csv)
-         * published within PUBLISHED_FIELDS: then its frames are the
-         * presents. */
-        unflipped_field = rt_fields;
+    } else if (!busy && unflipped() && rt_fields - frame_field >= 2) {
+        /* No poll for a whole field (a fade, a load): shown as it stands. */
         present();
     }
 }
@@ -324,6 +326,10 @@ void rt_video_frame(void)
         } else {
             ready = 1;
         }
+        set_busy(0);
+    } else if (rt_present_due && !rt_vdrv_depth && unflipped()) {
+        set_busy(1);
+        present();
         set_busy(0);
     }
     frame_field = rt_fields;
