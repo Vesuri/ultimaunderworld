@@ -20,7 +20,7 @@ proposal, it is a default to put to the owner, not a decision.
 | Amiga CPU | A 68030 minimum, a 68040 recommended (owner, 2026-11-19, decision 2). The [feasibility](feasibility.md) estimates put a straight translation of the turning 3D view at about 550 ms a frame on a 50 MHz 68030 and 180–325 ms on a 68040, against 53 ms on the reference machine (DERIVED), so the speed work carries this choice |
 | Chipset | AGA (owner, 2026-11-19, decision 2): the game draws 256-colour VGA |
 | Memory | 8 MB Fast RAM (owner, 2026-11-19, decision 2). The original uses 530 KiB conventional and 1,072 KiB of EMS and makes no XMS call ([feasibility](feasibility.md)) |
-| Speech in 0.1 | Not played yet (S11e, a later release); the installer writes `DATA/UW.CFG` with no speech device, so the introduction draws its captions (owner, 2026-11-30); [release](release.md) |
+| Speech in 0.1 | The Amiga plays it since S11e (2026-12-01, after the decision); the installer writes `DATA/UW.CFG` with no speech device, so the introduction draws its captions (owner, 2026-11-30); [release](release.md) |
 | Sound | The Sound Blaster driver's FM music and digitized sound, re-hosted on Paula (owner, 2026-11-19, decision 2). The release also has drivers for PC speaker, Tandy, AdLib, Sound Blaster Pro, Pro Audio Spectrum and MT-32 ([source inventory](source-inventory.md)); no donor covers MT-32 |
 | Speed bar | Set after the first profile of the translated build on the target (plan S9) (owner, 2026-11-19, decision 2) |
 | Copy protection | Open; no string in `UW.EXE` points to any, but the game's text is compressed, so the reference settles it (open work S5) |

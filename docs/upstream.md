@@ -70,7 +70,6 @@ S4: every one fails before it, for the reason given). Each enters `make test` an
 | `test_undefined_flags` | a row of UW's own in `undefined-flags.csv`: masks come from host lockstep against the reference at an INT site (WC2's row is gone, the file is header only) | S9a |
 | `test_profile_tools` | generated guest call targets | S9e |
 | `test_audio`, `test_fm_effect_asm` | Their Finest Hour's samples and SWOTL's effect capture | S11d |
-| `test_display_palette` | its C++ extract does not compile (`Pointer` undeclared; so in SWOTL `658fc60` too): an upstream fix | S11a |
 | `test_joystick_cli`, `test_joystick_recorder` | WC2's joystick recorder in its `pc_run.py` and SWOTL's trace patch source; this game's input is the mouse and keyboard; it polls the game port once at start-up (S7, [map](map.md)) and the reference fits no joystick | S10, if a reference fits one |
 | 20 `m68k_sabotage` plants: the 2 mov-run and 9 cell-cache plants on the `walk` corpus, and on the `program` corpus the 5 CS-store and segment-load cell-cache plants, `BP mirror store dropped across an exit`, the 2 outline plants and `copy exit enters no leader` | their target is not in UW's program: SWOTL's cached walk and its cell cache (UW's scaler is the exact cell walk, with its own `program` plants), no BP-range copy, no outline row; they leave the program text unchanged and print `deferred` (MEASURED, S8) | when a target appears |
 
@@ -201,6 +200,9 @@ upstream (`up`), is this port's only (`uw`) or is a rename (`ren`).
 | DAC port writes reach the platform only when they change an entry (Wing Commander 2 `8bd3dd4`); UW's unflipped presents follow `dac_changed`, so a rewrite no longer presents either; its check and two plants in `tests/test_display_queue.py`, whose stale `publish_field` plant is fixed | `src/runtime/video.c`, `tests/test_display_queue.py` | up |
 | `tests/test_amiga_input.py` on UW's input: two IRQ 1s for an E0 key in the sync build, sampling at the vertical blank only, the click latch, port 2 unread without `ANALOGJOYSTICK` and the key-script stick; plants re-pointed, one dropped (`potButtons` and POTINP read the same pins now) | `tests/test_amiga_input.py` | uw |
 | The release tests run SetPatch first, as a real installation does; `test_whdload.py`'s 68030/040/060 setups are AmigaXDev's shared presets (X-Wing `044cb48`) | `tools/test_whdload.py`, `tools/test_release_installer.py` | up |
+| Speech on Paula (S11e): each DSP block converted to signed samples in one of two 64 KiB Chip blocks (`Audio.cpp`, reserved before the FM pool), played on voice 3 by WC2's `sb_play.c` (from X-Wing `baea334`, with WC2's follow-on queue) at volume 64 while the DSP speaker is on (`rt_sb_speaker`); a block from the EMS page frame copied in first (X-Wing `d4c6f34`); D0h holds the voice (`sb_pause`); `FM_RESERVE` in `fm_paula` from WC2 `ed84ff7`; `tests/test_sb_play.py` (12 plants), `tests/amiga_speech.py` (`make test-amiga-speech`) | `src/platform/amiga/Audio.cpp`, `amiga_platform.c`, `fm_paula.{c,h}`, `sb_play.{c,h}`, `amiga/Makefile`, `src/runtime/ports.c`, `runtime.h`, `tests/test_sb_play.py`, `tests/amiga_speech.py` | up |
+| `test_display_palette` compiles UW's display methods: a no-pointer `Pointer` stub, methods found by name and parenthesis (Secret Weapons of the Luftwaffe `2389782`) | `tests/test_display_palette.py` | up |
+| `make amiga-play` (S11f): `amiga/run.sh` in a window | `Makefile` | uw |
 
 Still WC2's facts in the imported code, re-derived in their step: the cost model's
 coefficients (`tools/cost_model.json`, S9f).
@@ -228,4 +230,6 @@ taken:
 | X-Wing | `f7219dc` | SWOTL's compute-row oracle and contract checks | Speed, with the first native routine |
 | X-Wing, WC2 | `2bf1fe4`, `bda532a`, `eecf1ba`, `02626ad`, `1059c5d`, `abd972c`, `845f18a`, `00e1c1c`, `1c573b6` | their games' natives and WC1 cross-references | not applicable |
 | WC2 | `d7904b6`, X-Wing `506a018` | the EMS guard's inline hit; the ES guard's cache hit | measured dead ends there |
-| WC2 | `3d6f0dc`, `8d76536`, `26a9d95` | speech on Paula (X-Wing's `sb_play.c`), effects prerendered at sound init | S11 |
+| WC2, X-Wing | `3d6f0dc`, `baea334`, `d4c6f34` | speech on Paula, a block from the EMS frame | taken (S11e) |
+| WC2 | `ed84ff7`, `8d76536`, `26a9d95`, `6f7d43e` | FM effects captured, prerendered at sound init and played (D13 there) | S11d, an owner decision |
+| X-Wing | `palette_copper.c` | the copper palette rebuilt for changed entries only | not committed there yet |

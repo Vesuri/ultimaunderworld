@@ -44,6 +44,8 @@ help:
 	@echo 'make host           the host image for Unicorn 68020: build/host/uw.elf'
 	@echo 'make test-host      gate 5: host lockstep m01-m05 against the host references, and its plants'
 	@echo 'make amiga          the Amiga image amiga/out/Uw.exe; make smoke boots and quits it'
+	@echo 'make amiga-play     play it in an FS-UAE window (AMIGA_CPU=68040, UW_SPEECH=0)'
+	@echo 'make test-amiga-speech  the introduction'"'"'s speech on Paula, 68030 preset'
 	@echo 'make status         every check (tests/checks.csv): green, red, stale or never'
 	@echo 'make check-run      run what is not green and store it (TIER=, NAMES=, FRESH=1)'
 	@echo 'make check-audit    re-run stamped green checks from scratch (SAMPLE=3)'
@@ -154,7 +156,7 @@ t-sab-image-proof:
 	$(call RUN,sabotage-image-proof,python3 tests/test_image_proof.py)
 
 # --- The translator, its tests and the builds (Wing Commander 2 bd4f356, docs/upstream.md) ---
-.PHONY: gen gen-check lint test test-sabotage host amiga smoke size
+.PHONY: gen gen-check lint test test-sabotage host amiga smoke size test-amiga-speech amiga-play
 
 PYTHON ?= python3
 gen:
@@ -176,7 +178,7 @@ UNIT_TESTS = test_align test_align_convergence test_amiga_input test_block_bound
 	test_m68k_assembly test_next_branch test_oracle_boundary test_oracle_exception_writes \
 	test_reglive test_rep_lowering test_rep_replay test_replay_chords test_replay_events \
 	test_replay_run_isolation test_smc_flow test_sync_set test_irq_footprint test_vga_rows \
-	test_irq_ring
+	test_irq_ring test_display_palette test_sb_play
 # The differential corpora: "forms" and "blocks" come from the game's code (S8: UW.EXE and
 # both drivers in scope); "space" and "boundary" are synthetic.
 X86_SHARDS = forms.0/8 forms.1/8 forms.2/8 forms.3/8 forms.4/8 forms.5/8 forms.6/8 forms.7/8 \
@@ -193,7 +195,8 @@ test: gen-check build/host/uw.elf
 	@$(MAKE) -s -k -j$(JOBS) $(TESTS)
 
 SAB_TESTS = t-sab-x86 t-sab-m68k t-sab-host-smoke t-sab-smoke t-sab-irq t-sab-vga-rows \
-	t-sab-irq-ring t-sab-amiga-input t-sab-display-queue
+	t-sab-irq-ring t-sab-amiga-input t-sab-display-queue \
+	t-sab-display-palette t-sab-sb-play
 # One at a time: the x86 and 68020 plants each run UW_JOBS processes themselves.
 test-sabotage: gen-check build/host/uw.elf
 	@$(MAKE) -s -k $(SAB_TESTS)
@@ -232,6 +235,10 @@ t-sab-amiga-input:
 	$(call RUN,sabotage-amiga-input,$(PYTHON) tests/test_amiga_input.py --sabotage)
 t-sab-display-queue:
 	$(call RUN,sabotage-display-queue,$(PYTHON) tests/test_display_queue.py --sabotage)
+t-sab-display-palette:
+	$(call RUN,sabotage-display-palette,$(PYTHON) tests/test_display_palette.py --sabotage)
+t-sab-sb-play:
+	$(call RUN,sabotage-sb-play,$(PYTHON) tests/test_sb_play.py --sabotage)
 
 # Gate 5 (S9a): host lockstep against the synced host references (tools/reference.py --host,
 # recorded once with the poll points of tests/sync-set.csv), one run per milestone, in
@@ -285,6 +292,17 @@ amiga: gen-check
 GATE_LAUNCH = $(PYTHON) "$(CURDIR)/tools/gate_launch.py"
 smoke: amiga
 	@$(ENV) $(NICE) $(GATE_LAUNCH) amiga/debug.sh "" "$(CURDIR)/amiga/diag_smoke.gdb" | grep '^UW_SMOKE_OK'
+
+# Play the port in an FS-UAE window (S11f): the production image on the pinned install, at
+# normal priority (interactive play); AMIGA_CPU=68030/68040/68060 picks the shared preset,
+# UW_SPEECH=0 turns the speech off, UW_ARGS passes the program's arguments (amiga/run.sh).
+amiga-play: amiga
+	@$(ENV) amiga/run.sh
+
+# The introduction's speech on Paula (S11e): the production image on the 68030 preset into
+# the narration, every DSP block played, its samples in Chip, the speaker on.
+test-amiga-speech: amiga
+	@$(ENV) $(NICE) $(PYTHON) tests/amiga_speech.py
 
 size: amiga
 	@$(PYTHON) tools/hunk_size.py amiga/out/Uw.exe

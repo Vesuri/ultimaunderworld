@@ -156,6 +156,7 @@ static uint8_t dsp_command, dsp_args, dsp_arg[2];   /* a command awaiting argume
  * host-m01-title). */
 static uint32_t dsp_rate = 22050;
 uint8_t rt_sb_playing;      /* a block started and its IRQ 7 not yet taken (machine.c) */
+uint8_t rt_sb_speaker;      /* D1h on, D3h off; off at reset (Paula speech volume) */
 
 /* 8237 channel 1: base address and count (lo, hi through the flip-flop),
  * page (83h), mode (0Bh), single mask (0Ah; masked at reset). */
@@ -211,6 +212,7 @@ static void dsp_out(uint16_t port, uint8_t v)
             dsp_reset = 0;
             dsp_ready = 1;
             dsp_rate = 22050;
+            rt_sb_speaker = 0;
         } else {
             rt_stop("DSP reset sequence", v, dsp_reset);
         }
@@ -231,8 +233,8 @@ static void dsp_out(uint16_t port, uint8_t v)
     switch (v) {
     case 0x40: dsp_command = v; dsp_args = 1; return;    /* time constant */
     case 0x14: dsp_command = v; dsp_args = 2; return;    /* 8-bit single-cycle DMA output */
-    case 0xd1: return;                                   /* speaker on */
-    case 0xd3: return;                                   /* UW: speaker off */
+    case 0xd1: rt_sb_speaker = 1; return;                /* speaker on */
+    case 0xd3: rt_sb_speaker = 0; return;                /* UW: speaker off */
     case 0xd0:          /* UW: halt DMA (DOSBox-X sblaster.cpp: MODE_DMA_PAUSE, the block's
                          * end event removed, no IRQ 7); SBDIG.ADV +01AA halts a playing
                          * block before the next 40h and 14h (MEASURED: host-m02-menu

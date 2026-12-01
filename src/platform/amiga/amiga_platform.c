@@ -423,7 +423,7 @@ static void cia_load(uint32_t divisor)
  * leaves IRQ 7 unmasked, as cia_tick runs IRQ0's) and no vertical blank is
  * owed (vblank_owed), else retries after SB_RETRY
  * E-clocks (about 1 ms) until it is taken or a 22Eh read lowers it; the sync
- * bench posts vector 0Fh for the next poll point. No sound yet (open-work 19). */
+ * bench posts vector 0Fh for the next poll point. The samples play on Paula (plat_sb_block, sb_play.c). */
 #ifndef UW_RELEASE
 /* Diagnostic PC sampler (argument or tool type PCPROF=N, pc_sampler.s): a
  * CIA-B interrupt with a jittered period samples the interrupted PC from the
@@ -653,9 +653,12 @@ uint8_t plat_dsp_status(uint32_t port, uint32_t value)
 #endif
 }
 
-/* A DSP block is timed silently and ends with IRQ 7 (sb_timer); speech on
- * Paula is open-work 19. The diagnostic replay checks the block against the
+/* A DSP block plays on Paula from the next field (Audio.cpp, sb_play.c) and
+ * ends with IRQ 7 at length / rate on the block timer (sb_timer), not at the
+ * player's fields. The diagnostic replay checks the block against the
  * reference's and replays its IRQ 7. */
+extern void amiga_audio_sb_block(uint32_t linear, uint32_t length, uint32_t rate);
+extern void amiga_audio_sb_halt(void);
 void plat_sb_block(uint32_t linear, uint32_t length, uint32_t rate)
 {
 #ifdef UW_REPLAY
@@ -664,6 +667,7 @@ void plat_sb_block(uint32_t linear, uint32_t length, uint32_t rate)
     if (sb_bit < 0 || rate == 0) {
         rt_stop("Sound Blaster block without the CIA-B block timer (linear, length)", linear, length);
     }
+    amiga_audio_sb_block(linear, length, rate);
     /* E-clocks per byte in 24.8: rate >= 3906 Hz (time constant 0) keeps
      * length (<= 65536) times it inside 32 bits */
     uint32_t eclock = amiga_ntsc ? 715909u : 709379u;
@@ -685,6 +689,7 @@ void plat_sb_block(uint32_t linear, uint32_t length, uint32_t rate)
 void plat_sb_halt(void)
 {
 #ifndef UW_REPLAY
+    amiga_audio_sb_halt();
     if (sb_bit >= 0) {
         Disable();
         volatile UBYTE *cr = sb_bit == CIAICRB_TA ? &CIAB->ciacra : &CIAB->ciacrb;

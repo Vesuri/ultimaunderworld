@@ -49,6 +49,12 @@ static void Enable() {}
 static void amiga_display_queued(uint32_t) {}
 static void c2p(const void*, int, int, int, int, BitMap*) { assert(false); }
 static const unsigned SCREEN_HEIGHT = 200, SCREEN_WIDTH = 320;
+// No pointer (Secret Weapons of the Luftwaffe 2389782): nothing to present, no
+// stolen colour.
+struct Pointer {
+    static void present(uint16_t) {}
+    static int16_t stolen(uint16_t) { return -1; }
+};
 '''
 DECL = r'''
 struct Uw {
@@ -120,8 +126,8 @@ int main() {
 
 def run(source, good):
     state = body(source, 'struct DisplayState {') + ';'
-    names = ['uint32_t Uw::buildPalette', 'uint16_t Uw::beginDisplayUpdate',
-             'void Uw::setPalette', 'void Uw::finishDisplayUpdate']
+    names = ['uint32_t Uw::buildPalette(', 'uint16_t Uw::beginDisplayUpdate(',
+             'void Uw::setPalette(', 'void Uw::finishDisplayUpdate(']
     code = PRELUDE + state + DECL + '\n'.join(body(source, n) for n in names) + HARNESS
     with tempfile.TemporaryDirectory(prefix='display-palette-', dir=ROOT / 'tmp') as name:
         p = Path(name)

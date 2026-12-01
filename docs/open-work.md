@@ -28,8 +28,8 @@ checks are green for the current inputs.
      handler's key state at UW.EXE+1DC39 not in `irq-sync.csv`; a new row re-records every
      host reference), m12 and later. The introduction opens on black pages under the
      narration in the reference too (its first snapshot, during CS000.N01, has both pages
-     zero; N02 opens 3,985 timer ticks after N01), and on the Amiga, with no digital speech
-     yet (S11e), that stretch is silent: the 68060 production image's first picture comes
+     zero; N02 opens 3,985 timer ticks after N01), and on the Amiga (measured before S11e,
+     when that stretch was silent) the 68060 production image's first picture comes
      1,200–1,350 fields after the click on Introduction, and its frame 4,050 fields after
      the click equals the reference's m16 VRAM pixel for pixel (MEASURED). Host lockstep
      passes to m16-cutscene (a host reference recorded 2026-11-27, not yet in
@@ -131,13 +131,25 @@ checks are green for the current inputs.
 
   Acceptance: gate 6: every milestone in lockstep, the plants fail.
 
-- **S11.** P6b, the Amiga platform (from S9, beside S10): AGA through c2p with dirty rows
-  from guest stores in the driver-call brackets and presentation at the game's last
-  per-frame call; the mouse at the reference's mickey ratio, the pointer as a sprite where
-  the cursor allows, the keyboard map; music through the FM re-hoster, effects prerendered
-  from the driver's writes, digital sound through the DSP/DMA model to Paula, `fm_check`
-  against Nuked OPL; `test_display_palette`, `test_audio` and `test_fm_effect_asm` for
-  this game.
+- **S11.** P6b, the Amiga platform (from S9, beside S10). Done: S11a's display (AGA through
+  c2p, the changed groups presented, `test_display_palette` green), S11b's mouse and
+  keyboard, S11e's digital sound through the DSP/DMA model to Paula (`sb_play.c`; `make
+  test-amiga-speech`: 23 blocks of the introduction's narration timed and played on the
+  68030 preset, MEASURED), S11f's `make amiga-play`. Left, in order:
+  1. S11c: `fm_check` against Nuked OPL on UW's music. No reference has an OPL log:
+     `dosbox-x-uw-sound.patch` logs ports 388h/389h only, and SBFM.ADV writes the card's
+     228h/229h (MEASURED: every host reference's `opl.csv` is its header alone). The patch
+     logs those too, the reference emulator is rebuilt, and OPL logs are recorded for the
+     menu, the first level and the cutscene; then the `t-fm-paula` gates as WC2's.
+  2. S11d: the game's effects are FM, AIL notes with `SOUNDS.DAT`'s timbres through
+     SBFM.ADV (MEASURED: no DSP block in the reference after the driver's two detection
+     blocks through m15, 58 in m16's cutscene). The live re-hoster plays them now. As in
+     WC2 (`fbc8b5f`): find the effect start in UW.EXE, capture each effect's OPL writes and
+     price the live re-hoster with `fm_check`; prerendering them (WC2's D13) needs
+     observe-only HLE rows at the capture point and the effect start, an owner decision;
+     then `test_audio` and `test_fm_effect_asm` for this game.
+  3. Speech in the release: the installer still writes no speech device (owner,
+     2026-11-30); turning it on is the owner's call now that the Amiga plays it.
 
   Acceptance: playbook §11's display, input and audio contracts on the target.
 
