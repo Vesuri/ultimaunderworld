@@ -68,11 +68,13 @@ checks are green for the current inputs.
 - **Speed** (paused by the owner 2026-11-30 for the pre-alpha; the steps the owner
   approved): the PC sampler, interleaved planes, cell-wide VGA writes, the 3D view presented
   at its copy's return with the frame cap off, presents of the changed groups only, the
-  inline single-plane VGA byte stores and the cell walks' call copies with no flags stored
-  are done (cycle-exact 68030, 520 fields of turning: 96–98 3D frames copied against 75–76
-  before the call copies, two interleaved pairs, MEASURED). Left, largest first: the inline
-  store at the 3D view's copy (UW.EXE+014EC's MOVSB cells, 20.5% of samples before the call
-  copies) and the walk's per-cell decode (8.4%); the EMS page copies (4.5%).
+  inline single-plane VGA byte stores, the cell walks' call copies with no flags stored and
+  the 3D view's row copy as one strided run per call (`smc.vga_run`: UW.EXE+014EC's
+  `movsb; add si,3` pairs matched by one long each, the store conditions tested once) are
+  done (cycle-exact 68030, two 500-field windows of turning right: 143 and 159 3D frames
+  copied against 81 and 89 without the run, run side by side; three runs with it within
+  1 frame, MEASURED). Left: the EMS page copies (4.5% of samples before the run); a new
+  profile orders the rest (item 1 below).
   X-Wing's EMS store layout does not fit (owner's condition, 2026-11-29): the game maps 7
   pages per 3D frame with INT 67h AX=4402h and 4403h, frame pages 0 and 1 never remapped,
   page 2 among logical pages 4, 7 and 6 and page 3 among 13h, 10h and 0Dh, so the two

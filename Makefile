@@ -247,7 +247,7 @@ t-sab-sb-play:
 HOST_MILESTONES = m01-title m02-menu m03-chargen m04-character m05-level1 m06-options m07-save \
 	m08-load m09-turn
 HOST_PLANTS_m01-title = irq-save,dead-rmw,irq-footprint,irq-sync,irq-bounds,irq-far,present-rect
-HOST_PLANTS_m05-level1 = irq-stale,present-cell,vga-inline
+HOST_PLANTS_m05-level1 = irq-stale,present-cell,vga-inline,vga-run
 HOST_PLANTS_m07-save = write
 t-host-%:
 	$(call RUN,host-$*,$(PYTHON) tests/host_run.py --milestone $*)

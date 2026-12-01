@@ -1649,7 +1649,16 @@ class Program:
         if region in self.walk_reads:
             copies.append((f"{wl}_call", self.walk_exit_live(region)))
         lines = []
+        codes = [image.form_bytes(f, u.module.data) for f in forms]
+        adds = [c[2] + 1 for f, c in zip(forms, codes)
+                if len(c) == 3 and c[:2] == b"\x83\xc6" and not image.form_operands(f)]
+        vga = any(m == mod and lo <= o <= hi for m, o in self.vga_sites)
         for label, live in copies:
+            # UW (speed): movsb; add si,n pairs as one strided copy to a VGA plane
+            # where no flag is live (smc.vga_run)
+            run = adds[0] if vga and b"\xa4" in codes and len(adds) == 1 and not live else 0
+            if run:
+                stats["VGA strided run"] += 1
             out = []
             for k, form in enumerate(forms):
                 code = image.form_bytes(form, u.module.data)
@@ -1674,7 +1683,7 @@ class Program:
                 stats.update(lw.stats)
                 out.append((code, [p for p in range(len(code)) if p not in hole], (lw.out, lw.cold), ops))
             stats["self-modified cell walk"] += 1
-            lines += smc.cells(label, cs_expr(u.segment(lo)), u.ip_of(lo), u.ip_of(hi), out, state=wl)
+            lines += smc.cells(label, cs_expr(u.segment(lo)), u.ip_of(lo), u.ip_of(hi), out, state=wl, run=run)
         return lines
 
     def stub_cells_text(self, stats: Counter) -> list[str]:

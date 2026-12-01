@@ -372,8 +372,50 @@ def exact(label: str, cs: str, first_ip: int, last_ip: int, forms: list[str],
 
 
 # -- UW (S8): the exact walk over a region's listed cells --------------------------
+def vga_run(label: str, cs: str, first_ip: int, last_ip: int, st: str, stride: int) -> list[str]:
+    """UW (speed): a run of `movsb; add si,stride-1` cell pairs (4 code bytes each)
+    from the walk's IP, in a copy where no flag is live, as one strided copy to one
+    VGA plane: the 3D view's row copy (UW.EXE+014EC) stores every fourth byte of a
+    view row to one plane. Entered at the walk's entry (`{st}_ip` set); falls into
+    `{label}_cell` with the IP, SI and DI past the pairs it ran, or unchanged.
+    Each pair's bytes are matched from guest RAM (one long), so the run is the
+    cells' own instructions: the MOVSB as lower.vga_byte stores it (DF clear,
+    ES = A000h, DS wholly outside the window, a plain one-plane store:
+    rt_vga_plane1), each group of the cells written marked, the planes dirty, SI
+    stepped by `stride` and DI by 1 a pair; DI must not wrap (else the cells run
+    one by one). The walk's stores reach no guest RAM, so the bytes matched are the
+    bytes run. Saves d1; d6, d7, a0 scratch as in the cells' lowerings."""
+    if not 1 <= stride <= 8:
+        raise LowerError(f"vga run: stride {stride}")
+    base = f"({cs})*16"
+    pair = 0xa4 | 0x83 << 8 | 0xc6 << 16 | (stride - 1) << 24   # bytes ip..ip+3, descending
+    cell = f"{label}_cell"
+    return ["\ttst.b G_DF(a6)", f"\tbne {cell}", "\tcmp.w #$a000,G_ES(a6)", f"\tbne {cell}",
+            "\tmove.w G_DS(a6),d7", "\tsub.w #$9001,d7", "\tcmp.w #$1fff,d7", f"\tbcs {cell}",
+            "\ttst.l rt_vga_plane1", f"\tbeq {cell}",
+            "\tmoveq #0,d7", f"\tmove.w {st}_ip,d7", f"\tcmp.w #{hx(first_ip)},d7", f"\tblo {cell}",
+            f"\tmove.w #{hx(last_ip - 3)},d6", "\tsub.w d7,d6", f"\tbcs {cell}",
+            f"\tlea (-{base}-1,a6),a0", "\tsuba.l d7,a0", "\tlsr.w #2,d6",
+            "\tmove.l d1,-(sp)", "\tmoveq #0,d1",
+            f"{label}_rs:\tcmp.l #{hx(pair)},-2(a0)", f"\tbne.s {label}_rc", "\taddq.w #1,d1",
+            "\tsubq.l #4,a0", f"\tdbra d6,{label}_rs",
+            f"{label}_rc:\ttst.w d1", f"\tbeq {label}_rx",
+            "\tmove.w a5,d6", "\tadd.w d1,d6", f"\tbcs {label}_rx",
+            "\tmovea.l rt_vga_plane1,a0", "\tmoveq #0,d6", "\tmove.w a5,d6", "\tlea 0(a0,d6.l*4),a0",
+            "\tmove.w #$7fff,d7", "\tsub.w a4,d7", "\tmove.w d1,d6", "\tsubq.w #1,d6",
+            f"{label}_copy_ega:\tmove.b 0(a3,d7.w),(a0)", "\taddq.l #4,a0", f"\tsubq.w #{stride},d7",
+            f"\tdbra d6,{label}_copy_ega",
+            # the groups of DI .. DI + n - 1
+            "\tmoveq #0,d7", "\tmove.w a5,d7", "\tmove.w d7,d6", "\tadd.w d1,d6", "\tsubq.w #1,d6",
+            "\tlsr.w #3,d6", "\tlsr.w #3,d7", "\tsub.w d7,d6", "\tlea rt_vga_blocks,a0",
+            f"{label}_rg:\tst 0(a0,d7.w)", "\taddq.w #1,d7", f"\tdbra d6,{label}_rg",
+            "\tst rt_vga_dirty", "\tadda.w d1,a5", "\tmove.w d1,d6", f"\tmulu.w #{stride},d6",
+            "\tadda.w d6,a4", "\tlsl.w #2,d1", f"\tadd.w d1,{st}_ip",
+            f"{label}_rx:\tmove.l (sp)+,d1"]
+
+
 def cells(label: str, cs: str, first_ip: int, last_ip: int, forms: list[tuple[bytes, list[int], list]],
-          stats=None, state: str | None = None) -> list[str]:
+          stats=None, state: str | None = None, run: int = 0) -> list[str]:
     """The exact walk over a region whose cells are whole instructions (UW's generated
     scaler, UW.EXE+0283A..034B9: the 14 cells its generators emit, docs/map.md). Entered
     like `walk`: d7 = entry IP, the guest return IP pushed. Each cell is matched from
@@ -383,12 +425,15 @@ def cells(label: str, cs: str, first_ip: int, last_ip: int, forms: list[tuple[by
     (rt_stop_unknown). The IP of the next cell is kept in `{label}_ip` (the lowerings use
     d6/d7), so each cell runs exactly as its instruction would; a RET cell returns. No
     poll point: the cells hold no loop. `state`: the walk whose `_ip` and `_imm` it
-    uses (default its own; cells_data)."""
+    uses (default its own; cells_data). `run`: the stride of a vga_run tried at the
+    entry (0: none)."""
     base = f"({cs})*16"
     st = state or label
     lines = [f"{label}:\t; self-modified cells {first_ip:04X}..{last_ip:04X} (D16): exact cell walk",
-             f"\tmove.w d7,{st}_ip",
-             f"{label}_cell:", "\tmoveq #0,d7", f"\tmove.w {st}_ip,d7",
+             f"\tmove.w d7,{st}_ip"]
+    if run:
+        lines += vga_run(label, cs, first_ip, last_ip, st, run)
+    lines += [f"{label}_cell:", "\tmoveq #0,d7", f"\tmove.w {st}_ip,d7",
              f"\tcmp.w #{hx(first_ip)},d7", f"\tblo {label}_miss",
              f"\tcmp.w #{hx(last_ip)},d7", f"\tbhi {label}_miss",
              f"\tlea (-{base}-1,a6),a0", "\tsuba.l d7,a0"]
