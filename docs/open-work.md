@@ -73,8 +73,14 @@ checks are green for the current inputs.
   `movsb; add si,3` pairs matched by one long each, the store conditions tested once) are
   done (cycle-exact 68030, two 500-field windows of turning right: 143 and 159 3D frames
   copied against 81 and 89 without the run, run side by side; three runs with it within
-  1 frame, MEASURED). Left: the EMS page copies (4.5% of samples before the run); a new
-  profile orders the rest (item 1 below).
+  1 frame, MEASURED). The 68040 profile (FS-UAE 68040, not cycle-exact; `amiga/pc_profile.sh`,
+  wall-time samples, windows of 500 fields turning right and 310 walking, 45 and 47 frames
+  shown; MEASURED 2026-12-01): generated guest code 65% and 69% (turning: UW.EXE+00ADA 14%,
+  +01877 12%, +00E45 11%, +014EC 7.5%, +017FF 5.3%; the state block 5.3% of all samples),
+  the c2p 13%, port reads 5% (3DAh through `plat_vga_status`; whether it is a retrace wait,
+  idle time, is not yet known), the EMS page copies 3% (`copy`, `rt_ems_segments`),
+  `rt_vga_rows` 2.7%, live FM 3%, the palette rebuilt at presents 1.5% (`buildPalette`,
+  `setPalette24Bit`), `rt_ega_string_c` 1.5%; the items below follow these shares.
   X-Wing's EMS store layout does not fit (owner's condition, 2026-11-29): the game maps 7
   pages per 3D frame with INT 67h AX=4402h and 4403h, frame pages 0 and 1 never remapped,
   page 2 among logical pages 4, 7 and 6 and page 3 among 13h, 10h and 0Dh, so the two
@@ -83,8 +89,8 @@ checks are green for the current inputs.
   and SS stores tracked.
   From the donors' newer work ([upstream](upstream.md#the-donors-after-their-pins-read-2026-12-01)),
   each priced on UW's own profile before it is taken:
-  1. a profile of the 68040 (the owner found it slow on a real one, 2026-12-01) on matched
-     workloads, with X-Wing's `overhead_census.py` (the generated code's cycles by shape);
+  1. X-Wing's `overhead_census.py` (the generated code's cycles by shape) on a cycle-exact
+     window of the five routines above, to price
   2. the per-game translator tables UW has empty (R6 BP regions, R27 cold ranges, R30
      segment loads, proved PUSHF/POPF pairs; WC2 −0.6% to −1.2% each there, MEASURED
      there), with WC2's branch sizing from the sync image that R6's copies need;
@@ -107,7 +113,10 @@ checks are green for the current inputs.
      the planes (rows contiguous unless the page wraps at 64 KiB; the c2p's 32-byte
      lookahead) once the pointer, now drawn into `frame` so the planes the game reads
      stay clean, has another home (sprites, or a c2p of its box). Skipping the first would
-     replace a guest routine: an HLE row, the owner's per-routine call. Priced by item 1.
+     replace a guest routine: an HLE row, the owner's per-routine call. Priced at
+     `rt_vga_rows`' 2.7% (above).
+  7. The 3DAh reads: find the guest loop (a retrace wait is pacing, not cost); the palette
+     rebuilt at presents: whether the game rewrites unchanged DAC values each frame.
 
 - **A red check** (MEASURED, 2026-11-30): `blocks` (all eight shards: ordinary blocks with
   VGA-window segments stopping at the `rt_ega_*` stubs where the x86 side runs on, the
