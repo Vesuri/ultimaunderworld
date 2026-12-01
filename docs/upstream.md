@@ -210,6 +210,7 @@ upstream (`up`), is this port's only (`uw`) or is a rename (`ren`).
 | `fm_check` from WC2 `ef5eb03` (the vibrato-free, low-passed pitch oracle, the coverage report) over SWOTL's copy, its pitch oracle with the operators' decay held: SBFM.ADV's x0.5 bass patch decays its modulator under the window, 7-15 cents low at r 0.78-0.996 (MEASURED); held, the worst is -3.8 and +5.8 cents, as the phase steps give; the FM block of WC2's Makefile on UW's OPL references (`make opl-ref`, `test-fm`: `t-fm-paula-<milestone>` for m02, m05, m16 and m20, `t-sab-fm-paula`'s pitch and level plants) | `tools/fm_check.cpp`, `Makefile`, `tests/checks.csv` | uw (the WC2 changes up) |
 | The cost meter runs the host lockstep check itself (X-Wing `0605741`): a subclassed `Host` with a C block hook (`tests/host_meter.c`, X-Wing's) counting from the first snapshot trigger to the last, any lockstep problem refusing the result, the ELF that ran (the REP image) disassembled; the default milestone m09-turn; the plant is X-Wing's NOPs at one label in that image. `tools/overhead_census.py` (X-Wing's) counts the cell walks' class with the generated code | `tools/cost_meter.py`, `tests/host_meter.c`, `tools/overhead_census.py` | up |
 | Test fixtures after the cell walks' call copies (`c32b9e4`, `fd4f363`): `test_smc_flow`'s Programs carry the `calls` list `walk_calls` reads; the `cell bound` plant passes `smc.cells`' `state` and `run` through (both failed with a TypeError or AttributeError since) | `tests/test_smc_flow.py`, `tests/m68k_sabotage.py` | uw |
+| The EMS model without the ES access guard (speed): ES is checked at its loads as DS and SS are (`lower.putseg`; `rt_ems_segments` and a map copy in the pages ES, DS or SS meets); `lower.ems_guard`, `rt_ems_es` and `rt_ems_es_c` removed. UW reaches the frame through DS (m09: 3,566,977 of 3,678,266 generated frame accesses), WC2 through ES; the differential checks the loads only, plants "EMS ES load unchecked" and "EMS segment load check misses D001h" | `translator/lower.py`, `translator/emit.py`, `src/runtime/ems.c`, `src/runtime/rt_entry.s`, `src/runtime/machine.c`, `tests/m68k_diff.py`, `tests/m68k_sabotage.py` | uw |
 
 Still WC2's facts in the imported code, re-derived in their step: the cost model's
 coefficients (`tools/cost_model.json`, S9f).
@@ -224,12 +225,12 @@ taken:
 | Donor | Commit | What | Here |
 |---|---|---|---|
 | WC2 | `0c14ffa`, `50c3efc` | changed-block present and c2p: only 32-pixel blocks that differ from what was converted (D19 there) | Speed; an owner decision |
-| WC2, X-Wing | `5c53baf`–`3e11d08` (E1–E6), `5f720a2`, `4c50051`, `b9ebd7b` | copy-free EMS: listed code guards its DS accesses, interrupts leave the frame pages as found, the guard in asm from a table with a one-entry cache (D17 there) | Speed: the EMS page copies; an owner decision |
+| WC2, X-Wing | `5c53baf`–`3e11d08` (E1–E6), `5f720a2`, `4c50051`, `b9ebd7b` | copy-free EMS: listed code guards its DS accesses, interrupts leave the frame pages as found, the guard in asm from a table with a one-entry cache (D17 there) | not taken for now: UW reads the frame through DS in the scaler's texel loop (UW.EXE+01134's `xlat`, 1,237,094 frame reads to m09, MEASURED), where a guard per access would likely cost more than the copies (INFERRED, not priced); UW has no ES guard left to speed up |
 | WC2 | `9ce0b68`, `f0bcd9c`, `9501635`, `9d9255c`, `ca08de7` | the per-game tables UW has empty: R6 BP regions, R27 outlined cold ranges, R30 segment loads, proved PUSHF/POPF pairs | Speed |
 | WC2 | `6497051`, `f5bdac2` | unsized branches take the sync image's sizes (vasm ran out of passes with R6's copies); `gen.pad` widens out-of-range branches | with R6 |
 | X-Wing | `32a6fa8` | `tools/overhead_census.py`: the generated code's cycles by emitted shape | Speed, the 68040 profile |
 | WC2 | `c7e5848` | the profile charges the DS guard's and divide check's resumes inside their instruction | with copy-free EMS (UW emits no divide-check stubs) |
-| X-Wing | `fd67728`, `eca6ec0`, `28c2e4c` | video stores through DS and SS unchecked outside listed code; ES checks behind the EMS guard (owner decisions there) | Speed, after the 68040 profile |
+| X-Wing | `fd67728`, `eca6ec0`, `28c2e4c` | video stores through DS and SS unchecked outside listed code; ES checks behind the EMS guard (owner decisions there) | not taken: UW has no ES guard to put them behind, and its video checks are 0.2% of the generated cycles (DERIVED, m09) |
 | WC2 | `08a42b7` | the frame cap waits only at a poll that ends a drawn frame | not needed: UW's cap is off (`eb875b8`) |
 | X-Wing | `980fe9f` | host references: the exact poll-set check | S9, at the next host re-record |
 | X-Wing | `793fec3` | an oracle store outside its RAM is the run's error, not a crash | S9's test import |
@@ -239,4 +240,4 @@ taken:
 | WC2 | `d7904b6`, X-Wing `506a018` | the EMS guard's inline hit; the ES guard's cache hit | measured dead ends there |
 | WC2, X-Wing | `3d6f0dc`, `baea334`, `d4c6f34` | speech on Paula, a block from the EMS frame | taken (S11e) |
 | WC2 | `ed84ff7`, `8d76536`, `26a9d95`, `6f7d43e` | FM effects captured, prerendered at sound init and played (D13 there) | S11d, an owner decision |
-| X-Wing | `54e312b` (`palette_copper.c`, `test_palette_copper.py`) | the copper palette rebuilt for changed entries only (there: the palette 3.4% to 0.54%, MEASURED there); the C2P runs with a chunky modulo | Speed items 6 and 7 |
+| X-Wing | `54e312b` (`palette_copper.c`, `test_palette_copper.py`) | the copper palette rebuilt for changed entries only (there: the palette 3.4% to 0.54%, MEASURED there); the C2P runs with a chunky modulo | Speed items 4 and 5 |

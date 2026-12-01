@@ -58,9 +58,8 @@ CODE = 0x400000
 STUB = 0x300000
 STACK = 0x380000
 PENDING = STATE + 0x800     # rt_irq_pending
-SHADOW = 0xF00000           # EMS store stand-in: guest host byte h's shadow is h + SHADOW
 STUBS = ("T_JUMP", "T_CALL", "T_JUMPF", "T_CALLF", "T_INT", "T_FAULT", "T_HALT", "T_END",
-         "rt_in8", "rt_in16", "rt_out8", "rt_out16", "T_RET", "T_TRAP", "rt_ems_es", "rt_ems_seg")
+         "rt_in8", "rt_in16", "rt_out8", "rt_out16", "T_RET", "T_TRAP", "rt_ems_seg")
 STUB_AT = {n: STUB + 4 * k for k, n in enumerate(STUBS)}
 REGS = ("ax", "bx", "cx", "dx", "sp", "bp", "si", "di")
 MIRROR = {"sp": 0x7FFF, "bp": 0x7FFF}   # held as offset ^ 7FFFh
@@ -68,7 +67,7 @@ M68 = {"ax": "d0", "cx": "d1", "dx": "d2", "bx": "d3", "sp": "d4", "bp": "d5", "
        "di": "a5"}
 BATCH = 1500
 CS_SLOT = 0x9FF00   # WC2: the dynamic-CS cases' slot (a stub's word 10h), below A0000h
-# EMS model (lower.py ems_guard, putseg): the edges of the guard's D001h compare
+# EMS model (lower.py putseg): the edges of the segment load check's D001h compare
 EMS_EDGES = (0xD000, 0xD001, 0xDFFF, 0xE000, 0xEFFF, 0xF000, 0xFFFF)
 REPLAY: Path | None = None   # set by m68k_sabotage
 
@@ -137,43 +136,19 @@ def loads_segment(i) -> bool:
         ("es", "ds", "ss")
 
 
-def ems_es(i) -> bool:
-    """The instruction accesses memory through ES (lower.py ems_guard)."""
-    if i.op in ("lea", "nop"):
-        return False
-    return i.op in ("movs", "cmps", "stos", "scas") or any(
-        getattr(o, "seg", None) == "es" and hasattr(o, "disp") for o in i.operands)
-
-
 def ems_case(i) -> bool:
-    return ems_es(i) or loads_segment(i) and getattr(i.operands[0], "name", None) in ("ds", "ss") \
-        or i.op == "lds"
+    """An ES, DS or SS load (lower.putseg's EMS check)."""
+    return loads_segment(i)
 
 
 def ems_diffs(i, regs: dict, out: dict, calls: list, stop) -> list[str]:
-    """The guard's runtime calls: rt_ems_es before an ES access iff ES >= D001h,
-    with the access's offset and size (0: a string instruction); rt_ems_seg after
-    a DS or SS load iff the value loaded is D001h or above."""
+    """The EMS model's runtime calls: rt_ems_seg after an ES, DS or SS load iff the
+    value loaded is D001h or above; no other EMS call (accesses are not guarded)."""
     diffs = []
-    es_calls = [c for c in calls if c[0] == "rt_ems_es"]
     seg_calls = [c for c in calls if c[0] == "rt_ems_seg"]
-    if ems_es(i):
-        want = regs["es"] >= 0xD001
-        if want != bool(es_calls):
-            diffs.append(f"rt_ems_es {'missing' if want else 'called'} at es={regs['es']:04x}")
-        elif es_calls:
-            _, d6, d7, es = es_calls[0]
-            string = i.op in ("movs", "cmps", "stos", "scas")
-            m = next((o for o in i.operands if getattr(o, "seg", None) == "es" and hasattr(o, "disp")), None)
-            if string:
-                wd6, wd7 = 0, None
-            else:
-                wd6 = max(1, m.width // 8)
-                wd7 = (m.disp + sum(regs[r] for r in (m.base, m.index) if r)) & 0xFFFF
-            if (d6 & 0xFFFF) != wd6 or wd7 is not None and (d7 & 0xFFFF) != wd7 or es != regs["es"]:
-                diffs.append(f"rt_ems_es d6={d6:x} d7={d7 & 0xFFFF:04x} es={es:04x}, "
-                             f"want d6={wd6:x} d7={wd7 if wd7 is None else f'{wd7:04x}'}")
-    loaded = [s for s in ("ds", "ss") if (i.op == "lds" and s == "ds") or
+    if len(seg_calls) != len(calls):
+        diffs.append(f"EMS runtime calls other than rt_ems_seg: {calls}")
+    loaded = [s for s in ("es", "ds", "ss") if (i.op == "lds" and s == "ds") or (i.op == "les" and s == "es") or
               (loads_segment(i) and getattr(i.operands[0], "name", None) == s)]
     for s in loaded:
         want = out[s] >= 0xD001 and stop not in ("T_FAULT", "T_INT")
@@ -207,7 +182,6 @@ class M68k:
         e.write(STUB, b"\x4a\xfc\x4e\x75" * len(self.stub_at))  # illegal; rts
         e.map(STACK - 0x10000, 0x20000)
         e.map(CODE, 0x800000)
-        e.map(GUEST_LO + SHADOW, TOP + 1 - GUEST_LO)
         self.writes: set[int] = set()
         self.outs: list = []
         self.stop: str | None = None
@@ -218,17 +192,12 @@ class M68k:
         # (an interrupt taken) or, with irq_keep, left set (the bench watch).
         self.irq_calls: list | None = None
         self.irq_keep = False
-        self.ems_calls: list = []   # (stub, d6, d7, G_ES) of rt_ems_es / rt_ems_seg
-        self.redirects: list = []   # (host byte, bytes) an rt_ems_es call moved to the shadow
-        self.redirect = 0           # the displacement the last rt_ems_es call gave a1
+        self.ems_calls: list = []   # (stub, d6, d7, G_ES) of rt_ems_seg
 
         @U.MEM_CB
         def write(h, kind, addr, size, value, user):
             if GUEST_LO <= addr <= TOP:
                 self.writes.update(range(TOP - addr - size + 1, TOP - addr + 1))
-            elif GUEST_LO + SHADOW <= addr <= TOP + SHADOW:
-                a = addr - SHADOW
-                self.writes.update(range(TOP - a - size + 1, TOP - a + 1))
             return True
 
         by_addr = {a: n for n, a in self.stub_at.items()}
@@ -259,13 +228,9 @@ class M68k:
                 d6 = self.r("d6")
                 self.e.reg_write(U.M68K["d6"], d6 & ~(0xFF if w == 8 else 0xFFFF) | v)
                 self.e.reg_write(U.M68K["pc"], addr + 2)
-            elif n in ("rt_ems_es", "rt_ems_seg"):
+            elif n == "rt_ems_seg":
                 st = self.e.read(STATE, 16)
                 self.ems_calls.append((n, self.r("d6"), self.r("d7"), int.from_bytes(st[4:6], "big")))
-                if n == "rt_ems_es":
-                    self.ems_base(int.from_bytes(st[4:6], "big"))
-                else:
-                    self.ems_expose(int.from_bytes(st[0:2], "big"), int.from_bytes(st[2:4], "big"))
                 self.e.reg_write(U.M68K["pc"], addr + 2)
             elif n in ("rt_out8", "rt_out16"):
                 w = 8 if n == "rt_out8" else 16
@@ -286,41 +251,6 @@ class M68k:
 
     def r(self, name: str) -> int:
         return self.e.reg_read(U.M68K[name])
-
-    def ems_base(self, es: int) -> None:
-        """rt_ems_es (rt_entry.s): a1 = the ES base plus a displacement. Here an
-        access within the window (not a string, no wrap; ES F000h: none) moves to
-        a shadow copy of its bytes and the guest bytes are inverted, so an access
-        that does not run through the a1 the call left reads or writes the wrong
-        bytes; the bytes go back before the next call (one copy is current, as
-        the store or the frame is in ems.c) and when run() ends."""
-        for h, n in reversed(self.redirects):
-            self.e.write(h, self.e.read(h + SHADOW, n))
-        self.redirects = []
-        n, off = self.r("d6") & 0xFFFF, self.r("d7") & 0xFFFF
-        self.redirect = 0
-        if n and off + n <= 0x10000 and es != 0xF000:
-            h = TOP - (es * 16 + off) - n + 1
-            data = self.e.read(h, n)
-            self.e.write(h + SHADOW, data)
-            self.e.write(h, bytes(b ^ 0xFF for b in data))
-            self.redirects.append((h, n))
-            self.redirect = SHADOW
-        self.e.reg_write(U.M68K["a1"], TOP - es * 16 - 0x7FFF + self.redirect)
-
-    def ems_expose(self, ds: int, ss: int) -> None:
-        """rt_ems_seg (ems.c rt_ems_segments): the frame pages DS or SS addresses are
-        made current. Here a shadowed access's bytes go back when the DS or SS window
-        reaches them (UW, S8: an ES store, then a DS load of the same frame and a read
-        of the stored word, UW.EXE+07F00)."""
-        keep = []
-        for h, n in self.redirects:
-            lin = TOP - h - n + 1
-            if any(s * 16 <= lin + k < s * 16 + 0x10000 for s in (ds, ss) for k in range(n)):
-                self.e.write(h, self.e.read(h + SHADOW, n))
-            else:
-                keep.append((h, n))
-        self.redirects = keep
 
     def gread(self, a: int, n: int) -> bytes:
         """Guest bytes a..a+n-1 in guest order."""
@@ -371,11 +301,9 @@ class M68k:
         e.reg_write(U.M68K["sr"], 0)  # user mode first: a7 is then the USP
         e.reg_write(U.M68K["a7"], sp)
         self.writes, self.outs, self.stop = set(), [], None
-        self.ems_calls, self.redirects, self.redirect = [], [], 0
+        self.ems_calls = []
         self.entry = entry if skip_entry else None
         err = e.start(entry, 0xFFFFFFFF, 4_000_000)
-        for h, n in reversed(self.redirects):
-            e.write(h, e.read(h + SHADOW, n))
         out = {r: (self.r(M68[r]) ^ MIRROR.get(r, 0)) & 0xFFFF for r in REGS}
         st = e.read(STATE, 16)
         for s, at in (("es", 12), ("ss", 14), ("ds", 16)):
@@ -390,7 +318,7 @@ class M68k:
                 "d7.l": self.r("d7"),
                 "irq": irq_diffs(f, st[16 - 8], e.read(PENDING, 1)[0]),
                 "a7": self.r("a7"), "segbase": {a: self.r(a) for a in ("a1", "a2", "a3")},
-                "ems": list(self.ems_calls), "redirect": self.redirect}
+                "ems": list(self.ems_calls)}
         mem = {a: self.gread(a, 1)[0] for a in sorted(self.writes)}
         return out, f, fx, mem, list(self.outs), set(self.writes), info
 
@@ -532,16 +460,14 @@ class Harness(X.Harness):
             self.flush()
 
     def ems_variant(self, code, label, n, insns, case, overrides) -> None:
-        """EMS model: the case lowered with its guards (Ctx.ems), ES (or the value
-        a DS/SS load takes from a register) set to one of the guard's edges,
-        cycling; compare() checks the semantics and the runtime calls."""
+        """EMS model: the case lowered with its segment load checks (Ctx.ems), the
+        value an ES, DS or SS load takes from a register set to one of the check's
+        edges, cycling; compare() checks the semantics and the runtime calls."""
         regs, flags, flagsx, ip, patches = case
         i = insns[0]
         edge = EMS_EDGES[self.lowered["ems case"] % len(EMS_EDGES)]
         src = i.operands[1] if len(i.operands) > 1 else None
-        if ems_es(i):
-            regs2 = dict(regs, es=edge)
-        elif i.op == "mov" and getattr(src, "name", None) in REGS:
+        if i.op == "mov" and getattr(src, "name", None) in REGS:
             regs2 = dict(regs, **{src.name: edge})
         else:
             regs2 = dict(regs)
@@ -690,8 +616,7 @@ class Harness(X.Harness):
             if mo[sname] != out[sname]:
                 diffs.append(f"{sname} 68k={mo[sname]:04x} x86={out[sname]:04x}")
             base = TOP - out[sname] * 16 - 0x7FFF
-            if info["segbase"][a] != base and not (   # an ES access left a1 displaced
-                    a == "a1" and info["redirect"] and info["segbase"][a] == base + info["redirect"]):
+            if info["segbase"][a] != base:
                 diffs.append(f"{sname} base {info['segbase'][a]:x}")
         # CS:IP
         far = stop in ("T_JUMPF", "T_CALLF") or stop == "T_RET" and last in ("retf", "iret")

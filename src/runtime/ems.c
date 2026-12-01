@@ -10,11 +10,10 @@
 /* Store pages live after the state block (RT_EMS_PAGES): they are the truth.
  * A frame page holds its mapped page's bytes only while it is live (EMS model,
  * docs/translator-design.md): a map writes a live page back and leaves the new
- * one in the store. An ES access to a page in the store goes there directly
- * (rt_ems_es_c); other accesses copy it in first, which the
- * runtime's own accessors (rt_ems_touch, runtime.h) and the translator's guard
- * before every ES access (rt_ems_es) report, or at once while DS or SS
- * addresses it (their accesses are not guarded: rt_ems_segments). A page mapped
+ * one in the store. Accesses copy it in first: the runtime's own accessors
+ * report theirs (rt_ems_touch, runtime.h), and a page ES, DS or SS addresses is
+ * copied in at once (generated accesses are not guarded: rt_ems_segments, the
+ * translator's check at a segment load, lower.py putseg). A page mapped
  * at two frame pages is two copies (writes through one are not seen through
  * the other): the game's only map site slides a 4-page window, which aliases
  * one page only until the next call. Handles take store pages as DOSBox-X's
@@ -163,7 +162,8 @@ static uint8_t map_slot(uint8_t phys, uint16_t slot)
     }
     mapped[phys] = slot;
     for (int k = 0; k < EMS_PHYS; ++k) {
-        if (mapped[k] == slot && (addresses(G_DS, (uint8_t)k) || addresses(G_SS, (uint8_t)k))) {
+        if (mapped[k] == slot && (addresses(G_ES, (uint8_t)k) || addresses(G_DS, (uint8_t)k) ||
+                                   addresses(G_SS, (uint8_t)k))) {
             expose((uint8_t)k);
         }
     }
@@ -171,8 +171,7 @@ static uint8_t map_slot(uint8_t phys, uint16_t slot)
 }
 
 /* The runtime is about to touch guest a..a+n-1. Only the frame pages it meets
- * are exposed: the ES guard also reports accesses that miss the frame (ES
- * D001h-DFFFh below it, the word at FFFFh wrapping to the base). */
+ * are exposed (a range may lie below or above the frame). */
 void rt_ems_touch(uint32_t a, uint32_t n)
 {
     uint32_t first = lin(EMS_FRAME, 0), last = first + EMS_PHYS * RT_EMS_PAGE - 1;
@@ -185,47 +184,12 @@ void rt_ems_touch(uint32_t a, uint32_t n)
     }
 }
 
-/* Translator guard (lower.py ems_guard): ES >= D001h before an access of `bytes`
- * at ES:offset; bytes 0: a string instruction, the whole ES window. Returns the
- * displacement the access adds to the ES base (rt_entry.s rt_ems_es): an access
- * that lies within one frame page whose mapped page is in the store only (not
- * live, no live alias) goes to the store page itself, without a copy; anything
- * else has its frame pages copied in and runs on the frame (0). */
-int32_t rt_ems_es_c(uint32_t offset, uint32_t bytes)
-{
-    uint32_t base = lin(G_ES, 0), first = lin(EMS_FRAME, 0);
-    offset &= 0xffff;
-    if (bytes && offset + bytes <= 0x10000) {
-        uint32_t a = base + offset, z = a + bytes - 1;
-        if (a >= first && z < first + EMS_PHYS * RT_EMS_PAGE &&
-            (a - first) / RT_EMS_PAGE == (z - first) / RT_EMS_PAGE) {
-            uint8_t k = (uint8_t)((a - first) / RT_EMS_PAGE);
-            int alias = 0;
-            for (int j = 0; j < EMS_PHYS; ++j) {
-                alias |= j != k && mapped[j] == mapped[k] && live[j];
-            }
-            if (mapped[k] && !live[k] && !alias) {
-                return (int32_t)(store(mapped[k]) - frame_page(k));
-            }
-        }
-    }
-    if (!bytes) {
-        rt_ems_touch(base, 0x10000);
-    } else if (offset + bytes > 0x10000) {        /* the word at FFFFh wraps to 0 */
-        rt_ems_touch(base + offset, 0x10000 - offset);
-        rt_ems_touch(base, offset + bytes - 0x10000);
-    } else {
-        rt_ems_touch(base + offset, bytes);
-    }
-    return 0;
-}
-
-/* DS or SS may address the frame (a load of D001h or above, a service, an
+/* ES, DS or SS may address the frame (a load of D001h or above, a service, an
  * interrupt's return): their pages are live while they do. */
 void rt_ems_segments(void)
 {
     for (uint8_t k = 0; k < EMS_PHYS; ++k) {
-        if (addresses(G_DS, k) || addresses(G_SS, k)) {
+        if (addresses(G_ES, k) || addresses(G_DS, k) || addresses(G_SS, k)) {
             expose(k);
         }
     }

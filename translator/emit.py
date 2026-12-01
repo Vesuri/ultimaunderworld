@@ -53,7 +53,7 @@ RET, UNKNOWN, SMC = "ret", "unknown", "smc"
 TERMINAL = {"jmp", "jmpf", "ret", "retf", "iret", "hlt"}
 RUNTIME = ("rt_int", "rt_irq", "rt_fault", "rt_halt", "rt_trap", "rt_in8", "rt_in16", "rt_out8", "rt_out16",
            "rt_ret_mismatch", "rt_ret_far_mismatch", "rt_dispatch_near", "rt_dispatch_far", "rt_stop_unknown",
-           "rt_vram_mark", "rt_vdrv_depth", "rt_vdrv_return", "rt_irq_pending", "rt_ems_es", "rt_ems_seg",
+           "rt_vram_mark", "rt_vdrv_depth", "rt_vdrv_return", "rt_irq_pending", "rt_ems_seg",
            "rt_irq_hold", "rt_ega_read8", "rt_ega_read16", "rt_ega_write8", "rt_ega_write16", "rt_ega_string",
            "rt_vga_plane1", "rt_vga_blocks", "rt_vga_dirty")
 # G3 native replacements (annotations/hle.csv): runtime service rt_hle_<service>

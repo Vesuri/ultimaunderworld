@@ -115,6 +115,24 @@ def sub(pattern, repl):
     return lambda self, out: [rx.sub(repl, line) for line in out]
 
 
+def es_load_unchecked(self, out):
+    """An ES load without the EMS check (lower.putseg): its D001h compare and branch
+    dropped after the store to G_ES."""
+    res, es = [], False
+    for line in out:
+        if re.match(r"^\tmove\.w d[0-7],G_ES\(a6\)$", line):
+            es = True
+        elif es and re.match(r"^\tcmp\.w #\$d001,d[0-7]$", line):
+            continue
+        elif es and re.match(r"^\tbcc \w+_es\d+$", line):
+            es = False
+            continue
+        elif not (line.startswith(("\tcmp.w #", "\tbcs ")) or line.endswith(":")):   # the cell-cache check
+            es = False
+        res.append(line)
+    return res
+
+
 def drop_after(first, second):
     def f(self, out):
         res, k = [], 0
@@ -656,11 +674,8 @@ UW_PLANTS = {   # WC2's VROOMM cells, dynamic CS and start-up switch (emit.py)
 
 SABOTAGE = [
     ("jb/jae swapped", sub(r"\bbcs\b", "bcc"), "forms,boundary"),
-    ("EMS guard misses ES D001h", sub(r"^\tcmp\.w #\$d001,G_ES\(a6\)$", "\tcmp.w #$d002,G_ES(a6)"), "boundary"),
-    ("EMS access ignores the base rt_ems_es gives", sub(r"^\tjsr rt_ems_es$",
-     "\tjsr rt_ems_es\n\tmoveq #0,d7\n\tmove.w G_ES(a6),d7\n\tlsl.l #4,d7\n"
-     "\tlea -$7fff(a6),a1\n\tsuba.l d7,a1"), "boundary"),
-    ("EMS DS/SS load check misses D001h", sub(r"^\tcmp\.w #\$d001,(d[0-7])$", r"\tcmp.w #$d002,\1"), "boundary"),
+    ("EMS ES load unchecked", es_load_unchecked, "boundary"),
+    ("EMS segment load check misses D001h", sub(r"^\tcmp\.w #\$d001,(d[0-7])$", r"\tcmp.w #$d002,\1"), "boundary"),
     ("TOP off by one", top_off_by_one, "boundary"),
     ("word at its byte address", word_at_byte_address, "boundary"),
     ("adc/rcl ignore CF", drop_after("move.b G_FL+1(a6),d7", "lsr.b #1,d7"), "boundary"),

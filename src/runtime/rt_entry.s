@@ -47,7 +47,6 @@ G_DF	equ	12
 	xref	rt_ega_string_c
 	xref	rt_vga_fast,rt_vga_fast_planes,rt_vga_planes,rt_vga_dirty,rt_vga_blocks
 	xdef	rt_vram_mark
-	xdef	rt_ems_es
 	xdef	rt_ems_seg
 	xdef	rt_vdrv_return
 
@@ -76,7 +75,6 @@ G_DF	equ	12
 	xref	rt_ret_mismatch_c
 	xref	rt_stop_unknown_c
 	xref	rt_vram_rows
-	xref	rt_ems_es_c
 	xref	rt_ems_segments
 	xref	rt_vram_top
 	xref	rt_vram_bottom
@@ -592,28 +590,9 @@ port_out:
 	movem.l	(a7)+,d0-d1/a1
 	rts
 
-; EMS model (ems.c, lower.py ems_guard): before an ES access (d7.w offset, d6.l
-; bytes, 0: the whole ES window), a1 = the ES base plus rt_ems_es_c's displacement
-; (the access runs on the store page, or on the frame with its pages copied in);
-; after a DS or SS load, the frame pages its window meets are copied in. Every
-; other register kept; the callers keep d6, d7 and the CCR.
-rt_ems_es:
-	movem.l	d0-d1/a0-a1,-(a7)
-	addq.b	#1,rt_irq_mask		; an interrupt's maps wait
-	move.l	d6,-(a7)
-	move.l	d7,-(a7)
-	jsr	rt_ems_es_c
-	addq.l	#8,a7
-	subq.b	#1,rt_irq_mask
-	move.l	d0,d6
-	movem.l	(a7)+,d0-d1/a0-a1
-	moveq	#0,d7
-	move.w	G_ES(a6),d7
-	lsl.l	#4,d7
-	lea	-$7fff(a6),a1
-	suba.l	d7,a1
-	adda.l	d6,a1
-	rts
+; EMS model (ems.c, lower.py putseg): after an ES, DS or SS load of D001h or
+; above, the frame pages its window meets are copied in. Every register kept;
+; the callers keep the CCR.
 rt_ems_seg:
 	movem.l	d0-d1/a0-a1,-(a7)
 	addq.b	#1,rt_irq_mask

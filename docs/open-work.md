@@ -89,24 +89,33 @@ checks are green for the current inputs.
   and SS stores tracked.
   The census (`tools/cost_meter.py m09-turn`, the lockstep check metered, then
   `tools/overhead_census.py`; DERIVED: the model's weights are still WC2's, S9f): m09's
-  500 polls of the 3D view, 6.78M guest instructions, the five routines 56% of the model
-  cycles (+00E45 14.6%, +00ADA 14.4%, +01877 11.2%, +014EC 9.0%, +017FF 6.5%); of the
-  generated and walk cycles the guest's own work 72%, address arithmetic 7.8%, EMS guard
-  checks 6.9%, flags 6.2% (most in +00BE9..+00BEE and +01132..+01136), the sync image's
-  polls 5.9% (production has none), return checks 0.3%, video checks 0.2%.
+  500 polls of the 3D view, 6.78M guest instructions, 122.1M model cycles; of the
+  generated and walk cycles the guest's own work 77.5%, address arithmetic 8.4%, flags
+  6.6% (most in +00BE9..+00BEE and +01132..+01136), the sync image's polls 6.3%
+  (production has none), return checks 0.3%, video checks 0.2%. ES is checked at its
+  loads as DS and SS are, with no guard per access ([translator design](translator-design.md),
+  the EMS model): m09 −5.27% model cycles (MEASURED, the meter, same guest instructions;
+  the guard had been 6.9% of the generated cycles), the EMS model's copies 74.5 MB to
+  75.1 MB (MEASURED, `tools/ems_frame_profile.py`), and on the Amiga (68030, the m09 turn, two interleaved
+  pairs plus two runs of the change alone, 500 fields a window) 145–146 and 162–163 frames
+  in the two windows against 142–143 and 159 before, about +2.5% (MEASURED, ranges
+  disjoint).
   From the donors' newer work ([upstream](upstream.md#the-donors-after-their-pins-read-2026-12-01)),
   each priced on UW's own profile before it is taken:
-  1. the EMS guard checks (6.9%), by items 3 and 5;
-  2. the per-game translator tables UW has empty (R6 BP regions, R27 cold ranges, R30
+  1. the per-game translator tables UW has empty (R6 BP regions, R27 cold ranges, R30
      segment loads, proved PUSHF/POPF pairs; WC2 −0.6% to −1.2% each there, MEASURED
      there), with WC2's branch sizing from the sync image that R6's copies need;
-  3. copy-free EMS (WC2 E1–E6 from X-Wing `5f720a2`) for the EMS page copies: an owner
-     decision, as D17 was there;
-  4. the changed-block present and c2p (WC2 D19): an owner decision; little for the 3D view,
-     more for panels, menus and still frames;
-  5. X-Wing's ES checks behind the EMS guard (the EMS checks 6.9%); its unchecked DS/SS
-     video stores are worth little here (the video checks 0.2%).
-  6. The 3D view reaches the c2p through two chunky copies (owner's question, 2026-12-01;
+  2. the EMS page copies (75 MB to m09, two 16 KiB copies per INT 67h map, 2,530 maps;
+     `copy` and `rt_ems_segments` 1.7% of the 68040 turning profile): WC2's copy-free
+     EMS (E1–E6 from X-Wing `5f720a2`, D17 there) guards DS accesses in listed code, and
+     UW reads the frame through DS in the scaler's texel loop (UW.EXE+01134's `xlat`,
+     1,237,094 of m09's 3,678,266 generated frame accesses, MEASURED), where a guard per
+     read likely costs more than the copies (INFERRED, not priced); a write-back only of
+     the pages written needs the DS and SS stores tracked. An owner decision, as D17 was
+     there;
+  3. the changed-block present and c2p (WC2 D19): an owner decision; little for the 3D view,
+     more for panels, menus and still frames.
+  4. The 3D view reaches the c2p through two chunky copies (owner's question, 2026-12-01;
      DERIVED from the code): the game's own view buffer to VGA memory (UW.EXE+0145D, the
      row copy above; the planes are interleaved, so unchained memory is already chunky in
      `rt_vga_planes`), then at each present `rt_vga_rows` copies the changed groups into
@@ -134,7 +143,7 @@ checks are green for the current inputs.
      game's saved background there); `frame` kept for the host and replay. Which kernel,
      c5_bm or c5_030_2, by X-Wing's C2P bench (`tools/c2p-bench`, uncommitted there) on
      a 68030 and a 68040, once X-Wing commits it.
-  7. The 3DAh reads are the palette setter's retrace wait: UW.EXE+1EC9B polls bit 3 at
+  5. The 3DAh reads are the palette setter's retrace wait: UW.EXE+1EC9B polls bit 3 at
      +1ECA3 until the vertical retrace, then writes DAC entries (3C8h/3C9h; m09's
      reference: 2,975,401 reads there, 359 of them in the retrace, MEASURED), pacing
      rather than work; on the Amiga the status follows the beam (`plat_vga_status`). The
