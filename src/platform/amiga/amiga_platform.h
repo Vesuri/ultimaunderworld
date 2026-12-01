@@ -51,6 +51,14 @@ extern uint8_t amiga_ntsc;
 extern volatile uint32_t amiga_frames;
 extern volatile uint32_t amiga_io_frames;
 extern volatile uint32_t amiga_mouse_reads;
+/* 1 from the VERTB handler's first statement (before its acknowledge) to its
+ * end. While it is set or VERTB is requested, a CIA tick posts and the DSP
+ * block's IRQ 7 retries (amiga_platform.c vblank_owed). Their guest handlers
+ * run with the mask lowered to 2; run over an interrupted blank, VERTB could be
+ * taken again nested and the interrupted blank resume after the guest handler
+ * (Wing Commander 2 377426a, MEASURED there: the field counted twice, its
+ * sprites past the deadline). */
+extern volatile uint8_t amiga_vblank_busy;
 
 #ifdef __cplusplus
 }

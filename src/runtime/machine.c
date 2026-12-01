@@ -423,9 +423,48 @@ uint32_t rt_int_c(uint32_t d6, uint32_t ip)
 /* Hardware interrupts posted by the platform (vector 08h tick, 09h key make,
  * 89h key break), taken in order at poll points while the guest has IF set. */
 volatile uint8_t rt_irq_ring[RT_IRQ_RING];
+volatile uint16_t rt_irq_more[RT_IRQ_RING];    /* runtime.h: ticks counted onto an 08h entry */
+volatile uint32_t rt_irq_counted;               /* ticks counted onto an entry (fixtures) */
 volatile uint8_t rt_irq_tail;
 volatile uint8_t rt_irq_pending;
 static uint8_t irq_head;
+static const char *irq_stop_what;   /* a stop raised inside rt_irq_interrupt or a post */
+static uint32_t irq_stop_a, irq_stop_b;
+
+/* The oldest posted vector, taken: a tick entry with ticks counted onto it
+ * gives one of them and stays (runtime.h rt_irq_more). Only the head entry is
+ * read here, which rt_irq_post never counts onto (X-Wing 2029582). */
+static uint8_t irq_take(void)
+{
+    uint8_t slot = irq_head % RT_IRQ_RING;
+    uint8_t vector = rt_irq_ring[slot];
+    if (vector == 8 && rt_irq_more[slot]) {
+        --rt_irq_more[slot];
+    } else {
+        ++irq_head;
+    }
+    return vector;
+}
+
+void rt_irq_post(uint8_t vector)
+{
+    uint8_t last = (uint8_t)(rt_irq_tail - 1) % RT_IRQ_RING;
+    if (vector == 8 && (uint8_t)(rt_irq_tail - irq_head) >= 2 && rt_irq_ring[last] == 8 &&
+            rt_irq_more[last] != 0xffff) {
+        ++rt_irq_more[last];        /* counted onto the newest tick, not yet the head */
+        ++rt_irq_counted;
+    } else if ((uint8_t)(rt_irq_tail - irq_head) >= RT_IRQ_RING) {
+        if (!irq_stop_what) {       /* raised by rt_irq_c at the next poll */
+            irq_stop_what = "hardware interrupt posted to a full ring (vector, head)";
+            irq_stop_a = vector;
+            irq_stop_b = irq_head;
+        }
+    } else {
+        rt_irq_more[rt_irq_tail % RT_IRQ_RING] = 0;
+        rt_irq_ring[rt_irq_tail % RT_IRQ_RING] = vector;
+        ++rt_irq_tail;
+    }
+}
 
 /* -- frame bench (runtime.h) ------------------------------------------------ */
 
@@ -442,6 +481,7 @@ static void bench_post(void)
         return;
     }
     while (bench_due && (uint8_t)(rt_irq_tail - irq_head) < RT_IRQ_RING) {
+        rt_irq_more[rt_irq_tail % RT_IRQ_RING] = 0;   /* the bench appends, never counts */
         rt_irq_ring[rt_irq_tail % RT_IRQ_RING] = 8;
         ++rt_irq_tail;
         --bench_due;
@@ -559,9 +599,6 @@ volatile uint8_t rt_irq_interrupting;    /* inside rt_irq_interrupt (rt_stop) */
 /* IRQ0 deliveries: guest handler runs (both entries) and BIOS ticks, for
  * fixtures comparing them with the ticks the platform posted or ran. */
 volatile uint32_t rt_irq0_runs, rt_irq0_bios;
-static const char *irq_stop_what;   /* a stop raised inside rt_irq_interrupt */
-static uint32_t irq_stop_a, irq_stop_b;
-
 /* G_IRQ and rt_irq_pending from what is left: cleared before the ring is
  * read (a post in between raises both again); with IF = 0 nothing is taken,
  * so G_IRQ waits for IF (S2). */
@@ -597,7 +634,7 @@ uint32_t rt_irq_c(uint32_t d6, uint32_t ip)
         bench_poll((d6 & 0xffff0000) | (uint16_t)ip);
     }
     while (G_IF && !rt_irq0_running && irq_head != rt_irq_tail) {
-        uint8_t irq = rt_irq_ring[irq_head++ % RT_IRQ_RING];
+        uint8_t irq = irq_take();
         if (bench_due) {
             bench_post();
         }
@@ -680,7 +717,7 @@ int rt_irq0_take(void)
             rt_irq_ring[irq_head % RT_IRQ_RING] != 8) {
         return 0;
     }
-    ++irq_head;
+    irq_take();
     rt_irq_pending = irq_head != rt_irq_tail;
     return 1;
 }

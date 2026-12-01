@@ -216,13 +216,23 @@ void rt_dos_init(void);
 void rt_dos_close(void);
 uint16_t rt_psp(void);
 
-/* hardware interrupts (machine.c): the platform appends a vector (08h tick,
- * 09h key make, 89h key break) at rt_irq_tail, then RT_RAISE_IRQ. While the
+/* hardware interrupts (machine.c): the platform posts a vector (08h tick,
+ * 09h key make, 89h key break) with rt_irq_post, then RT_RAISE_IRQ. While the
  * guest has IF = 0, rt_irq clears G_IRQ but keeps rt_irq_pending; every path
  * that sets IF copies rt_irq_pending into G_IRQ (sti, __set_flags,
  * rt_set_flags_word), so G_IRQ is never set without rt_irq_pending. */
 #define RT_IRQ_RING 32
 extern volatile uint8_t rt_irq_ring[RT_IRQ_RING];
+/* Ticks during a long service (X-Wing 2029582; owner, 2026-12-01): a tick
+ * posted while the newest entry is a tick the guest has not reached yet (not
+ * the head) is counted onto it, so a run of ticks takes two entries and every
+ * tick is delivered in order; the head's count is the takers' only (machine.c
+ * irq_take), the newest entry's the poster's, so neither needs interrupts
+ * disabled. An entry appended has its count 0. A post to a full ring is a stop
+ * at the next poll point. Platforms post through rt_irq_post. */
+extern volatile uint16_t rt_irq_more[RT_IRQ_RING];
+extern volatile uint32_t rt_irq_counted;    /* ticks counted onto an entry (fixtures) */
+void rt_irq_post(uint8_t vector);
 extern volatile uint8_t rt_irq_tail;
 extern volatile uint8_t rt_irq_pending;
 #define RT_RAISE_IRQ() (rt_irq_pending = 1, *(volatile uint8_t *)&G_IRQ = 1)

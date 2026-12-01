@@ -175,7 +175,8 @@ UNIT_TESTS = test_align test_align_convergence test_amiga_input test_block_bound
 	test_joystick_link test_joystick_replay test_jump_fusion test_key_release \
 	test_m68k_assembly test_next_branch test_oracle_boundary test_oracle_exception_writes \
 	test_reglive test_rep_lowering test_rep_replay test_replay_chords test_replay_events \
-	test_replay_run_isolation test_smc_flow test_sync_set test_irq_footprint test_vga_rows
+	test_replay_run_isolation test_smc_flow test_sync_set test_irq_footprint test_vga_rows \
+	test_irq_ring
 # The differential corpora: "forms" and "blocks" come from the game's code (S8: UW.EXE and
 # both drivers in scope); "space" and "boundary" are synthetic.
 X86_SHARDS = forms.0/8 forms.1/8 forms.2/8 forms.3/8 forms.4/8 forms.5/8 forms.6/8 forms.7/8 \
@@ -191,7 +192,8 @@ TESTS = t-lint t-decode t-guards t-checks t-host-smoke $(BLOCK_TESTS) $(subst /,
 test: gen-check build/host/uw.elf
 	@$(MAKE) -s -k -j$(JOBS) $(TESTS)
 
-SAB_TESTS = t-sab-x86 t-sab-m68k t-sab-host-smoke t-sab-smoke t-sab-irq t-sab-vga-rows
+SAB_TESTS = t-sab-x86 t-sab-m68k t-sab-host-smoke t-sab-smoke t-sab-irq t-sab-vga-rows \
+	t-sab-irq-ring t-sab-amiga-input t-sab-display-queue
 # One at a time: the x86 and 68020 plants each run UW_JOBS processes themselves.
 test-sabotage: gen-check build/host/uw.elf
 	@$(MAKE) -s -k $(SAB_TESTS)
@@ -224,6 +226,12 @@ t-sab-irq:
 	$(call RUN,sabotage-irq,$(PYTHON) tests/test_irq_footprint.py --sabotage)
 t-sab-vga-rows:
 	$(call RUN,sabotage-vga-rows,$(PYTHON) tests/test_vga_rows.py --sabotage)
+t-sab-irq-ring:
+	$(call RUN,sabotage-irq-ring,$(PYTHON) tests/test_irq_ring.py --sabotage)
+t-sab-amiga-input:
+	$(call RUN,sabotage-amiga-input,$(PYTHON) tests/test_amiga_input.py --sabotage)
+t-sab-display-queue:
+	$(call RUN,sabotage-display-queue,$(PYTHON) tests/test_display_queue.py --sabotage)
 
 # Gate 5 (S9a): host lockstep against the synced host references (tools/reference.py --host,
 # recorded once with the poll points of tests/sync-set.csv), one run per milestone, in

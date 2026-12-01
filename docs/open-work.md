@@ -79,12 +79,24 @@ checks are green for the current inputs.
   remapped frame pages never hold consecutive store pages (MEASURED, 532 calls in the window).
   Fewer copies would need a write-back only of pages written, which needs the unguarded DS
   and SS stores tracked.
+  From the donors' newer work ([upstream](upstream.md#the-donors-after-their-pins-read-2026-12-01)),
+  each priced on UW's own profile before it is taken:
+  1. a profile of the 68040 (the owner found it slow on a real one, 2026-12-01) on matched
+     workloads, with X-Wing's `overhead_census.py` (the generated code's cycles by shape);
+  2. the per-game translator tables UW has empty (R6 BP regions, R27 cold ranges, R30
+     segment loads, proved PUSHF/POPF pairs; WC2 −0.6% to −1.2% each there, MEASURED
+     there), with WC2's branch sizing from the sync image that R6's copies need;
+  3. copy-free EMS (WC2 E1–E6 from X-Wing `5f720a2`) for the EMS page copies: an owner
+     decision, as D17 was there;
+  4. the changed-block present and c2p (WC2 D19): an owner decision; little for the 3D view,
+     more for panels, menus and still frames;
+  5. X-Wing's unchecked DS/SS video stores and ES checks behind the EMS guard, after the
+     profile shows the video checks' share.
 
-- **Two red checks** (MEASURED, 2026-11-30): `blocks` (all eight shards: ordinary blocks with
+- **A red check** (MEASURED, 2026-11-30): `blocks` (all eight shards: ordinary blocks with
   VGA-window segments stopping at the `rt_ega_*` stubs where the x86 side runs on, the
   UW.EXE+00AF8 and +00E6D cases, and +2101E's `rt_vdrv_return` protocol; the cell walks'
-  VGA-window cases now pass, the harness flipping those segments out of the window) and
-  `unit-test_amiga_input` (`probe.cpp` line 51: the IRQ ring's tail or entry after an edge).
+  VGA-window cases now pass, the harness flipping those segments out of the window).
   `sab-smoke` waits without end, as item 1 of the pre-alpha says.
 
 - **The route past m36** (owner decision: the reference set stops at m36 for now). The
@@ -133,6 +145,7 @@ checks are green for the current inputs.
   to S1's two decoders and the pinned tree, refusing a bad CRC-16), the configuration
   written from the documented choice, the KickEmu slave with its memory measured, an
   Installer 43 script, the release audit forwards and byte-reversed, the release matrix
-  (plan rule 12); WC2's or X-Wing's release set imported then.
+  (plan rule 12; X-Wing `b731484`'s CPU matrix under WHDLoad and its save-and-exit test);
+  WC2's or X-Wing's release set imported then.
 
   Acceptance: playbook §14's release list without the speed bar, labelled alpha.

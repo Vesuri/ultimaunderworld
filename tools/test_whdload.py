@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Adapted from Wing Commander 2 tools/test_whdload.py at bd4f356, with X-Wing's at 871ea0a (manifest/references.tsv).
+# Adapted from Wing Commander 2 tools/test_whdload.py at bd4f356, with X-Wing's at 871ea0a and 044cb48 (manifest/references.tsv).
 """Run the WHDLoad slave in FS-UAE in an isolated tmp/whdload-test-* fixture.
 
     python3 tools/test_whdload.py --mode smoke     # Smoke.slave: harness only
@@ -20,11 +20,14 @@ a 68020) ends it with COREDUMP and the dump is judged:
     instruction cache alone.
 The MemFree slave's low-water marks (Chip, Fast) are read from its $100 slot.
 --installed runs an installed UltimaUnderworld drawer as it is (slave, data/UltimaUnderworld, data).
---setup a1200-040: full 68040 with its MMU and FPU, JIT off, on $FSUAE_MMU; the report
-must show TC=8000 (translation on; AmigaXDev whdload-mmu.md). The default --setup a1200 is a
-68030 (D1's minimum) without MMU emulation, 8 MiB Zorro II and 8 MiB Zorro III Fast.
---setup a1200-030: full 68030 with its MMU on $FSUAE_MMU; WHDLoad uses the MMU only with its MMU option
-(--whdload-mmu). --setup a1200-060: as the 68040. These setups emulate the data cache.
+--setup a1200-030, a1200-040 and a1200-060 are AmigaXDev's shared presets of those
+names (fsuae_common.sh fsuae_setup: the CPU with its MMU, clock, cycle-exactness and
+data cache), on $FSUAE_MMU; --fast, when given, replaces the preset's memory. On the
+68040 and 68060 the report must show TC=8000 (translation on; AmigaXDev whdload-mmu.md).
+WHDLoad uses the 68030's MMU only with its MMU option (--whdload-mmu). The default
+--setup a1200 is a 68030 (D1's minimum) without MMU emulation, 8 MiB Zorro II and 8 MiB
+Zorro III Fast. The startup-sequence runs SetPatch ($SETPATCH) before WHDLoad, as a
+real installation does.
 
 Inputs are local, never shipped: Kickstart 3.1 A1200 + RTB, WHDLoad, the Workbench
 floppy, the installed game files (tmp/dos/installed/UW, make dos-install: the Sound
@@ -46,8 +49,20 @@ KICKSTARTS = AMIGA / 'Kickstarts'
 WHDLOAD = Path(os.environ.get('WHDLOAD', AMIGA / 'WHDLoad')) / 'C/WHDLoad'
 WORKBENCH = Path(os.environ.get('WORKBENCH_ADF', AMIGA / 'Workbenchv2.04rev37.67Workbench.adf'))
 KICK31 = Path(os.environ.get('KICKSTART_A1200', KICKSTARTS / 'kick40068.A1200'))
+SETPATCH = Path(os.environ.get('SETPATCH', AMIGA / 'SetPatch'))
+FSUAE_COMMON = Path(os.environ.get('FSUAE_COMMON', AMIGA / 'fsuae_common.sh'))
 SETUPS = ('a1200', 'a1200-030', 'a1200-040', 'a1200-060')
 SLAVES = {'smoke': 'Smoke.slave', 'boot': 'BootTest.slave', 'load': 'LoadTest.slave', 'run': 'UltimaUnderworld.slave'}
+
+
+def preset_args(setup):
+    """FS-UAE's arguments of the shared preset SETUP (fsuae_common.sh fsuae_setup)."""
+    out = subprocess.run(['/bin/bash', '-c', '. "$0" >/dev/null && AMIGA_SETUP="$1" fsuae_setup && '
+                          'printf "%s\\n" "${FSUAE_SETUP_ARGS[@]}"', str(FSUAE_COMMON), setup],
+                         capture_output=True, text=True, check=True)
+    args = out.stdout.split('\n')[:-1]
+    assert args and any(a.startswith('--cpu=') for a in args), f'no preset {setup}: {out.stderr}'
+    return args
 
 
 def blocks(data, size=64):
@@ -157,7 +172,8 @@ def main():
     p.add_argument('--installed', type=Path, help='installed UltimaUnderworld drawer, used unchanged')
     p.add_argument('--setup', choices=SETUPS, default='a1200')
     p.add_argument('--whdload-mmu', action='store_true', help="WHDLoad's MMU option (68030)")
-    p.add_argument('--fast', type=int, default=16384, help='host Fast RAM in KiB: 8 MiB Zorro II, the rest Zorro III')
+    p.add_argument('--fast', type=int, help="host Fast RAM in KiB: 8 MiB Zorro II, the rest Zorro III "
+                   "(default: the preset's, 16384 on a1200)")
     p.add_argument('--cpu', default='68030', help='D1: 68030 minimum (a 68EC020 has no room for Zorro III)')
     p.add_argument('--ticks', type=int, default=3000, help='WHDLoad TIMEOUT in PAL fields (run)')
     p.add_argument('--no-preload', action='store_true')
@@ -176,6 +192,8 @@ def main():
     if mmu:
         args.cpu = '68' + args.setup[-3:]
     assert not args.whdload_mmu or args.cpu == '68030', '--whdload-mmu is for --setup a1200-030'
+    if not mmu and args.fast is None:
+        args.fast = 16384
     dcache = args.cpu in ('68040', '68060') or args.whdload_mmu
 
     (ROOT / 'tmp').mkdir(exist_ok=True)
@@ -215,29 +233,28 @@ def main():
     command = 'WHDLoad UltimaUnderworld.slave ' + ' '.join(options)
     print('Command:', command, flush=True)
     (boot / 's/WHDLoad.prefs').write_text('Expert\nReadDelay=0\n')
+    (boot / 'c').mkdir(exist_ok=True)
+    shutil.copyfile(SETPATCH, boot / 'c/SetPatch')
     (boot / 's/startup-sequence').write_text(
+        'DH0:c/SetPatch QUIET\n'
         'DF0:C/Assign C: DF0:C\nDF0:C/Assign LIBS: DF0:Libs\n'
         'DF0:C/Assign DEVS: DH0:devs\nStack 16384\nFailAt 999\n'
         f'CD DH1:\n{command} >DH0:result\n'
         'If WARN\nEcho failed >DH0:failed\nElse\nEcho passed >DH0:passed\nEndIf\n')
 
     fsuae = os.environ.get('FSUAE_MMU' if mmu else 'FSUAE', 'fs-uae')
-    # Data-cache emulation needs the compatible core and, with directory drives, the
-    # indirect UAE board (AmigaXDev headless-fsuae.md); otherwise FS-UAE drops it.
-    cpu = {'68030': ['--uae_mmu_model=68030'],
-           '68040': ['--uae_mmu_model=68040', '--uae_fpu_model=68040'],
-           '68060': ['--uae_mmu_model=68060', '--uae_fpu_model=68060']}.get(args.cpu, []) if mmu else []
-    if mmu:
-        cpu += ['--uae_cpu_compatible=true', '--uae_cpu_data_cache=true', '--uae_uaeboard=full+indirect']
-    if mmu or args.fast > 8192:
-        cpu += ['--uae_cpu_24bit_addressing=false']
+    # FS-UAE keeps an option's first occurrence: --fast given here comes before the
+    # preset; the preset's machine (its data cache with the indirect UAE board, AmigaXDev
+    # headless-fsuae.md) comes before this script's own defaults.
+    memory = [] if args.fast is None else \
+        ['--fast_memory=' + str(min(args.fast, 8192)), '--zorro_iii_memory=' + str(max(args.fast - 8192, 0))]
+    machine = [*preset_args(args.setup), '--uae_cpu_24bit_addressing=false'] if mmu else \
+        ['--amiga_model=A1200', '--uae_chipset=aga', '--cpu=' + args.cpu, '--uae_cpu_model=' + args.cpu,
+         '--jit_compiler=0', '--chip_memory=2048', '--slow_memory=0', '--kickstart_file=' + str(KICK31),
+         *(['--uae_cpu_24bit_addressing=false'] if args.fast > 8192 else [])]
     with (base / 'emulator.log').open('w') as log:
-        emu = subprocess.Popen([fsuae, '--amiga_model=A1200', '--uae_chipset=aga', '--cpu=' + args.cpu,
-            '--uae_cpu_model=' + args.cpu, *cpu, '--jit_compiler=0',
+        emu = subprocess.Popen([fsuae, *memory, *machine,
             *(['--ntsc_mode=1'] if args.ntsc else []),
-            '--chip_memory=2048', '--slow_memory=0', '--fast_memory=' + str(min(args.fast, 8192)),
-            *(['--zorro_iii_memory=' + str(args.fast - 8192)] if args.fast > 8192 else []),
-            '--kickstart_file=' + str(KICK31),
             '--hard_drive_0=' + str(boot), '--hard_drive_0_priority=10', '--hard_drive_1=' + str(game),
             '--floppy_drive_0=' + str(WORKBENCH), '--audio_driver=dummy',
             '--joystick_port_0=mouse', '--joystick_port_1=nothing', '--warp_mode=1', '--fullscreen=0',

@@ -196,6 +196,36 @@ upstream (`up`), is this port's only (`uw`) or is a rename (`ren`).
 | The 0.1 pre-alpha dated 01.12.2026 (the `$VER`s, the slave's info, the LHA stamp), the repository's address, the ReadMe rewritten for players (what has been checked and played, speed in words with no figure, speech not yet, the WHDLoad start not played through) | `release/ReadMe`, `release/Install`, `tools/check_release.py`, `tools/package_release.py`, `tools/install-data/install_config.h`, `whdload/UwSlave.s` | uw |
 | The released names spelled out: `UltimaUnderworld` (the program, its drawer, the archive), `UltimaUnderworld.slave`, `UltimaUnderworldInstallData`, `UltimaUnderworld Install`, the icons `UltimaUnderworld.info` and `UltimaUnderworld(WHDLoad).info` (30 characters, FFS's limit); the game's `$VER` and the slave's `slv_name` say Ultima Underworld (owner, 2026-12-01) | `release/`, `whdload/UwSlave.s`, `whdload/Makefile`, `src/platform/amiga/version.s`, `tools/package_release.py`, `check_release.py`, `test_release_audit.py`, `test_release_installer.py`, `test_whdload.py`, `tools/install-data/` | uw |
 | Port 2 read only for the proportional joystick (`ANALOGJOYSTICK`): an empty port's undriven lines read pressed on the owner's real A1200, so every timed wait ended at once and clicks and keys were lost (a joystick plugged in cured it; FS-UAE reads them released); no digital stick's buttons in the mouse's or the game port's, no directions as cursor keys; key-script stick steps kept | `src/platform/amiga/Input.cpp` | uw |
+| A CIA tick or the DSP block's IRQ 7 never runs its guest handler while the vertical blank runs or is requested (`amiga_vblank_busy`, `vblank_owed`); EXTER acknowledged with two writes (Wing Commander 2 `377426a`: the field counted twice there, MEASURED) | `src/platform/amiga/amiga_platform.{c,h}`, `src/platform/amiga/Uw.cpp` | up |
+| Consecutive timer ticks share one ring entry with a count (`rt_irq_more`, `rt_irq_post`; X-Wing `2029582`), and a post to a full ring is a stop: before, a 33rd post overwrote the ring silently; the platform posts through `rt_irq_post`; `tests/test_irq_ring.py` with six plants | `src/runtime/machine.c`, `runtime.h`, `src/platform/amiga/amiga_platform.c`, `Input.cpp`, `tests/host_run.py`, `tests/test_irq_ring.py` | up |
+| DAC port writes reach the platform only when they change an entry (Wing Commander 2 `8bd3dd4`); UW's unflipped presents follow `dac_changed`, so a rewrite no longer presents either; its check and two plants in `tests/test_display_queue.py`, whose stale `publish_field` plant is fixed | `src/runtime/video.c`, `tests/test_display_queue.py` | up |
+| `tests/test_amiga_input.py` on UW's input: two IRQ 1s for an E0 key in the sync build, sampling at the vertical blank only, the click latch, port 2 unread without `ANALOGJOYSTICK` and the key-script stick; plants re-pointed, one dropped (`potButtons` and POTINP read the same pins now) | `tests/test_amiga_input.py` | uw |
+| The release tests run SetPatch first, as a real installation does; `test_whdload.py`'s 68030/040/060 setups are AmigaXDev's shared presets (X-Wing `044cb48`) | `tools/test_whdload.py`, `tools/test_release_installer.py` | up |
 
 Still WC2's facts in the imported code, re-derived in their step: the cost model's
 coefficients (`tools/cost_model.json`, S9f).
+
+## The donors after their pins (read 2026-12-01)
+
+X-Wing after `871ea0a` (37 commits) and Wing Commander 2 after `bd4f356` (60), read for
+what this port lacks. Taken here: rows above (`377426a`, `2029582`, `044cb48`, `8bd3dd4`).
+Queued in [open work](open-work.md) (Speed, S12f), each to be measured on UW before it is
+taken:
+
+| Donor | Commit | What | Here |
+|---|---|---|---|
+| WC2 | `0c14ffa`, `50c3efc` | changed-block present and c2p: only 32-pixel blocks that differ from what was converted (D19 there) | Speed; an owner decision |
+| WC2, X-Wing | `5c53baf`–`3e11d08` (E1–E6), `5f720a2`, `4c50051`, `b9ebd7b` | copy-free EMS: listed code guards its DS accesses, interrupts leave the frame pages as found, the guard in asm from a table with a one-entry cache (D17 there) | Speed: the EMS page copies; an owner decision |
+| WC2 | `9ce0b68`, `f0bcd9c`, `9501635`, `9d9255c`, `ca08de7` | the per-game tables UW has empty: R6 BP regions, R27 outlined cold ranges, R30 segment loads, proved PUSHF/POPF pairs | Speed |
+| WC2 | `6497051`, `f5bdac2` | unsized branches take the sync image's sizes (vasm ran out of passes with R6's copies); `gen.pad` widens out-of-range branches | with R6 |
+| X-Wing | `32a6fa8` | `tools/overhead_census.py`: the generated code's cycles by emitted shape | Speed, the 68040 profile |
+| WC2 | `c7e5848` | the profile charges the DS guard's and divide check's resumes inside their instruction | with copy-free EMS (UW emits no divide-check stubs) |
+| X-Wing | `fd67728`, `eca6ec0`, `28c2e4c` | video stores through DS and SS unchecked outside listed code; ES checks behind the EMS guard (owner decisions there) | Speed, after the 68040 profile |
+| WC2 | `08a42b7` | the frame cap waits only at a poll that ends a drawn frame | not needed: UW's cap is off (`eb875b8`) |
+| X-Wing | `980fe9f` | host references: the exact poll-set check | S9, at the next host re-record |
+| X-Wing | `793fec3` | an oracle store outside its RAM is the run's error, not a crash | S9's test import |
+| X-Wing | `b731484` | the CPU matrix under WHDLoad, a save-and-exit test | S12f |
+| X-Wing | `f7219dc` | SWOTL's compute-row oracle and contract checks | Speed, with the first native routine |
+| X-Wing, WC2 | `2bf1fe4`, `bda532a`, `eecf1ba`, `02626ad`, `1059c5d`, `abd972c`, `845f18a`, `00e1c1c`, `1c573b6` | their games' natives and WC1 cross-references | not applicable |
+| WC2 | `d7904b6`, X-Wing `506a018` | the EMS guard's inline hit; the ES guard's cache hit | measured dead ends there |
+| WC2 | `3d6f0dc`, `8d76536`, `26a9d95` | speech on Paula (X-Wing's `sb_play.c`), effects prerendered at sound init | S11 |

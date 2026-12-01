@@ -337,8 +337,10 @@ void rt_video_frame(void)
 
 /* VGA DAC ports: 3C8h the write index, 3C7h the read index (component 0),
  * 3C9h the next component written or read, the index advancing after blue.
- * Writes reach the platform at the next present (the driver writes whole
- * palettes component by component). */
+ * Writes that change an entry reach the platform at the next present (the
+ * driver writes whole palettes component by component); a rewrite of an
+ * entry's value is not a change, so it neither rebuilds the copper palettes nor
+ * presents an unflipped screen (Wing Commander 2 8bd3dd4). */
 void rt_dac_out(uint16_t port, uint8_t v)
 {
     if (port == 0x3c8 || port == 0x3c7) {
@@ -346,8 +348,11 @@ void rt_dac_out(uint16_t port, uint8_t v)
         dac_component = 0;
         return;
     }
-    rt_dac[dac_index * 3 + dac_component] = v & 0x3f;
-    dac_changed = 1;
+    uint8_t *e = &rt_dac[dac_index * 3 + dac_component];
+    if (*e != (v & 0x3f)) {
+        *e = v & 0x3f;
+        dac_changed = 1;
+    }
     if (++dac_component == 3) {
         dac_component = 0;
         ++dac_index;

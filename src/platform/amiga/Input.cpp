@@ -79,8 +79,7 @@ static void post(uint16_t scan)
     ++rt_key_tail;
 #ifdef UW_SYNC
     for (int bytes = scan & RT_KEY_E0 ? 2 : 1; bytes; --bytes) {   // E0 and the key: two IRQs
-        rt_irq_ring[rt_irq_tail % RT_IRQ_RING] = (scan & 0x80) ? 0x89 : 0x09;
-        ++rt_irq_tail;
+        rt_irq_post((scan & 0x80) ? 0x89 : 0x09);
     }
     RT_RAISE_IRQ();
 #endif

@@ -108,10 +108,12 @@ static struct Interrupt vbiInterrupt, fieldInterrupt, ioKeyboardInterrupt;
 // Owns the level-3 VERTB vector, so it acknowledges INTREQ itself (L11).
 static uint32_t vbiHandler()
 {
+    amiga_vblank_busy = 1;
     AmigaHardware::clearInterruptRequests(INTF_VERTB);
     if (Uw::active) {
         Uw::active->verticalBlank();
     }
+    amiga_vblank_busy = 0;
     return 0;
 }
 
