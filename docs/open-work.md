@@ -99,9 +99,14 @@ checks are green for the current inputs.
      row copy above; the planes are interleaved, so unchained memory is already chunky in
      `rt_vga_planes`), then at each present `rt_vga_rows` copies the changed groups into
      `frame`, where the pointer is drawn (`rt_pointer_mask`) and `c2p1x1_8_c5_bm` reads
-     it. The second copy is the port's: the c2p can read the planes (rows contiguous
-     unless the page wraps at 64 KiB) once the pointer and the conversion's snapshot (the
-     game writes on while a VBI converts) have another home. Skipping the first would
+     it. The conversion runs in the field task (SOFTINT, requested by each VBI, which
+     only flips to an already converted bitmap) or on the main thread when the driver
+     call returns; either way the guest's main thread is not running, so the copy is not
+     a snapshot (the guest's timer handler can preempt the field task: to be checked that
+     it never stores to video memory). The second copy is the port's: the c2p can read
+     the planes (rows contiguous unless the page wraps at 64 KiB; the c2p's 32-byte
+     lookahead) once the pointer, now drawn into `frame` so the planes the game reads
+     stay clean, has another home (sprites, or a c2p of its box). Skipping the first would
      replace a guest routine: an HLE row, the owner's per-routine call. Priced by item 1.
 
 - **A red check** (MEASURED, 2026-11-30): `blocks` (all eight shards: ordinary blocks with
