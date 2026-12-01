@@ -87,10 +87,16 @@ checks are green for the current inputs.
   remapped frame pages never hold consecutive store pages (MEASURED, 532 calls in the window).
   Fewer copies would need a write-back only of pages written, which needs the unguarded DS
   and SS stores tracked.
+  The census (`tools/cost_meter.py m09-turn`, the lockstep check metered, then
+  `tools/overhead_census.py`; DERIVED: the model's weights are still WC2's, S9f): m09's
+  500 polls of the 3D view, 6.78M guest instructions, the five routines 56% of the model
+  cycles (+00E45 14.6%, +00ADA 14.4%, +01877 11.2%, +014EC 9.0%, +017FF 6.5%); of the
+  generated and walk cycles the guest's own work 72%, address arithmetic 7.8%, EMS guard
+  checks 6.9%, flags 6.2% (most in +00BE9..+00BEE and +01132..+01136), the sync image's
+  polls 5.9% (production has none), return checks 0.3%, video checks 0.2%.
   From the donors' newer work ([upstream](upstream.md#the-donors-after-their-pins-read-2026-12-01)),
   each priced on UW's own profile before it is taken:
-  1. X-Wing's `overhead_census.py` (the generated code's cycles by shape) on a cycle-exact
-     window of the five routines above, to price
+  1. the EMS guard checks (6.9%), by items 3 and 5;
   2. the per-game translator tables UW has empty (R6 BP regions, R27 cold ranges, R30
      segment loads, proved PUSHF/POPF pairs; WC2 −0.6% to −1.2% each there, MEASURED
      there), with WC2's branch sizing from the sync image that R6's copies need;
@@ -98,8 +104,8 @@ checks are green for the current inputs.
      decision, as D17 was there;
   4. the changed-block present and c2p (WC2 D19): an owner decision; little for the 3D view,
      more for panels, menus and still frames;
-  5. X-Wing's unchecked DS/SS video stores and ES checks behind the EMS guard, after the
-     profile shows the video checks' share.
+  5. X-Wing's ES checks behind the EMS guard (the EMS checks 6.9%); its unchecked DS/SS
+     video stores are worth little here (the video checks 0.2%).
   6. The 3D view reaches the c2p through two chunky copies (owner's question, 2026-12-01;
      DERIVED from the code): the game's own view buffer to VGA memory (UW.EXE+0145D, the
      row copy above; the planes are interleaved, so unchained memory is already chunky in
@@ -128,8 +134,13 @@ checks are green for the current inputs.
      game's saved background there); `frame` kept for the host and replay. Which kernel,
      c5_bm or c5_030_2, by X-Wing's C2P bench (`tools/c2p-bench`, uncommitted there) on
      a 68030 and a 68040, once X-Wing commits it.
-  7. The 3DAh reads: find the guest loop (a retrace wait is pacing, not cost); the palette
-     rebuilt at presents: whether the game rewrites unchanged DAC values each frame.
+  7. The 3DAh reads are the palette setter's retrace wait: UW.EXE+1EC9B polls bit 3 at
+     +1ECA3 until the vertical retrace, then writes DAC entries (3C8h/3C9h; m09's
+     reference: 2,975,401 reads there, 359 of them in the retrace, MEASURED), pacing
+     rather than work; on the Amiga the status follows the beam (`plat_vga_status`). The
+     palette rebuilt at presents follows those DAC writes: whether they change entries
+     each frame (cycling) or rewrite unchanged ones, and X-Wing's copper palette rebuilt
+     for changed entries only (`palette_copper.c`, committed there in `54e312b`).
 
 - **A red check** (MEASURED, 2026-11-30): `blocks` (all eight shards: ordinary blocks with
   VGA-window segments stopping at the `rt_ega_*` stubs where the x86 side runs on, the
