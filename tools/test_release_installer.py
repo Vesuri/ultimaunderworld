@@ -15,8 +15,8 @@ Modes: fresh (images), files (the four disks' files in one drawer), floppies (th
 loop: each "insert disk" request is answered by assigning PC0: to that disk's files),
 keep (Use existing), replace (images over a damaged install), remove, bad-disks (Replace
 with a corrupted image: refused). UltimaUnderworldInstallData runs on the emulated 68020; the installed
-game files must equal the original installer's tree (tmp/dos/installed/UW; UW.CFG with
-no speech device, test_install.expected), saved games
+game files must equal the original installer's tree (tmp/dos/installed/UW, UW.CFG
+included: speech on, test_install.expected), saved games
 must survive Keep and Replace, a refused source must leave the install as it was, and the
 two icons must carry their default tools, tool types and stack. Inputs are local: the
 floppy images and the installed tree (as tools/install-data/test_install.py), Installer 43,

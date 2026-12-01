@@ -25,8 +25,7 @@ it is for people who want to try the port early and report what they find.
   for walking and looking around, though not as smooth as on a fast PC. A faster CPU helps.
   Only the first speed work is done; there are plenty of known optimization opportunities,
   and future releases will address them.
-- **Speech:** not supported yet; it will be in a future release. The game is installed with
-  speech turned off, so the introduction shows its captions instead of being narrated.
+- **Speech:** the introduction and the cut scenes are narrated, as on the PC with a Sound Blaster.
 - **Unsupported paths stop the game:** where the game does something the port does not
   support yet, it stops rather than guessing. Most of the game beyond the start of the first
   level is untested.
@@ -61,7 +60,7 @@ it is for people who want to try the port early and report what they find.
 Extract `UltimaUnderworld-0.1-prealpha.lha`, open its **UltimaUnderworld Install** drawer and run **Install**. Select
 the destination and where the disks are. Every file is checked, and damaged or other disks
 are refused. The game is installed as the original installer sets it up for a Sound
-Blaster, with the animating cut scenes and speech turned off. It takes about 15 MB; the
+Blaster, with the animating cut scenes and speech. It takes about 15 MB; the
 install needs 32 MB free while it runs, 38 MB from floppies. Updating keeps saved games.
 
 The installed **UltimaUnderworld** drawer has two icons for the same program:

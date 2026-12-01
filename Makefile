@@ -44,7 +44,7 @@ help:
 	@echo 'make host           the host image for Unicorn 68020: build/host/uw.elf'
 	@echo 'make test-host      gate 5: host lockstep m01-m05 against the host references, and its plants'
 	@echo 'make amiga          the Amiga image amiga/out/Uw.exe; make smoke boots and quits it'
-	@echo 'make amiga-play     play it in an FS-UAE window (AMIGA_CPU=68040, UW_SPEECH=0)'
+	@echo 'make amiga-play     play it in an FS-UAE window (AMIGA_CPU=68040)'
 	@echo 'make test-amiga-speech  the introduction'"'"'s speech on Paula, 68030 preset'
 	@echo 'make test-fm        the FM re-hoster against Nuked OPL on the OPL references (make opl-ref)'
 	@echo 'make status         every check (tests/checks.csv): green, red, stale or never'
@@ -296,7 +296,7 @@ smoke: amiga
 
 # Play the port in an FS-UAE window (S11f): the production image on the pinned install, at
 # normal priority (interactive play); AMIGA_CPU=68030/68040/68060 picks the shared preset,
-# UW_SPEECH=0 turns the speech off, UW_ARGS passes the program's arguments (amiga/run.sh).
+# UW_ARGS passes the program's arguments (amiga/run.sh).
 amiga-play: amiga
 	@$(ENV) amiga/run.sh
 

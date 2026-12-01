@@ -12,9 +12,8 @@ Local inputs (never committed):
 The copied-files source is made here from the images by tools/dos_inspect.py's own FAT12
 reader, not the helper's.
 
-Cases: images and files install byte-identical to UW_INSTALLED but for DATA/UW.CFG's
-speech device, which is none (CONFIG; compared byte by byte here, not by the helper's own
-hashes); refusals of an existing destination, a damaged
+Cases: images and files install byte-identical to UW_INSTALLED, DATA/UW.CFG included
+(speech on, CONFIG; compared byte by byte here, not by the helper's own hashes); refusals of an existing destination, a damaged
 disk file, a missing file and a missing image, each leaving no destination behind.
 
 --sabotage: the plants of the member gates. PLANT_HELPER is the plant build
@@ -40,17 +39,17 @@ from dos_inspect import Fat12, lha_headers  # noqa: E402
 IMAGES = Path(os.environ.get('UW_IMAGES', ROOT / 'tmp/dos/disks'))
 INSTALLED = Path(os.environ.get('UW_INSTALLED', ROOT / 'tmp/dos/installed/UW'))
 FILES = 297
-# DATA/UW.CFG as the helper writes it: the original's for the reference answers with the
-# speech device 0 (none) for its 1 (the Sound Blaster).
+# DATA/UW.CFG as the helper writes it: the original's for the reference answers (Sound
+# Blaster music and speech, animating cut scenes).
 CONFIG_NAME = 'DATA/UW.CFG'
-CONFIG = b'3 -1 -1 -1 sound\r\n0 -1 -1 -1 speech\r\n0 cuts\r\n'
+CONFIG = b'3 -1 -1 -1 sound\r\n1 -1 -1 -1 speech\r\n0 cuts\r\n'
 
 
 def expected(name, path):
     """The bytes the helper installs for the installed tree's file NAME at PATH."""
     if name == CONFIG_NAME:
         original = path.read_bytes()
-        assert original == CONFIG.replace(b'\n0 -1', b'\n1 -1'), 'the original UW.CFG changed'
+        assert original == CONFIG, 'the original UW.CFG changed'
         return CONFIG
     return path.read_bytes()
 

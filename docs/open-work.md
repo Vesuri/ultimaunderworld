@@ -94,12 +94,23 @@ checks are green for the current inputs.
      more for panels, menus and still frames;
   5. X-Wing's unchecked DS/SS video stores and ES checks behind the EMS guard, after the
      profile shows the video checks' share.
+  6. The 3D view reaches the c2p through two chunky copies (owner's question, 2026-12-01;
+     DERIVED from the code): the game's own view buffer to VGA memory (UW.EXE+0145D, the
+     row copy above; the planes are interleaved, so unchained memory is already chunky in
+     `rt_vga_planes`), then at each present `rt_vga_rows` copies the changed groups into
+     `frame`, where the pointer is drawn (`rt_pointer_mask`) and `c2p1x1_8_c5_bm` reads
+     it. The second copy is the port's: the c2p can read the planes (rows contiguous
+     unless the page wraps at 64 KiB) once the pointer and the conversion's snapshot (the
+     game writes on while a VBI converts) have another home. Skipping the first would
+     replace a guest routine: an HLE row, the owner's per-routine call. Priced by item 1.
 
 - **A red check** (MEASURED, 2026-11-30): `blocks` (all eight shards: ordinary blocks with
   VGA-window segments stopping at the `rt_ega_*` stubs where the x86 side runs on, the
   UW.EXE+00AF8 and +00E6D cases, and +2101E's `rt_vdrv_return` protocol; the cell walks'
   VGA-window cases now pass, the harness flipping those segments out of the window).
-  `sab-smoke` waits without end, as item 1 of the pre-alpha says.
+  `smoke` and `sab-smoke` wait without end: `amiga/diag_smoke.gdb` still waits for the
+  S8 launch's loud stop (`UW_SMOKE_STOP`), and the game has run on since S9a (MEASURED,
+  2026-12-01: no stop in 900 s); the fixture needs a positive completion signal instead.
 
 - **The route past m36** (owner decision: the reference set stops at m36 for now). The
   player loses hit points at every stage from m25 (34 at m24, 4 at m35) and meets a ranged
@@ -139,19 +150,13 @@ checks are green for the current inputs.
   test-amiga-speech`: 23 blocks of the introduction's narration timed and played on the
   68030 preset, MEASURED), S11c's FM re-hoster against Nuked OPL on UW's music (`make
   test-fm` on the OPL references of m02, m05, m16 and m20: level 96.5-98.3%, pitch
-  99.9-100%, MEASURED), S11f's `make amiga-play`. Left, in order:
+  99.9-100%, MEASURED), S11f's `make amiga-play`, and speech in the release (owner, 2026-12-01). Left:
   1. S11d: the game's effects are FM, AIL notes with `SOUNDS.DAT`'s timbres through
-     SBFM.ADV (MEASURED: no DSP block in the reference after the driver's two detection
-     blocks through m15, 58 in m16's cutscene). The live re-hoster plays them now. The
-     notes are not told apart by the IRQ0 handler: in host lockstep to m09 every key-on
-     is written while `rt_irq0_running` (5,689 writes, 263 outside it, none a key-on;
-     MEASURED), so the game's sound starts run from its timer. As in WC2 (`fbc8b5f`):
-     find the effect start in UW.EXE, capture each effect's OPL writes and
-     price the live re-hoster with `fm_check`; prerendering them (WC2's D13) needs
-     observe-only HLE rows at the capture point and the effect start, an owner decision;
-     then `test_audio` and `test_fm_effect_asm` for this game.
-  2. Speech in the release: the installer still writes no speech device (owner,
-     2026-11-30); turning it on is the owner's call now that the Amiga plays it.
+     SBFM.ADV, played by the live re-hoster (owner, 2026-12-01: kept for now, no
+     prerendering; [design](design.md)). Every key-on to m09 is written while
+     `rt_irq0_running` (5,689 writes, 263 outside it, none a key-on; MEASURED), so the
+     effects are not told apart from the music by the interrupt; pricing them alone
+     needs the effect start in UW.EXE, if the owner reopens prerendering.
 
   Acceptance: playbook §11's display, input and audio contracts on the target.
 

@@ -8,16 +8,14 @@ images) or with the files copied from all four disks.
 
 - **What it writes:** the 297 files Origin's `INSTALL.EXE` writes for the reference
   machine's answers (Sound Blaster music, Sound Blaster speech, animating cut scenes,
-  `tools/dos/install.script`): the tree of `manifest/dos-installed.sha256` but for the
-  speech device in `DATA/UW.CFG`, the one the
+  `tools/dos/install.script`): the tree of `manifest/dos-installed.sha256`, the one the
   Amiga runtime reads as `C:\UW` (its current drawer, `data/` of the installed drawer).
   - The file table is the original's `INSTALL.DAT`: the six plain files are copied, the
     `.LZH` archives of groups 0, 1, 2, 3 and 5 are unpacked; group 4 (the static cut
     scenes, the other answer) is skipped ([source inventory](../../docs/source-inventory.md)).
-  - `DATA/UW.CFG`: `3 -1 -1 -1 sound`, `0 -1 -1 -1 speech`, `0 cuts`, CR LF each (the
-    Sound Blaster for music, no speech device, the animating cut scenes). The original
-    writes `1` for speech, the Sound Blaster; the Amiga plays no speech yet, and with
-    speech off the game draws the introduction's captions (owner, 2026-11-30).
+  - `DATA/UW.CFG`: `3 -1 -1 -1 sound`, `1 -1 -1 -1 speech`, `0 cuts`, CR LF each (the
+    Sound Blaster for music and speech, the animating cut scenes), as the original
+    writes it (owner, 2026-12-01).
 - **Formats:** FAT12 (512-byte sectors, one per cluster, 224 root entries, 9-sector
   FATs: the BPB is checked); LHA archives with level-0 or level-1 headers (the header
   checksum and the level-1 directory header), members `-lh5-` (static Huffman blocks, an

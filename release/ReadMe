@@ -33,9 +33,8 @@
    smooth as on a fast PC. A faster CPU helps. Only the first speed work
    is done, and there are plenty of known optimization opportunities;
    future releases will address them.
- - Speech: not supported yet; it will be in a future release. The game
-   is installed with speech turned off, so the introduction shows its
-   captions instead of being narrated.
+ - Speech: the introduction and the cut scenes are narrated, as on the PC with
+   a Sound Blaster.
  - Unsupported paths: the port stops rather than guessing when the game
    does something it does not support yet, and most of the game beyond
    the start of the first level is untested. Started with the
@@ -103,8 +102,7 @@
 
  Every file is checked; damaged or other disks are refused. The game is
  installed as the original installer sets it up for a Sound Blaster, with
- the animating cut scenes, but with speech turned off until the port
- supports it. The installed game takes about 15 MB;
+ the animating cut scenes and speech. The installed game takes about 15 MB;
  the install needs 32 MB free while it runs, 38 MB from PC floppies.
 
  To update, select the same parent drawer and choose Keep. Use existing (the
@@ -123,7 +121,7 @@
  --------
  version 0.1 (01.12.2026):
  - initial pre-alpha release: from the start into the first level, with
-   music and sound effects, captions instead of speech, unoptimized
+   music, sound effects and speech, unoptimized
 
 
  Contact:

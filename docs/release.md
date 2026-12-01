@@ -10,9 +10,8 @@ The Amiga release ships no game data. The user installs it from their own four-f
 release with `UltimaUnderworldInstallData` ([tools/install-data](../tools/install-data/README.md)), which
 writes the 297 files Origin's installer writes for the reference machine's answers: Sound
 Blaster music and speech, animating cut scenes (`manifest/dos-installed.sha256`;
-[source inventory](source-inventory.md), "The installed tree"), but `DATA/UW.CFG` with no
-speech device: the port plays no speech yet, and with speech off the game draws the
-introduction's captions ([design](design.md)).
+[source inventory](source-inventory.md), "The installed tree"), `DATA/UW.CFG` included:
+speech on, narrated on Paula ([design](design.md)).
 
 ## State (2026-12-01)
 
@@ -34,6 +33,8 @@ Built and tested (MEASURED):
 
 Not yet:
 
+- the archive rebuilt with speech on (owner, 2026-12-01): the archive above writes
+  `UW.CFG` with no speech device;
 - the release image with the port 2 fix on the owner's A1200 (the preinstalled copy);
 - `test_whdload.py --mode run`: the game played under the slave;
 - the slave's memory: `CHIPMEMSIZE` and `FASTMEMSIZE` are PROVISIONAL until the MemFree
