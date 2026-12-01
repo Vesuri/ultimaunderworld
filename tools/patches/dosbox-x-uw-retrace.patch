@@ -61,4 +61,4 @@ Copied from X-Wing tools/patches/dosbox-x-xwing-retrace.patch at 4094375555199d2
 +        ++retrace_run.count;
      }
  	if (opl && write && width == 1) {
- 		if (port == 0x388) opl_index = (uint8_t)value;
+ 		if (port == 0x388 || port == 0x228) opl_index = (uint8_t)value;

@@ -6,3 +6,4 @@ X-Wing	4094375555199d2183f457e410e6b9f714951c4c	setup layout, donor of the DOS r
 DOSBox-X	4f19017c5f565dc40d01fede0f1382892e7243d7	the reference emulator, tag dosbox-x-v2026.08.31, patched by tools/patches/ORDER
 X-Wing	871ea0af8fd8278fd0f7e20ce6a6c1b4839ae8a1	donor of the release pipeline (release/, tools/check_release.py, package_release.py, test_release_installer.py, test_whdload.py, the Makefile release block) for the 0.1 pre-alpha
 Slicks'n'Slide	406e212aea945e575d0f462663f5cbd353ce8066	donor of the PC sampler (src/platform/amiga/pc_sampler.s, amiga/pc_profile.sh, amiga/pc_profile.gdb, each with its provenance header)
+Wing Commander 2	c852b52e4e20a56c6a6af48764edf3b279a3190a	donor of the fixes after its base pin (docs/upstream.md, "The donors after their pins"): src/platform/amiga/sb_play.*, tests/test_sb_play.py, test_fm_allocation.py, tools/fm_check.cpp, each with its provenance header

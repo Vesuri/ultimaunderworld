@@ -60,7 +60,7 @@ Adapted from Wing Commander 2 tools/patches/dosbox-x-wc2-trace.patch at bd4f3566
  	for (const auto &spec : Split(getenv("UW_PROBES"), ',')) {
  		const auto plus = spec.find('+'), colon = spec.find(':'), eq = spec.find('=');
 @@ -1106,7 +1136,22 @@
- 		else if (port == 0x389)
+ 		else if (port == 0x389 || port == 0x229)
  			fprintf(opl, "%.6f,0x%02x,0x%02x\n", (double)PIC_FullIndex(), opl_index,
  			        (unsigned)(value & 0xff));
 +	}

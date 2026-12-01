@@ -117,8 +117,8 @@ Copied from X-Wing tools/patches/dosbox-x-xwing-joystick.patch at 4094375555199d
 +        ++joystick_run.count;
 +    }
  	if (opl && write && width == 1) {
- 		if (port == 0x388) opl_index = (uint8_t)value;
- 		else if (port == 0x389)
+ 		if (port == 0x388 || port == 0x228) opl_index = (uint8_t)value;
+ 		else if (port == 0x389 || port == 0x229)
 --- /dev/null
 +++ b/include/uw_joystick_input.h
 @@ -0,0 +1,26 @@

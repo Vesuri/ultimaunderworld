@@ -70,6 +70,7 @@ PINS = REPO / 'manifest/milestones.sha256'
 SITES = {'menu': 'UW.EXE+20a8a'}
 PENDING_MAX = 4
 COUNTS = False       # --counts: pc_run.py --counts for every run
+OPL = False          # --opl: pc_run.py --opl (trace/opl.csv, the OPL writes) for every run
 HOST = False         # --host: host references (the module text)
 POLLS = REPO / 'build/gen/poll-points.csv'
 
@@ -150,6 +151,8 @@ def run(base: str, rows: dict[str, dict], name: str, pins: dict[str, str],
         cmd += ['--speech', m['speech']]
     if COUNTS:
         cmd.append('--counts')
+    if OPL and not HOST:
+        cmd.append('--opl')
     if HOST:
         cmd += ['--polls', str(POLLS), '--replay-ports', '--rep-chunks', '--opl']
     status = subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT).returncode
@@ -203,9 +206,12 @@ def main() -> int:
                     help='host references: poll-gated runs host-<time>-<id>-<milestone> (module text)')
     ap.add_argument('--counts', action='store_true',
                     help='also write per-byte execution counts (trace/counts-<module>.bin; S7j)')
+    ap.add_argument('--opl', action='store_true',
+                    help="also log the OPL's register writes and the DSP and DMA (trace/opl.csv, "
+                         'sound.csv; S11c), the pins still checked')
     args = ap.parse_args()
-    global COUNTS, HOST
-    COUNTS, HOST = args.counts, args.host
+    global COUNTS, HOST, OPL
+    COUNTS, HOST, OPL = args.counts, args.host, args.opl
     if HOST and (args.print_manifest or args.name):
         ap.error('--host takes neither --print-manifest nor --name')
     if HOST and not POLLS.exists():

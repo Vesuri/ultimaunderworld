@@ -1,4 +1,4 @@
-/* Copied from Secret Weapons of Luftwaffe tools/fm_check.cpp at b6fbf17 (manifest/references.tsv). */
+/* Copied from Wing Commander 2 tools/fm_check.cpp at ef5eb03 (manifest/references.tsv). */
 // FM re-hoster check (docs/sound-plan.md step 1): an OPL log (trace/opl.csv
 // "ms,reg,value") through src/platform/amiga/fm_paula.c, its commanded Paula
 // voices played (zero-order hold, 8-bit x volume) and compared per field with
@@ -16,6 +16,23 @@
 //   - a released note is not steady: its operators decay at their own release
 //     rates, so its waveform changes within the window (MEASURED: a failing
 //     patch held keyed on is periodic at the commanded period, r 0.9995).
+// WC2 (docs/upstream.md), for STRAX.DRV's music:
+//   - the pitch oracle is a second Nuked chip per channel with the vibrato bits
+//     (20h-35h bit 6) clear, as the re-hoster's loops have no vibrato: low notes
+//     with vibrato missed by 10-12 cents, its excursion on the period's rounding;
+//   - a key-on or key-off is a change: a window that held a release and a
+//     retrigger (the driver rewrites B0h every 0.83 field) was judged steady;
+//   - the oracle is low-passed (two poles at 2 kHz) before the autocorrelation:
+//     bright patches (feedback 5 with waveform 3, a x3 modulator with feedback)
+//     correlate at most 0.65-0.88 at integer lags of a non-integer period even
+//     alone in Nuked, 0.97-0.99 low-passed (MEASURED, tmp patch renders).
+// Ultima Underworld (docs/upstream.md), for SBFM.ADV's music:
+//   - the pitch oracle holds its operators' decay (60h-75h low nibble 0): a
+//     modulator decaying to sustain level 15 while keyed on (80h F5h, a x0.5
+//     bass patch) moves the timbre under the window, so its peak sat 7-15 cents
+//     low at r 0.78-0.996 (MEASURED, m02 and m20); the frequency does not depend
+//     on the envelope, and held the worst is -3.8 and +5.8 cents, as the phase
+//     steps give (+3.7 for F-number 205h block 2, -2 for 399h block 1, DERIVED).
 // Writes the Paula mix as mono 16-bit WAV at the OPL rate (pairs with
 // opl_render's). --sabotage pitch|level plants a fault the check must catch.
 // Build: make build/tools/fm_check. Usage: fm_check opl.csv out.wav [--sabotage X]
@@ -36,6 +53,7 @@ static const double LEVEL_DB = 3.0, FLOOR_DB = -30.0, PITCH_CENTS = 10.0;
 static const double LEVEL_MIN = 0.95, PITCH_MIN = 0.99;
 static const int WINDOW = 8192;  // pitch: the channel's last samples (8 fields)
 static const int PITCH_EVERY = 5;  // fields between a voice's pitch checks
+static const double PITCH_LP_HZ = 2000;  // the pitch oracle's two-pole low-pass
 static const uint8_t op_off[9] = {0, 1, 2, 8, 9, 10, 16, 17, 18};
 
 struct Row { double ms; unsigned reg, value; };
@@ -101,15 +119,19 @@ int main(int argc, char **argv)
     }
     if (rows.empty()) { fprintf(stderr, "%s: no rows\n", argv[1]); return 1; }
 
-    static opl3_chip chip[9];
+    // chip: each channel alone; pitch: the same without vibrato (the re-hoster's
+    // loops have none) and with its decay held, the pitch oracle
+    static opl3_chip chip[9], pitch[9];
     for (auto &c : chip) OPL3_Reset(&c, RATE);
+    for (auto &c : pitch) OPL3_Reset(&c, RATE);
     static int8_t pool[FM_POOL_BYTES];
     fm_init(pool, sizeof pool);
     uint8_t shadow[256] = {}, keyon[9] = {};
     bool moved[9] = {};
     unsigned steady[9] = {};  // fields without a register change or a 1 dB level step
     Voice voice[FM_VOICES];
-    static short hist[9][WINDOW];
+    static double hist[9][WINDOW], lp[9][2];
+    const double lp_k = 1 - exp(-2 * M_PI * PITCH_LP_HZ / RATE);
     unsigned pitch_due[FM_VOICES] = {};
     std::vector<short> out;
     std::vector<std::array<double, 9>> nuked;      // per field, channel RMS dB
@@ -129,11 +151,15 @@ int main(int argc, char **argv)
             const Row &r = rows[at++];
             int c = channel_of(r.reg);
             if (r.reg >= 0xb0 && r.reg <= 0xb8 && (r.value & 0x20) && !(shadow[r.reg] & 0x20)) keyon[r.reg - 0xb0]++;
-            // any change but a key-on/off of the channel's registers
-            if (c >= 0 && ((r.value ^ shadow[r.reg]) & (r.reg >= 0xb0 && r.reg <= 0xb8 ? 0x1f : 0xff))) moved[c] = true;
+            // any change of the channel's registers, a key-on or key-off included
+            if (c >= 0 && (r.value ^ shadow[r.reg])) moved[c] = true;
             shadow[r.reg] = (uint8_t)r.value;
+            bool vib = r.reg >= 0x20 && r.reg <= 0x35, decay = r.reg >= 0x60 && r.reg <= 0x75;
             for (int k = 0; k < 9; k++)
-                if (c < 0 || c == k) OPL3_WriteReg(&chip[k], (unsigned short)r.reg, (unsigned char)r.value);
+                if (c < 0 || c == k) {
+                    OPL3_WriteReg(&chip[k], (unsigned short)r.reg, (unsigned char)r.value);
+                    OPL3_WriteReg(&pitch[k], (unsigned short)r.reg, (unsigned char)(vib ? r.value & ~0x40 : decay ? r.value & 0xf0 : r.value));
+                }
         }
         if (n >= next_field) {
             if (field_samples) {
@@ -203,7 +229,10 @@ int main(int argc, char **argv)
             short s[2];
             OPL3_Generate(&chip[k], s);
             sq[k] += (double)s[0] * s[0];
-            hist[k][samples % WINDOW] = s[0];
+            OPL3_Generate(&pitch[k], s);
+            lp[k][0] += lp_k * (s[0] - lp[k][0]);
+            lp[k][1] += lp_k * (lp[k][0] - lp[k][1]);
+            hist[k][samples % WINDOW] = lp[k][1];
         }
         for (int i = 0; i < FM_VOICES; i++) {
             Voice &p = voice[i];
@@ -239,6 +268,16 @@ int main(int argc, char **argv)
             if (best <= LEVEL_DB) level_ok++;
         }
     }
+    // coverage (reported, not gated: the voice policy decides it): channel fields
+    // Nuked renders above the floor, and how many of them a Paula voice plays
+    unsigned audible = 0, covered = 0;
+    for (size_t k = 0; k < fields.size(); k++)
+        for (int c = 0; c < 9; c++) {
+            if (nuked[k][c] < FLOOR_DB) continue;
+            audible++;
+            for (int i = 0; i < FM_VOICES; i++)
+                if (fields[k][i].ch == c) { covered++; break; }
+        }
 
     FILE *f = fopen(argv[2], "wb");
     if (!f) { perror(argv[2]); return 1; }
@@ -253,9 +292,10 @@ int main(int argc, char **argv)
     double pf = pitch_checked ? (double)pitch_ok / pitch_checked : 0;
     bool ok = lf >= LEVEL_MIN && pf >= PITCH_MIN;
     printf("%s: %.1f s, %zu fields, %u voiced; level %u/%u (%.1f%%); pitch %u/%u (%.1f%%, worst %+.1f cents); "
-           "renders %u (most %u in a field) %s\n",
+           "audible %u, voiced %u (%.1f%%); renders %u (most %u in a field) %s\n",
            argv[2], samples / (double)RATE, fields.size(), voiced, level_ok, level_checked, 100 * lf,
-           pitch_ok, pitch_checked, 100 * pf, worst_cents, (unsigned)fm_renders, (unsigned)most_renders,
+           pitch_ok, pitch_checked, 100 * pf, worst_cents, audible, covered,
+           audible ? 100.0 * covered / audible : 0.0, (unsigned)fm_renders, (unsigned)most_renders,
            ok ? "ok" : "FAIL");
     return ok ? 0 : 1;
 }

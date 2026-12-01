@@ -46,6 +46,7 @@ help:
 	@echo 'make amiga          the Amiga image amiga/out/Uw.exe; make smoke boots and quits it'
 	@echo 'make amiga-play     play it in an FS-UAE window (AMIGA_CPU=68040, UW_SPEECH=0)'
 	@echo 'make test-amiga-speech  the introduction'"'"'s speech on Paula, 68030 preset'
+	@echo 'make test-fm        the FM re-hoster against Nuked OPL on the OPL references (make opl-ref)'
 	@echo 'make status         every check (tests/checks.csv): green, red, stale or never'
 	@echo 'make check-run      run what is not green and store it (TIER=, NAMES=, FRESH=1)'
 	@echo 'make check-audit    re-run stamped green checks from scratch (SAMPLE=3)'
@@ -303,6 +304,28 @@ amiga-play: amiga
 # the narration, every DSP block played, its samples in Chip, the speaker on.
 test-amiga-speech: amiga
 	@$(ENV) $(NICE) $(PYTHON) tests/amiga_speech.py
+
+# AdLib FM on Paula (S11c), from WC2's Makefile (bd4f356): the re-hoster
+# (src/platform/amiga/fm_paula.c) on the OPL logs of the references recorded with
+# tools/reference.py --opl --name opl (trace/opl.csv), checked against Nuked OPL from the
+# DOSBox-X tree (tools/build_dosbox_x.sh links tools/vendor/dosbox-x).
+NUKED = tools/vendor/dosbox-x/src/hardware
+FM_MILESTONES = m02-menu m05-level1 m16-cutscene m20-rat
+FM_OPL = ref/dosbox/runs/opl-$(1)/trace/opl.csv
+build/tools/fm_check: tools/fm_check.cpp src/platform/amiga/fm_paula.c src/platform/amiga/fm_paula.h
+	mkdir -p build/tools
+	cc -O2 -std=c99 -Wall -Wextra -Werror -c -o build/tools/fm_paula.o src/platform/amiga/fm_paula.c
+	c++ -O2 -std=c++17 -Isrc/platform/amiga -I$(NUKED) -o $@ $< build/tools/fm_paula.o $(NUKED)/nukedopl.cpp
+opl-ref:
+	$(NICE) $(PYTHON) tools/reference.py --opl --name opl $(FM_MILESTONES) --jobs $(JOBS)
+t-fm-paula-%: build/tools/fm_check
+	@mkdir -p tmp/sound
+	$(call RUN,fm-paula-$*,build/tools/fm_check $(call FM_OPL,$*) tmp/sound/$*-paula.wav)
+test-fm:
+	@$(MAKE) -s -k -j$(JOBS) $(FM_MILESTONES:%=t-fm-paula-%) t-sab-fm-paula
+t-sab-fm-paula: build/tools/fm_check
+	$(call RUN,sabotage-fm-paula,sh -c 'for s in pitch level; do \
+		! build/tools/fm_check $(call FM_OPL,m02-menu) tmp/test/fm-sabotage.wav --sabotage $$s || exit 1; done')
 
 size: amiga
 	@$(PYTHON) tools/hunk_size.py amiga/out/Uw.exe

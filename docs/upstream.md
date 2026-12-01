@@ -204,6 +204,8 @@ upstream (`up`), is this port's only (`uw`) or is a rename (`ren`).
 | `test_fm_allocation` from WC2 `ed84ff7`: reserved voices (`FM_RESERVE`) and its plant, for the speech voice |  `tests/test_fm_allocation.py` | up |
 | `test_display_palette` compiles UW's display methods: a no-pointer `Pointer` stub, methods found by name and parenthesis (Secret Weapons of the Luftwaffe `2389782`) | `tests/test_display_palette.py` | up |
 | `make amiga-play` (S11f): `amiga/run.sh` in a window | `Makefile` | uw |
+| The OPL log takes the Sound Blaster's own FM ports 228h/229h beside the AdLib's 388h/389h: SBFM.ADV writes the card's, so every `opl.csv` was its header alone (MEASURED); each patch that carries `uw_trace.cpp` changed alike, the reference tree rebuilt (`TREE PASS`); `tools/reference.py --opl` records a pinned milestone's log; the emulator build at `UW_JOBS` (a third of the cores) | `tools/patches/dosbox-x-uw-{sound,joystick,replay-ports,retrace}.patch`, `tools/build_dosbox_x.sh`, `tools/reference.py` | uw |
+| `fm_check` from WC2 `ef5eb03` (the vibrato-free, low-passed pitch oracle, the coverage report) over SWOTL's copy, its pitch oracle with the operators' decay held: SBFM.ADV's x0.5 bass patch decays its modulator under the window, 7-15 cents low at r 0.78-0.996 (MEASURED); held, the worst is -3.8 and +5.8 cents, as the phase steps give; the FM block of WC2's Makefile on UW's OPL references (`make opl-ref`, `test-fm`: `t-fm-paula-<milestone>` for m02, m05, m16 and m20, `t-sab-fm-paula`'s pitch and level plants) | `tools/fm_check.cpp`, `Makefile`, `tests/checks.csv` | uw (the WC2 changes up) |
 
 Still WC2's facts in the imported code, re-derived in their step: the cost model's
 coefficients (`tools/cost_model.json`, S9f).
