@@ -28,6 +28,7 @@ class WalkFlags(unittest.TestCase):
         p = emit.Program.__new__(emit.Program)
         p.succ = {call: [emit.SMC], after: []}
         p.call_site = {call: after}
+        p.calls = [(call, after, [emit.SMC])]   # an indirect call: no walk call copy (walk_calls)
         p.node_insn = insns.get
         p.dispatch, p.saves = set(), {}
         p.live_in, p.live_out = {}, {}
@@ -51,6 +52,7 @@ class GuardFlags(unittest.TestCase):
         p = emit.Program.__new__(emit.Program)
         p.succ = {node: [after], after: []}
         p.call_site = {}
+        p.calls = []
         p.node_insn = insns.get
         p.dispatch, p.saves = set(), {}
         p.live_in, p.live_out = {}, {}

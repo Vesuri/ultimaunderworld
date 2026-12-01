@@ -641,8 +641,8 @@ UW_PLANTS = {   # WC2's VROOMM cells, dynamic CS and start-up switch (emit.py)
         0, r"^\tcmp\.([bw]) #\$([0-9a-f]+),", lambda x: f"\tcmp.{x[1]} #${int(x[2], 16) ^ 1:x},")),
     "guard other form": lambda: setattr(E.Program, "guard_text", guard_plant(
         1, r"^\tbne \w+_g\d+$", "\tnop")),
-    "cell bound": lambda: setattr(S, "cells", lambda label, cs, first, last, forms, stats=None:
-                                  real_cells(label, cs, first, last + 1, forms, stats)),
+    "cell bound": lambda: setattr(S, "cells", lambda label, cs, first, last, forms, *a, **k:
+                                  real_cells(label, cs, first, last + 1, forms, *a, **k)),
     "cell operand": lambda: setattr(S, "cells", lambda *a, **k: [
         re.sub(r"^\tmove\.b -?\d+\(a0\),(\w+_imm)$", r"\tmove.b 1(a0),\1", x)
         for x in real_cells(*a, **k)]),
