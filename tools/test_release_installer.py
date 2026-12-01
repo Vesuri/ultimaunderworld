@@ -207,6 +207,8 @@ def check(mode, base):
     save = files.pop('SAVE1/PLAYER.DAT', None)
     assert (save is not None) == kept and (not kept or save.read_bytes() == SAVE), 'SAVE1/PLAYER.DAT'
     assert files.keys() == REFERENCE_FILES.keys(), sorted(files.keys() ^ REFERENCE_FILES.keys())[:8]
+    # The game's save directories, which WHDLoad's file system cannot create (docs/whdload.md).
+    assert all((data / f'SAVE{n}').is_dir() for n in range(5)), 'data/SAVE0 to SAVE4'
     for name, path in REFERENCE_FILES.items():
         expected = b'damaged' if mode == 'keep' and name == DAMAGED else installed_bytes(name, path)
         assert files[name].read_bytes() == expected, name
@@ -254,21 +256,30 @@ def main():
     if args.sabotage:
         global SCRIPT
         text = PACKAGE['Install'].decode('latin-1')
-        assert text.count('(setdefaulttool "data/UltimaUnderworld")') == 1
-        planted = Path(tempfile.mkdtemp(prefix='installer-plant-', dir=ROOT / 'tmp')) / 'Install'
-        planted.write_bytes(text.replace('(setdefaulttool "data/UltimaUnderworld")', '(setdefaulttool "data/UW.EXE")').encode('latin-1'))
-        SCRIPT = str(planted)
-        base = Path(tempfile.mkdtemp(prefix='installer-sabotage-', dir=ROOT / 'tmp'))
-        fixture('fresh', base)
-        emulate(base, 1800)
-        try:
-            check('fresh', base)
-        except AssertionError:
-            print('SABOTAGE PASS: the changed default tool is refused')
-            shutil.rmtree(base)
-            shutil.rmtree(planted.parent)
-            return
-        raise SystemExit(f'MISSED: the planted Install passed ({base})')
+        save_dirs = '(makedir (tackon #data ("SAVE%ld" #n)) (help @makedir-help))'
+        assert text.count('(setdefaulttool "data/UltimaUnderworld")') == 1 and text.count(save_dirs) == 1
+        plants = (('the changed default tool',
+                   text.replace('(setdefaulttool "data/UltimaUnderworld")', '(setdefaulttool "data/UW.EXE")')),
+                  ('no save directories', text.replace(save_dirs, '(set #made 0)')))
+        missed = []
+        for label, planted_text in plants:
+            planted = Path(tempfile.mkdtemp(prefix='installer-plant-', dir=ROOT / 'tmp')) / 'Install'
+            planted.write_bytes(planted_text.encode('latin-1'))
+            SCRIPT = str(planted)
+            base = Path(tempfile.mkdtemp(prefix='installer-sabotage-', dir=ROOT / 'tmp'))
+            fixture('fresh', base)
+            emulate(base, 1800)
+            try:
+                check('fresh', base)
+            except AssertionError:
+                print(f'SABOTAGE PASS: {label} is refused')
+                shutil.rmtree(base)
+                shutil.rmtree(planted.parent)
+                continue
+            missed.append(f'{label} ({base})')
+        if missed:
+            raise SystemExit('MISSED: the planted Install passed: ' + ', '.join(missed))
+        return
     for mode in args.modes:
         base = Path(tempfile.mkdtemp(prefix=f'installer-{mode}-', dir=ROOT / 'tmp'))
         print(base, flush=True)

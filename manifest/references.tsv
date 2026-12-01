@@ -8,3 +8,6 @@ X-Wing	871ea0af8fd8278fd0f7e20ce6a6c1b4839ae8a1	donor of the release pipeline (r
 Slicks'n'Slide	406e212aea945e575d0f462663f5cbd353ce8066	donor of the PC sampler (src/platform/amiga/pc_sampler.s, amiga/pc_profile.sh, amiga/pc_profile.gdb, each with its provenance header)
 Wing Commander 2	c852b52e4e20a56c6a6af48764edf3b279a3190a	donor of the fixes after its base pin (docs/upstream.md, "The donors after their pins"): src/platform/amiga/sb_play.*, tests/test_sb_play.py, test_fm_allocation.py, tools/fm_check.cpp, each with its provenance header
 X-Wing	06057412f156c0d932980aa571eb2f1ee540e2b2	donor of the cost meter's lockstep run and C block hook (tools/cost_meter.py run, plant_check; tests/host_meter.c) and tools/overhead_census.py, each with its provenance
+Wing Commander 2	38cca60136af5059f742d33a1e8324159f2e9fe8	donor of the scripted WHDLoad runs (whdload/UwSlave.s KEYS variant, whdload/Makefile keys-test, tools/test_whdload.py --mode script, from 1d4d5e6 and 38cca60), each with its provenance
+X-Wing	7b3ab9d88119b7c6f47f188d3ecd51ef1e8d7bcc	donor of the Workbench start fix (src/platform/amiga/amiga_platform.c wb_options: the tool file's parent made current)
+X-Wing	b7314849a4c0e823368040df8d50c2cd5f8be410	method of the release matrix's CPU rows and the save test (docs/whdload.md, tools/test_whdload_save.py)

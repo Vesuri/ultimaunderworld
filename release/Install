@@ -86,6 +86,13 @@
    (copyfiles (source #staging) (dest #data) (all) (help @copyfiles-help))
    (delete #staging (all) (optional "force") (help @delete-help))
    (if (exists #copies) (delete #copies (all) (optional "force") (help @delete-help)))))
+; The game makes SAVE0 (the game in play) and SAVE1-SAVE4 (the save slots) when it first
+; needs them; WHDLoad's file system cannot create a directory, so they are made here.
+(set #n 0)
+(while (< #n 5)
+  (if (= (exists (tackon #data ("SAVE%ld" #n))) 0)
+    (makedir (tackon #data ("SAVE%ld" #n)) (help @makedir-help)))
+  (set #n (+ #n 1)))
 (copyfiles (source (tackon #source "UltimaUnderworld")) (dest #data) (help @copyfiles-help))
 (copyfiles (source (tackon #source "UltimaUnderworld.slave")) (dest #dest) (help @copyfiles-help))
 ; UltimaUnderworld starts the program directly: Workbench finds the default tool from the drawer.

@@ -1,4 +1,4 @@
-; Adapted from Wing Commander 2 whdload/Wc2Slave.s at bd4f356, with X-Wing's at 871ea0a (manifest/references.tsv).
+; Adapted from Wing Commander 2 whdload/Wc2Slave.s at bd4f356 (its KEYS variant from 1d4d5e6), with X-Wing's at 871ea0a (manifest/references.tsv).
 ; WHDLoad/Kickstart 3.1 launcher for the Amiga port. Cross-assembled with vasm.
 ; The executable uses Exec/graphics/DOS; kickfs supplies ordinary file access.
 ; No Custom options (as X-Wing's): the slave runs the program through RunCommand
@@ -8,11 +8,11 @@
         INCLUDE whdload.i
         INCLUDE whdmacros.i
 
-; PROVISIONAL sizes (docs/whdload.md, Memory): not measured for this game yet.
-; Fast holds the code, guest RAM (1 MiB + HMA), the EMS store (188 pages, 3 MiB)
-; and the guest stack; $700000 is the most that leaves an 8 MiB Zorro II board room
-; for kickemu (D2: 8 MB Fast RAM). Chip: two screens, copper lists, the pointer
-; and the audio pool, as Wing Commander 2's. The MemFree slave measures both.
+; Sizes (docs/whdload.md, Memory): Fast holds the code, guest RAM (1 MiB + HMA), the
+; EMS store (188 pages, 3 MiB) and the guest stack; $700000 is the most that leaves an
+; 8 MiB Zorro II board room for kickemu (D2: 8 MB Fast RAM). Chip: two screens, copper
+; lists, the pointer and the audio pool, as Wing Commander 2's. KeysMemFree measured
+; 450,688 bytes of Chip and 427,184 of Fast free at the lowest into a save (MEASURED).
 CHIPMEMSIZE = $C0000
         IFD FASTSIZE
 FASTMEMSIZE = FASTSIZE            ; sizing variants (MemFree)
@@ -49,12 +49,21 @@ slv_DontCache dc.b "(UltimaUnderworld)",0
 slv_name dc.b "Ultima Underworld",0
 slv_copy dc.b "1992 Origin Systems, Blue Sky Productions",0
 slv_info dc.b "Amiga port by Vesuri",10
-        dc.b "Version 0.1 pre-alpha (01.12.2026)",10
+        dc.b "Version 0.1 alpha (01.12.2026)",10
         dc.b "Help quits",0
 slv_config dc.b 0                 ; no Custom options
         dc.b "$VER: UltimaUnderworld.slave 0.1 (01.12.2026)",0
 _program dc.b "UltimaUnderworld",0
 _args_line dc.b 10,0              ; an empty argument line, as a Shell passes it
+        IFD KEYS
+; Test only (tools/test_whdload.py --mode script; Wing Commander 2's 1d4d5e6): data/keys,
+; the diagnostic image's KEYS="..." argument, too long for a fixed line, read into
+; _keysline with the line's newline after it.
+KEYSBYTES = 2048
+_keysname dc.b "keys",0
+_keysbad dc.b "data/keys is missing or too long",0
+_keysline ds.b KEYSBYTES+2
+        ENDC
         EVEN
 
 _bootdos
@@ -81,9 +90,31 @@ _bootdos
         ENDC
         ; The argument line and its length without the terminating zero.
         lea (_args_line,pc),a0
+        moveq #1,d0
+        IFD KEYS
+        lea (_keysname,pc),a0
+        jsr (resload_GetFileSize,a2)
+        tst.l d0
+        beq .nokeys
+        cmp.l #KEYSBYTES,d0
+        bhi .nokeys
+        move.l d0,-(sp)
+        lea (_keysname,pc),a0
+        lea (_keysline,pc),a1
+        jsr (resload_LoadFile,a2)
+        move.l (sp)+,d0
+        lea (_keysline,pc),a0
+        move.b #10,(a0,d0.l)      ; the line's newline, then its zero
+        clr.b (1,a0,d0.l)
+        addq.l #1,d0
+        bra .keysdone
+.nokeys pea (_keysbad,pc)
+        pea TDREASON_FAILMSG
+        jmp (resload_Abort,a2)
+.keysdone
+        ENDC
         lea (_args,pc),a1
         move.l a0,(a1)+
-        moveq #1,d0
         move.l d0,(a1)
         lea (_dosname,pc),a1
         move.l 4.w,a6

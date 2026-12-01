@@ -11,7 +11,7 @@ $VER, so the gates are exercised before the game image exists. Plants:
     caught; 63 bytes of it (below the block size): not caught (the size control);
   - a block of a floppy image (disk 3) in the slave: caught;
   - a member byte-identical to an original (INSTALL.DAT): refused by the packager;
-  - a ReadMe with a speed figure, and one without the pre-alpha notice: refused;
+  - a ReadMe with a speed figure, and one without the alpha notice: refused;
   - a slave whose ExpMem differs from the provisional reservation: refused.
 Inputs are local: the installed tree and the images (check_release.py's), the slaves and
 the helper (make whdload install-data).
@@ -97,10 +97,10 @@ def main():
         audit('disk-block-in-slave', plant('UltimaUnderworld.slave', disk_block, 1001), 'original bytes in UltimaUnderworld.slave')
         audit('original-file', lambda f: f.update({'ReadMe': (check_release.INSTALL / 'INSTALL.DAT').read_bytes()}),
               'refusing to package original game data: ReadMe')
-        audit('readme-speed', lambda f: f.update({'ReadMe': f['ReadMe'].replace(b'not optimized', b'not optimized; 12 fps')}),
+        audit('readme-speed', lambda f: f.update({'ReadMe': f['ReadMe'].replace(b'partly optimized', b'partly optimized; 12 fps')}),
               'speed figure')
-        audit('readme-label', lambda f: f.update({'ReadMe': f['ReadMe'].replace(b'THIS IS A PRE-ALPHA', b'THIS IS A RELEASE')}),
-              'PRE-ALPHA')
+        audit('readme-label', lambda f: f.update({'ReadMe': f['ReadMe'].replace(b'THIS IS AN ALPHA', b'THIS IS A RELEASE')}),
+              'THIS IS AN ALPHA')
 
         def expmem(files):
             s = bytearray(files['UltimaUnderworld.slave'])

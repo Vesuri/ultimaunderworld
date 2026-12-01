@@ -30,29 +30,40 @@ Test: `tools/test_whdload.py`. Packaging: [release.md](release.md).
   - no `STACKSIZE` (kick31's A600 patch);
   - an empty `slv_config`, as X-Wing's: no Custom options (Wing Commander 2's Custom1
     analog joystick is not taken; this game is played with the mouse and keyboard);
-  - `slv_info` "Version 0.1 pre-alpha (01.12.2026)", `$VER: UltimaUnderworld.slave 0.1 (01.12.2026)`.
+  - `slv_info` "Version 0.1 alpha (01.12.2026)", `$VER: UltimaUnderworld.slave 0.1 (01.12.2026)`.
 - **Quit key:** Help (`$5f`), which has no entry in `Input.cpp`'s key table.
 - **Caches:** `CACHE`. `_bootdos` reads CACR and, if the instruction cache is off (WHDLoad
   without the MMU), sets `CACHECHIP`'s value.
 
 ## Memory
 
-PROVISIONAL: nothing here is measured for this game yet.
-
 - **Reservation:** `CHIPMEMSIZE` `$C0000` and `FASTMEMSIZE` `$700000` (ExpMem `$780000`
   with the Kickstart image), Wing Commander 2's: the largest that still lets an 8 MiB
   Zorro II board hold kickemu, the owner's 8 MB Fast RAM (D2,
   [design](design.md)). `tools/check_release.py` holds the archive's slave to these values.
-- **What Fast must hold (DERIVED from the sources and the stale 2026-11-21 image):** the
-  program's loaded hunks (2,365,452 bytes in that image), guest RAM `RT_GUEST_BYTES`
-  (1,114,112), the EMS store `RT_EMS_PAGES` × 16 KiB (188 pages, 3,080,192: the reference's
-  free pages at the entry), the guest stack (65,536) and the state block: about 6.6 MB of
-  the 7 MiB, before the sound's buffers. Chip: two screens, the copper lists, the pointer
-  and the audio pool.
-- **To measure:** `make -C whdload memfree` builds `MemFree.slave`, which saves kickemu's
-  lowest largest free Chip and Fast chunks at `$100`; `tools/test_whdload.py --mode run
-  --slave build/whdload/MemFree.slave` reads them, once the game runs live. A sizing variant
-  escapes the `$` for make and the shell: `make -C whdload memfree 'FASTSIZE=\$$600000'`.
+- **What Fast holds (DERIVED from the sources):** the program's loaded hunks, guest RAM
+  `RT_GUEST_BYTES` (1,114,112), the EMS store `RT_EMS_PAGES` × 16 KiB (188 pages,
+  3,080,192: the reference's free pages at the entry), the guest stack (65,536), the state
+  block and the sound's buffers. Chip: two screens, the copper lists, the pointer and the
+  audio pool.
+- **Measured** (MEASURED 2026-12-01, `KeysMemFree.slave` with the diagnostic image, the
+  68030 at the emulator's top speed, `tools/test_whdload.py --mode script --expect
+  timeout`): kickemu's lowest largest free chunks over the route into the first level,
+  turning and walking there, then m07's save, are Chip 450,688 and Fast 427,184 bytes.
+  `make -C whdload memfree` builds `MemFree.slave` (the `run` mode reads its `$100` slot),
+  `keys-memfree` the scripted one; a sizing variant escapes the `$` for make and the shell:
+  `make -C whdload keys-memfree 'FASTSIZE=\$$600000'`.
+
+## Files
+
+kickfs (the SDK's `kickfs.s`) mounts `data`. It cannot create a directory: `CreateDir`
+answers `ERROR_OBJECT_EXISTS` or `ERROR_DISK_FULL`. The game makes `SAVE0` (the game in
+play) and `SAVE1`-`SAVE4` (the slots) when it first needs them (INT 21h AH=39h at
+UW.EXE+10B18), and the runtime stops on a refusal (`dos.c` `make_dir`), so under WHDLoad
+a new game stopped after the title's start-up loads (MEASURED: FILELOG's last entries the
+`SAVE0` probes, no main menu in 40,000 fields). `release/Install` makes the five
+directories; with them the route goes on to the main menu, character creation and the
+first level (MEASURED). SWOTL's `docs/whdload.md` lists kickfs's other missing packets.
 
 ## Tests
 
@@ -65,18 +76,36 @@ tree (`tmp/dos/installed/UW`) as `data/`:
 | `boot` | `BootTest.slave` | Kickstart 3.1 kickemu boots, `TDREASON_OK` |
 | `load` | `LoadTest.slave` | the relocated block equals the executable relocated independently |
 | `run` | `UltimaUnderworld.slave` | the TIMEOUT reason (not a fault), most `UW.EXE` load-image blocks in guest RAM (reversed), CACR as the cache policy says |
+| `script` | `KeysTest.slave` (`-DKEYS`, Wing Commander 2's `1d4d5e6`: `data/keys` as the argument line) running the stripped diagnostic image (`make amiga-diag`) under a key script | `--expect timeout` or `exit`; `--expect-log` and `--expect-read` (FILELOG), `--expect-file NAME=SHA256`; `--saves-out` keeps the saved games |
 
 - `make t-whdload` runs `smoke`, `boot` and `load`, the last with the helper
   (`UltimaUnderworldInstallData.exe`) as the program the slave loads; `make test-whdload` runs all four on
   the release image.
 - `--sabotage` (`make t-sab-whdload`): `BootTest.slave` in the load mode (no relocated
   block) and a changed executable (`--plant-flip`) must each fail the load oracle.
+- `make t-whdload-save` (`tools/test_whdload_save.py`): a game saved (m07's route) and
+  loaded (m08's) under WHDLoad; its plant, a drawer without the save directories, must
+  fail (`t-sab-whdload-save`).
+- `make t-whdload-matrix`: the matrix's CPU and option rows below.
 - `--setup a1200` (the default) is a 68030 without MMU emulation, 8 MiB Zorro II and
   8 MiB Zorro III Fast; `a1200-030`, `a1200-040` and `a1200-060` emulate the MMU and data
   cache on `$FSUAE_MMU`.
 
-MEASURED 2026-11-25 on the 68030 without MMU: `smoke`, `boot` and `load` pass (the load
-with a release image of that day's working tree: 6 hunks, 2,387,984 bytes relocated, equal
-to the executable; with the helper: `t-whdload`), and both plants fail the load oracle;
-`run` is not measured yet (open work, pre-alpha item 2); the image itself plays live under
-`amiga/debug.sh`.
+## Release matrix
+
+Plan rule 12; X-Wing's `b731484` rows. The release slave and image unless the row says
+otherwise. MEASURED 2026-12-01.
+
+| Row | Run | Result |
+|---|---|---|
+| 68030 without the MMU | `--mode run` | PASS: CACR `2011`, 2,390 of 4,300 blocks resident |
+| 68030 with WHDLoad's MMU | `--setup a1200-030 --whdload-mmu` | PASS: CACR `2111` |
+| 68040, 68060 | `--setup a1200-040`, `a1200-060` | PASS: CACR `80008000`, `A0808000` |
+| NTSC | `--ntsc` | PASS: CACR `2011` |
+| PreLoad off | `--no-preload` | 2 of 3 runs PASS; one stopped with an Illegal Instruction at $0 at interrupt level 3 (SR `$2308`), the moved VBR in place (open work) |
+| Save and load | `make t-whdload-save` | PASS on the 68030: `SAVE1`'s DESC and BGLOBALS.DAT equal to the reference's m07 files, then loaded from the main menu into the 3D view; the plant fails |
+| Mouse at a high frame rate | the save route's clicks on the 68060 | the INT 33h position sums every count whatever the poll rate and UW sets no `rt_mouse_scale` (DERIVED, `input.c`); MEASURED, PASS: on the 68060 the save route's clicks land and `SAVE1/DESC` equals the reference's |
+| Workbench start | `make t-release-workbench` | PASS: the installed icon, a tool icon, the refusals and the Shell arguments, 11 cases; the plant run fails all 11 |
+| Installer 43 | `make test-release-installer` | PASS in every mode (files, floppies, keep, replace, remove, bad disks), `SAVE0`–`SAVE4` made; both plants (a changed default tool, no save directories) fail |
+| A runtime stop under WHDLoad | a refused directory (no save directories) | FAIL: the program does not return and the slave never reaches `TDREASON_FAILMSG`; every task waits (the core dump) (open work) |
+| Chipsets | AGA only (D2) | the slave's `WHDLF_ReqAGA` |

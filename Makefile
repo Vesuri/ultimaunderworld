@@ -352,15 +352,17 @@ check-audit: gen-check build/host/uw.elf
 print-checks:
 	@echo $(TESTS) $(SAB_TESTS) $(DOS_TESTS) t-map t-sab-map $(HOST_MILESTONES:%=t-host-%) t-sab-host-m01-title t-sab-host-m05-level1 t-sab-host-m07-save
 
-# --- The release (S12, track C: the 0.1 pre-alpha; docs/release.md, docs/whdload.md) ---
+# --- The release (S12: the 0.1 alpha; docs/release.md, docs/whdload.md) ---
 # Adapted from X-Wing's Makefile at 871ea0a and Wing Commander 2's at bd4f356
 # (manifest/references.tsv). The checks of this block are listed by print-release-checks,
 # a prerequisite of print-checks, so tests/checks.csv stays held to the Makefile.
-.PHONY: amiga-release whdload install-data test-install-data test-whdload test-release-installer \
+.PHONY: amiga-release amiga-diag whdload install-data test-install-data test-whdload test-release-installer \
 	release release-check release-repro print-release-checks t-install-data t-sab-install-data \
-	t-install-data-amiga t-sab-release t-whdload t-sab-whdload t-release-installer t-sab-release-installer
+	t-install-data-amiga t-sab-release t-whdload t-sab-whdload t-release-installer t-sab-release-installer \
+	t-whdload-save t-sab-whdload-save t-whdload-matrix t-release-workbench t-sab-release-workbench
 RELEASE_TESTS = t-install-data t-sab-install-data t-install-data-amiga t-sab-release t-whdload t-sab-whdload \
-	t-release-installer t-sab-release-installer
+	t-release-installer t-sab-release-installer t-whdload-save t-sab-whdload-save t-whdload-matrix \
+	t-release-workbench t-sab-release-workbench
 print-checks: print-release-checks
 print-release-checks:
 	@echo $(RELEASE_TESTS)
@@ -373,8 +375,12 @@ amiga-release: gen-check
 	@$(ENV) $(MAKE) -C build/amiga-release REPO=../.. RELEASE=1
 	@$(ENV) elf2hunk build/amiga-release/out/Uw.elf amiga/out/Uw-release.exe -s
 	$(PYTHON) tools/hunk_size.py --release-of build/amiga-release/out/Uw.exe amiga/out/Uw-release.exe
+# The production image stripped, with its diagnostic arguments (KEYS), for the scripted
+# WHDLoad runs (KeysTest.slave; Wing Commander 2's 1d4d5e6; never packaged).
+amiga-diag: amiga
+	@$(ENV) elf2hunk amiga/out/Uw.elf amiga/out/Uw-diag.exe -s
 whdload:
-	@$(ENV) $(MAKE) -s -C whdload all test smoke boot-test load-test memfree
+	@$(ENV) $(MAKE) -s -C whdload all test smoke boot-test load-test memfree keys-test keys-memfree
 install-data:
 	@$(ENV) $(MAKE) -s -C tools/install-data all plant amiga
 
@@ -396,7 +402,7 @@ t-sab-release: whdload install-data
 	$(call RUN,sabotage-release,python3 tools/test_release_audit.py)
 # The slave (tools/test_whdload.py): smoke, boot, and load with the helper as the loaded
 # program (a HUNK file the slave's loader takes like any other); test-whdload loads and runs
-# the release image. The run mode needs the game running live (open work: pre-alpha 2).
+# the release image. 
 t-whdload: whdload install-data
 	$(call RUN,whdload,bash -c 'for m in smoke boot load; do python3 tools/test_whdload.py --mode $$m \
 		--exe build/install-data/UltimaUnderworldInstallData.exe || exit 1; done')
@@ -404,6 +410,32 @@ t-sab-whdload: whdload install-data
 	$(call RUN,sabotage-whdload,python3 tools/test_whdload.py --sabotage --exe build/install-data/UltimaUnderworldInstallData.exe)
 test-whdload: whdload amiga-release
 	@$(ENV) for m in smoke boot load run; do $(NICE) python3 tools/test_whdload.py --mode $$m || exit 1; done
+# A game saved and loaded under WHDLoad (tools/test_whdload_save.py): the diagnostic image
+# under KeysTest.slave, m07's save then m08's load; its plant, a drawer without the save
+# directories, must fail.
+t-whdload-save: whdload amiga-diag
+	$(call RUN,whdload-save,python3 tools/test_whdload_save.py)
+t-sab-whdload-save: whdload amiga-diag
+	$(call RUN,sabotage-whdload-save,python3 tools/test_whdload_save.py --sabotage)
+# The release matrix's CPU and WHDLoad option rows (plan rule 12; X-Wing b731484): the
+# release image under the release slave on each CPU preset, PreLoad off and NTSC.
+WHDLOAD_MATRIX = '' '--setup a1200-030 --whdload-mmu' '--setup a1200-040' '--setup a1200-060' \
+	'--no-preload' '--ntsc'
+t-whdload-matrix: whdload amiga-release
+	$(call RUN,whdload-matrix,bash -c 'for o in $(WHDLOAD_MATRIX); do python3 tools/test_whdload.py --mode run $$o \
+		|| exit 1; done')
+# The Workbench start (X-Wing's test-release-workbench): the drawer Installer 43 installs
+# from the release files, its icon, a tool icon, the refusals and the Shell arguments
+# (amiga/workbench_check.sh, amiga/workbench.gdb.in); UW_WB_PLANT=1 inverts each case.
+RELEASE_INSTALLED = tmp/release-installed
+t-release-workbench: amiga amiga-release whdload install-data
+	@rm -rf "$(RELEASE_INSTALLED)" && mkdir -p "$(RELEASE_INSTALLED)"
+	$(call RUN,release-installed,python3 tools/test_release_installer.py fresh --keep "$(RELEASE_INSTALLED)/UltimaUnderworld")
+	$(call RUN,release-workbench,bash amiga/workbench_check.sh "$(RELEASE_INSTALLED)/UltimaUnderworld")
+t-sab-release-workbench: amiga amiga-release whdload install-data
+	@rm -rf "$(RELEASE_INSTALLED)" && mkdir -p "$(RELEASE_INSTALLED)"
+	$(call RUN,release-installed,python3 tools/test_release_installer.py fresh --keep "$(RELEASE_INSTALLED)/UltimaUnderworld")
+	$(call RUN,sabotage-release-workbench,env UW_WB_PLANT=1 bash amiga/workbench_check.sh "$(RELEASE_INSTALLED)/UltimaUnderworld")
 # Installer 43 on release/Install (tools/test_release_installer.py): every mode, with the
 # helper standing in for the game executable until the release image is built
 # (test-release-installer installs the real one).
@@ -416,14 +448,14 @@ test-release-installer: whdload install-data amiga-release
 	@$(ENV) $(NICE) python3 tools/test_release_installer.py
 
 # The archive, from committed sources only; never a diagnostic build.
-RELEASE_ARCHIVE = dist/UltimaUnderworld-$$(cat VERSION)-prealpha.lha
+RELEASE_ARCHIVE = dist/UltimaUnderworld-$$(cat VERSION)-alpha.lha
 release:
 	@git diff --quiet HEAD || { echo "release needs a clean tree: commit or stash first"; exit 1; }
 	$(MAKE) amiga-release whdload install-data
 	mkdir -p dist
 	@$(ENV) $(PYTHON) tools/package_release.py amiga/out/Uw-release.exe dist
 	@$(ENV) $(NICE) $(PYTHON) tools/check_release.py $(RELEASE_ARCHIVE)
-	cd dist && shasum -a 256 "UltimaUnderworld-$$(cat ../VERSION)-prealpha.lha" > "UltimaUnderworld-$$(cat ../VERSION)-prealpha.lha.sha256"
+	cd dist && shasum -a 256 "UltimaUnderworld-$$(cat ../VERSION)-alpha.lha" > "UltimaUnderworld-$$(cat ../VERSION)-alpha.lha.sha256"
 release-check:
 	@$(ENV) $(NICE) $(PYTHON) tools/check_release.py $(RELEASE_ARCHIVE)
 # Reproducible: a second build from scratch in its own directory gives the same stripped image.

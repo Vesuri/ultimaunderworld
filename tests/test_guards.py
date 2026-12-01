@@ -6,7 +6,9 @@ G1: in a copy of build/gen, one body byte edited, one stale header and one
 deleted line, each in an IR listing (two `.s` files while no module is in scope) and in a
 68020 `.s` file, must each be
 rejected; the untouched copy passes, including byte-identical regeneration. G2: planted guest-address names in a
-hand-written file are each reported; surface-item names are not.
+hand-written file are each reported; surface-item names are not. Hardware register
+pointers without `volatile` (a custom-chip or CIA address cast, `struct Custom *`,
+`struct CIA *`) are each reported; volatile ones are not.
 Run after `make gen`.
 """
 
@@ -21,9 +23,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from translator import check, gen  # noqa: E402
 
 PLANTED = ["void sub_1369A(void);", "g_UW_EXE_13692:", "int UW_1A2F;", "seg_1617_034C:",
-           "jsr loc_6A4D", "static int uwexe0x3E8E;"]
+           "jsr loc_6A4D", "static int uwexe0x3E8E;",
+           "*(UWORD *)0xdff09c = INTF_EXTER;", "ULONG beam = *(const ULONG *) 0xDFF004;",
+           "#define CIAA ((struct CIA *)0xbfe001)", "static struct Custom *chips;"]
 CLEAN = ["int21_3Dh:", "port_out_3C8:", "move.w #$7FFF,INTENA", "x = 0xDFF09A;", "stop_unknown:",
-         "overlay_load:", "uint16_t value = 0x1234;"]
+         "overlay_load:", "uint16_t value = 0x1234;", "*(volatile UWORD *)0xdff09c = INTF_EXTER;",
+         "#define CIAB ((volatile struct CIA *)0xbfd000)", "static volatile struct Custom *chips;",
+         "uint8_t *p = (uint8_t *)0x1000;"]
 
 
 def main() -> int:
@@ -50,14 +56,15 @@ def main() -> int:
         src = Path(tmp) / "planted.cpp"
         src.write_text("\n".join(PLANTED) + "\n")
         found = check.lint([src])
-        if len(found) != len(PLANTED):
+        lines = {f.split(":")[1] for f in found}
+        if len(lines) != len(PLANTED):
             fails.append(f"G2 found {len(found)} of {len(PLANTED)} planted names: {found}")
         src.write_text("\n".join(CLEAN) + "\n")
         if check.lint([src]):
             fails.append(f"G2 flagged clean names: {check.lint([src])}")
     for f in fails:
         print(f)
-    print(f"guard tests: {len(fails)} failures (G1 6 plants, G2 {len(PLANTED)} plants)")
+    print(f"guard tests: {len(fails)} failures (G1 6 plants, G2 {len(PLANTED)} plants, guest names and volatile)")
     return 1 if fails else 0
 
 

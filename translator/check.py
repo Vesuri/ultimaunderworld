@@ -7,7 +7,9 @@
       (no hand edits); --regen also regenerates to a temporary directory and
       requires byte-identical output.
   python3 -m translator.check lint [paths]    no guest-address-named symbol
-      in hand-written code (default: src/, amiga/).
+      in hand-written code (default: src/, amiga/), and in its C and C++ every
+      pointer to a custom-chip or CIA register volatile (plan rule 12; AmigaXDev
+      amiga-hardware.md: -O2 turned a blitter wait into `bra.s .`).
 """
 
 from __future__ import annotations
@@ -32,6 +34,19 @@ GUEST_NAME = re.compile(
     r"|(?:sub|loc|fn|func|proc|lab|off|byte|word|dword|unk|code)_[0-9A-Fa-f]{4,6}"
     r"|\w*_[0-9A-Fa-f]{4}_[0-9A-Fa-f]{4}"
     rf"|(?i:(?:{MODULES})\w*?)_?(?:0x)?[0-9A-Fa-f]{{4,6}})\b")
+
+C_SOURCES = {".c", ".cc", ".cpp", ".h", ".hpp"}
+# A cast of a custom-chip ($DFFxxx) or CIA ($BFExxx, $BFDxxx) address to a pointer, and a
+# pointer to the NDK's register structures.
+HW_CAST = re.compile(r"\(([^()]*\*)\s*\)\s*\(?\s*0x(?:dff|bf[de])[0-9a-f]{3}\b", re.I)
+HW_STRUCT = re.compile(r"(?:\bvolatile\s+)?\bstruct\s+(?:Custom|CIA)\s*\*")
+
+
+def volatile_hw(line: str) -> list[str]:
+    bad = [m.group(0) for m in HW_CAST.finditer(line) if not re.search(r"\bvolatile\b", m.group(1))]
+    bad += [m.group(0) for m in HW_STRUCT.finditer(line) if not m.group(0).startswith("volatile")
+            and not re.search(r"\bvolatile\s+$", line[:m.start()])]
+    return bad
 
 
 def check_gen(regen: bool, out: Path = gen.OUT) -> list[str]:
@@ -78,6 +93,9 @@ def lint(paths: list[Path]) -> list[str]:
             for k, line in enumerate(f.read_text(errors="replace").splitlines(), 1):
                 for m in GUEST_NAME.finditer(line):
                     bad.append(f"{shown}:{k}: guest-address name {m.group(0)}")
+                if f.suffix.lower() in C_SOURCES:
+                    for m in volatile_hw(line):
+                        bad.append(f"{shown}:{k}: hardware register pointer not volatile: {m}")
     return bad
 
 

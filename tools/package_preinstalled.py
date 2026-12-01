@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Pack an installed UltimaUnderworld drawer as an LHA archive for the owner's own test machine.
 
-    python3 tools/test_release_installer.py fresh --archive dist/UltimaUnderworld-0.1-prealpha.lha \
+    python3 tools/test_release_installer.py fresh --archive dist/UltimaUnderworld-0.1-alpha.lha \
         --keep tmp/preinstalled/UltimaUnderworld
     python3 tools/package_preinstalled.py tmp/preinstalled/UltimaUnderworld dist
 
-  dist/UltimaUnderworld-<version>-prealpha-preinstalled.lha
+  dist/UltimaUnderworld-<version>-alpha-preinstalled.lha
 
 The drawer is the one real Installer 43 installed from the release archive in FS-UAE (the
 release installer test's --keep), with its drawer icon beside it (UltimaUnderworld.info). Packed as the
@@ -46,7 +46,7 @@ def main():
     if left:
         raise SystemExit(f'the install left its staging behind: {left[:3]}')
     version = (ROOT / 'VERSION').read_text().strip()
-    out = args.output_directory / f'UltimaUnderworld-{version}-prealpha-preinstalled.lha'
+    out = args.output_directory / f'UltimaUnderworld-{version}-alpha-preinstalled.lha'
     data = release.archive(drawer.name, files, icon.read_bytes(), STAMP)
     release.write(out, data, refuse_overwrite=True)
     print(f'{out}: {drawer.name}.info and {len(files)} files under {drawer.name}/, {out.stat().st_size} bytes')

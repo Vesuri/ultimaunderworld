@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Adapted from Wing Commander 2 tools/test_whdload.py at bd4f356, with X-Wing's at 871ea0a and 044cb48 (manifest/references.tsv).
+# Adapted from Wing Commander 2 tools/test_whdload.py at bd4f356 (its script mode from 1d4d5e6 and 38cca60), with X-Wing's at 871ea0a and 044cb48 (manifest/references.tsv).
 """Run the WHDLoad slave in FS-UAE in an isolated tmp/whdload-test-* fixture.
 
     python3 tools/test_whdload.py --mode smoke     # Smoke.slave: harness only
@@ -8,6 +8,8 @@
     python3 tools/test_whdload.py --mode run [--slave build/whdload/MemFree.slave]
     python3 tools/test_whdload.py --mode run --installed DIR [--setup a1200-040]
     python3 tools/test_whdload.py --mode run --setup a1200-030 [--whdload-mmu]
+    python3 tools/test_whdload.py --mode script --keys SCRIPT [--expect exit|timeout]
+        [--expect-log NAME] [--expect-read NAME] [--slave build/whdload/KeysMemFree.slave]
 
 `run` starts the game under the release slave; WHDLoad TIMEOUT (needs the moved VBR of
 a 68020) ends it with COREDUMP and the dump is judged:
@@ -18,7 +20,18 @@ a 68020) ends it with COREDUMP and the dump is judged:
   - the dump's CACR matches the slave's cache policy (docs/whdload.md, Caches): data
     cache on where WHDLoad uses the MMU (68040/060, 68030 with MMU), otherwise the
     instruction cache alone.
-The MemFree slave's low-water marks (Chip, Fast) are read from its $100 slot.
+`script` runs the stripped diagnostic image (make amiga-diag) under KeysTest.slave, which
+passes data/keys as its argument line (amiga_platform.c's key script, KEYS=...; quoted
+when it holds '=', with '*' doubled inside the ReadArgs quotes). --expect exit: the game
+ends by itself (the slave's TDREASON_OK: the program returned 0) before TIMEOUT; timeout:
+as run. --expect-log NAME: WHDLoad's FILELOG (.whdl_log) shows an access to NAME (a
+route's screen reached by the file the reference opens there); --expect-read NAME: NAME
+read after it was written, or read at all when this run did not write it; --expect-file NAME=SHA256: data/NAME holds those bytes (a saved
+game's file against the reference's); --saves-out DIR keeps the saved games for a later
+run's --data.
+The MemFree slave's low-water marks (Chip, Fast) are read from its $100 slot; in script
+mode (KeysMemFree.slave) from data/memfree, saved at the game's exit, or with --expect
+timeout from the slot in the core dump.
 --installed runs an installed UltimaUnderworld drawer as it is (slave, data/UltimaUnderworld, data).
 --setup a1200-030, a1200-040 and a1200-060 are AmigaXDev's shared presets of those
 names (fsuae_common.sh fsuae_setup: the CPU with its MMU, clock, cycle-exactness and
@@ -35,6 +48,7 @@ Blaster tree the release's installer writes). Source amiga/env.sh first. The emu
 is the one this script started; it is stopped by its own PID only.
 """
 import argparse
+import hashlib
 import os
 import re
 from pathlib import Path
@@ -52,7 +66,8 @@ KICK31 = Path(os.environ.get('KICKSTART_A1200', KICKSTARTS / 'kick40068.A1200'))
 SETPATCH = Path(os.environ.get('SETPATCH', AMIGA / 'SetPatch'))
 FSUAE_COMMON = Path(os.environ.get('FSUAE_COMMON', AMIGA / 'fsuae_common.sh'))
 SETUPS = ('a1200', 'a1200-030', 'a1200-040', 'a1200-060')
-SLAVES = {'smoke': 'Smoke.slave', 'boot': 'BootTest.slave', 'load': 'LoadTest.slave', 'run': 'UltimaUnderworld.slave'}
+SLAVES = {'smoke': 'Smoke.slave', 'boot': 'BootTest.slave', 'load': 'LoadTest.slave', 'run': 'UltimaUnderworld.slave',
+          'script': 'KeysTest.slave'}
 
 
 def preset_args(setup):
@@ -145,6 +160,62 @@ def check_block(exe, data, base):
     print(f'relocated block: {len(hs)} hunks at {at:X}, {used:,} of {size:,} bytes, matches the executable')
 
 
+def memfree(chip):
+    print('MemFree low water: Chip {:,} Fast {:,} bytes'.format(
+        int.from_bytes(chip[0:4], 'big'), int.from_bytes(chip[4:8], 'big')))
+
+
+def judge_script(args, base, game, data, report, output):
+    if args.expect == 'exit':
+        # COREDUMP dumps on every quit: the slave quits with TDREASON_OK only when
+        # the program returned 0 (a runtime stop or a fault quits otherwise).
+        if 'Return OK.' not in report or 'DEBUG caused' in report or \
+                not (base / 'boot/passed').exists():
+            raise SystemExit(f'FAIL: the game did not end by itself ({base})\n{report[:2000]}{output}')
+        print('the game ended by itself; WHDLoad returned OK')
+    else:
+        event = re.search(r'event=([0-9A-F]+)', report)
+        if 'DEBUG caused' not in report or not event or int(event[1], 16) < args.ticks:
+            raise SystemExit(f'FAIL: the run did not end by TIMEOUT ({base})\n' + report[:2000] + output)
+        print('the run ended by TIMEOUT')
+    log = (game / '.whdl_log').read_text(errors='replace').splitlines() if (game / '.whdl_log').exists() else []
+    for name in args.expect_log:
+        lines = [l for l in log if name.lower() in l.lower()]
+        print(f'FILELOG {name}:', *lines[:3], sep='\n  ')
+        if not lines:
+            raise SystemExit(f'FAIL: FILELOG shows no access to {name} ({base})')
+    for name in args.expect_read:
+        lines = [l for l in log if name.lower() in l.lower()]
+        # read after its write, or with no write in this run (a save brought in by --data) read at all
+        written = next((i for i, l in enumerate(lines) if re.search(r'Save|Write', l)), -1)
+        read = any(re.search(r'\[(Load|Read)', l) for l in lines[written + 1:])
+        print(f'FILELOG {name}:', *lines[-6:], sep='\n  ')
+        if not read:
+            raise SystemExit(f'FAIL: FILELOG shows no read of {name} after its write ({base})')
+    for want in args.expect_file:
+        name, digest = want.split('=', 1)
+        path = data / name
+        got = hashlib.sha256(path.read_bytes()).hexdigest() if path.exists() else None
+        if got != digest:
+            raise SystemExit(f'FAIL: data/{name} is {got}, not {digest} ({base})')
+        print(f'data/{name}: {digest[:16]}... as expected')
+    if args.saves_out:
+        for d in sorted(p for p in data.glob('SAVE*') if p.is_dir()):
+            shutil.copytree(d, args.saves_out / d.name, dirs_exist_ok=True)
+            print(f'saved games: data/{d.name} copied to {args.saves_out / d.name}')
+    if args.slave and 'MemFree' in args.slave.name:
+        if args.expect == 'timeout':
+            # no exit to save it: kickemu's slot in the core dump's Chip, as run mode reads it
+            memfree((game / '.whdl_memory').read_bytes()[0x100:0x108])
+        elif not (data / 'memfree').exists():
+            raise SystemExit(f'FAIL: no data/memfree from the MemFree slave ({base})')
+        else:
+            memfree((data / 'memfree').read_bytes())
+    print(f'PASS: script on {args.setup}')
+    if not args.keep:
+        shutil.rmtree(base)
+
+
 def sabotage(args):
     """The load oracle's plants: each must fail for its own reason."""
     import sys
@@ -166,8 +237,20 @@ def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('--mode', choices=tuple(SLAVES), default='run')
     p.add_argument('--slave', type=Path, help='slave override (default: build/whdload/ per mode)')
-    p.add_argument('--exe', type=Path, default=ROOT / 'amiga/out/Uw-release.exe',
-                   help='stripped (make amiga-release): LoadSeg reads symbol hunks in small pieces')
+    p.add_argument('--exe', type=Path,
+                   help='stripped: LoadSeg reads symbol hunks in small pieces (default: make amiga-release, '
+                        'for --mode script make amiga-diag)')
+    p.add_argument('--keys', help='script mode: the KEYS script')
+    p.add_argument('--expect', choices=('exit', 'timeout'), default='exit', help='script mode: how the run ends')
+    p.add_argument('--expect-log', action='append', default=[], metavar='NAME')
+    p.add_argument('--expect-read', action='append', default=[], metavar='NAME')
+    p.add_argument('--saves-out', type=Path, metavar='DIR',
+                   help='script mode: copy the saved games the run wrote (data/SAVE*) to DIR')
+    p.add_argument('--expect-file', action='append', default=[], metavar='NAME=SHA256',
+                   help='script mode: data/NAME written with this SHA-256')
+    p.add_argument('--keep', action='store_true', help='script mode: keep the fixture after a pass')
+    p.add_argument('--max-speed', action='store_true',
+                   help="the emulator's fastest CPU, not cycle-exact: scripts that need the game to get far")
     p.add_argument('--data', type=Path, default=ROOT / 'tmp/dos/installed/UW')
     p.add_argument('--installed', type=Path, help='installed UltimaUnderworld drawer, used unchanged')
     p.add_argument('--setup', choices=SETUPS, default='a1200')
@@ -183,6 +266,10 @@ def main():
     p.add_argument('--plant-flip', action='store_true', help='plant: load compares a changed executable')
     p.add_argument('--sabotage', action='store_true', help='run the plants of the load oracle')
     args = p.parse_args()
+    args.exe = args.exe or ROOT / ('amiga/out/Uw-diag.exe' if args.mode == 'script' else 'amiga/out/Uw-release.exe')
+    assert (args.mode == 'script') == bool(args.keys), '--keys goes with --mode script'
+    if args.expect_read or args.expect_log:
+        args.option.append('FILELOG')
     if args.sabotage:
         return sabotage(args)
     if args.installed:
@@ -211,17 +298,22 @@ def main():
     if args.mode != 'smoke':
         shutil.copyfile(KICK31, boot / 'devs/Kickstarts' / KICK31.name)
         shutil.copyfile(KICK31.with_name(KICK31.name + '.RTB'), boot / 'devs/Kickstarts' / (KICK31.name + '.RTB'))
-    if args.mode in ('load', 'run') and not args.installed:
+    if args.mode in ('load', 'run', 'script') and not args.installed:
         shutil.copyfile(args.exe, data / 'UltimaUnderworld')
-    if args.mode == 'run' and not args.installed:
+    if args.mode in ('run', 'script') and not args.installed:
         shutil.copytree(args.data, data, dirs_exist_ok=True)
         # copytree copies read-only modes to the drawer itself too.
         for f in (data, *data.rglob('*')):
             f.chmod(0o644 if f.is_file() else 0o755)
+    if args.mode == 'script':
+        # ReadArgs ends an unquoted item at '=' (ax=, my+ are fine); inside quotes '*' escapes.
+        quoted = '=' in args.keys
+        keys = '"' + args.keys.replace('*', '**') + '"' if quoted else args.keys
+        (data / 'keys').write_bytes(b'KEYS=' + keys.encode())
     options = ['SPLASHDELAY=0', 'NOREQ']
     if not args.no_preload:
         options.append('PRELOAD')
-    if args.mode == 'run':
+    if args.mode in ('run', 'script'):
         # A game that creates files (saves): with PreLoad on 8 MiB, WHDLoad 20.1's write
         # cache hangs at exit (Wing Commander 2's docs/whdload.md, SWOTL's Common failures).
         options += ['COREDUMP', f'TIMEOUT={args.ticks}', 'NOWRITECACHE']
@@ -252,6 +344,9 @@ def main():
         ['--amiga_model=A1200', '--uae_chipset=aga', '--cpu=' + args.cpu, '--uae_cpu_model=' + args.cpu,
          '--jit_compiler=0', '--chip_memory=2048', '--slow_memory=0', '--kickstart_file=' + str(KICK31),
          *(['--uae_cpu_24bit_addressing=false'] if args.fast > 8192 else [])]
+    if args.max_speed:
+        machine = ['--uae_cpu_speed=max', '--uae_cpu_cycle_exact=false', '--uae_cpu_memory_cycle_exact=false',
+                   '--uae_blitter_cycle_exact=false', *machine]
     with (base / 'emulator.log').open('w') as log:
         emu = subprocess.Popen([fsuae, *memory, *machine,
             *(['--ntsc_mode=1'] if args.ntsc else []),
@@ -283,6 +378,8 @@ def main():
     report = (game / '.whdl_register').read_text(encoding='latin1') if (game / '.whdl_register').exists() else ''
     if not any((boot / n).exists() for n in ('passed', 'failed')):
         raise SystemExit(f'FAIL: WHDLoad did not return within {args.seconds} s ({base})\n{output}')
+    if args.mode == 'script':
+        return judge_script(args, base, game, data, report, output)
     if args.mode != 'run':
         if not (boot / 'passed').exists():
             raise SystemExit(f'FAIL: {args.mode} ({base})\n{report[:2000]}{output}')
@@ -324,8 +421,7 @@ def main():
     found = sum(1 for b in image if b[::-1] in memory)
     print(f'UW.EXE load image in guest RAM: {found} of {len(image)} blocks')
     if args.slave and args.slave.name.startswith('MemFree'):
-        print('MemFree low water: Chip {:,} Fast {:,} bytes'.format(
-            int.from_bytes(chip[0x100:0x104], 'big'), int.from_bytes(chip[0x104:0x108], 'big')))
+        memfree(chip[0x100:0x108])
     if found < len(image) // 2:
         raise SystemExit(f'FAIL: the game is not resident in guest RAM ({base})')
     print(f'PASS: game runs under WHDLoad on {args.setup}'

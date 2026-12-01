@@ -5,12 +5,13 @@ budget and reason; items carry its [step IDs](port-plan.md#step-ids) and close a
 donor's phase gates ([phases](phases.md)). Decisions D1 and D2 are made ([design](design.md));
 S1–S8 are done (the reference milestones, `make dos-reference`; the frame cost,
 [feasibility](feasibility.md); the import, [upstream](upstream.md); the map, [map](map.md),
-`make test-map`; the whole program generated, `make gen`, `make test`, `make test-sabotage`). The current scope ends
-at S12, the 0.1 alpha; S13 and S14 wait for the owner after it. `make status` shows which
+`make test-map`; the whole program generated, `make gen`, `make test`, `make test-sabotage`). S12 is done: the 0.1
+alpha, labelled without gate 6 (owner, 2026-12-01; [release](release.md), [whdload](whdload.md)
+for its release matrix). S13 runs at the owner's approval; S14 waits for the owner. `make status` shows which
 checks are green for the current inputs.
 
-- **0.1 pre-alpha** (owner decision 2026-11-25, [design](design.md)): it comes before
-  S10 and the rest of S9 and S12. The Amiga image plays live under FS-UAE from generated
+- **0.1 pre-alpha and alpha** (owner decisions 2026-11-25 and 2026-12-01, [design](design.md)):
+  both before S10 and the rest of S9. The Amiga image plays live under FS-UAE from generated
   code (MEASURED, 68060): the sync image (`make -C amiga SYNC=1`) and the production image
   run unattended from the entry through the title, the main menu and the whole character
   creation into the first level's 3D view (a key script of `uOPSCR.BYT:esc`,
@@ -55,15 +56,16 @@ checks are green for the current inputs.
      DERIVED in `annotations/code-vars.csv`; the reference set traces 30); the owner's live
      play on the 68030 image (2026-11-30, `amiga/run.sh`, `UW_SPEECH=0`) has the captions,
      the Shift name and the arrows with no stop;
-  2. the release ([release](release.md), [whdload](whdload.md)): `make release` built and
-     audited `dist/UltimaUnderworld-0.1-prealpha.lha` (2026-11-30). Left: the owner's run of the
-     preinstalled copy on the A1200, the slave's run mode, and Fast/Chip measured with
-     MemFree (both PROVISIONAL in `whdload/UwSlave.s`); the ReadMe says the WHDLoad start
-     is not played through yet.
+  2. the release ([release](release.md), [whdload](whdload.md)): the owner's run of the alpha
+     on the A1200; under WHDLoad a runtime stop does not return (MEASURED: the stop of a
+     refused `SAVE0`, the program never back in the slave, every task waiting in the core
+     dump; the ReadMe says Help quits there): to be found from a debugger on the relocated
+     program or from the dump's tasks; PreLoad off stopped once in three runs with an
+     Illegal Instruction at $0 at interrupt level 3 (SR `$2308`, the moved VBR) (MEASURED;
+     the icon sets PreLoad, the ReadMe says to keep it).
 
-  Acceptance: an archive labelled pre-alpha that installs from the owner's floppies and
-  plays from the entry into the first level on that one configuration; the release audit
-  passes.
+  Acceptance: the alpha installed from the owner's floppies plays from the entry into the
+  first level on the owner's A1200, started directly and with WHDLoad.
 
 - **Speed** (paused by the owner 2026-11-30 for the pre-alpha; the steps the owner
   approved): the PC sampler, interleaved planes, cell-wide VGA writes, the 3D view presented
@@ -206,12 +208,3 @@ checks are green for the current inputs.
      needs the effect start in UW.EXE, if the owner reopens prerendering.
 
   Acceptance: playbook §11's display, input and audio contracts on the target.
-
-- **S12.** The 0.1 alpha (track C): the native installer helper (FAT12 and lh5/lh0, equal
-  to S1's two decoders and the pinned tree, refusing a bad CRC-16), the configuration
-  written from the documented choice, the KickEmu slave with its memory measured, an
-  Installer 43 script, the release audit forwards and byte-reversed, the release matrix
-  (plan rule 12; X-Wing `b731484`'s CPU matrix under WHDLoad and its save-and-exit test);
-  WC2's or X-Wing's release set imported then.
-
-  Acceptance: playbook §14's release list without the speed bar, labelled alpha.
