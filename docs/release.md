@@ -13,32 +13,27 @@ Blaster music and speech, animating cut scenes (`manifest/dos-installed.sha256`;
 [source inventory](source-inventory.md), "The installed tree"), `DATA/UW.CFG` included:
 speech on, narrated on Paula ([design](design.md)).
 
-## State (2026-12-01)
+## State (2026-12-02)
 
 Built and tested (MEASURED):
 
-- `make release` at `d48c9ed`: `dist/UltimaUnderworld-0.1-prealpha.lha`, 751,108 bytes,
-  SHA-256 `af0a728f…ce2ca3`; the audit passes (10 members, no original block among 443,268,
-  forward or reversed).
+- `make release` at `559c704`: `dist/UltimaUnderworld-0.1-alpha.lha`, 734,470 bytes,
+  SHA-256 `5a7aaf81…cb138496`; the audit passes (10 members, no original block among
+  443,268, forward or reversed); `make release-repro` rebuilds the release image
+  byte-identical.
 - Real Installer 43 installs that archive in FS-UAE (`test_release_installer.py fresh
-  --archive`): the game files equal the pinned tree but for `UW.CFG`'s speech device, and
-  `data/UltimaUnderworld` equals the release image. That drawer, packed, is
-  `dist/UltimaUnderworld-0.1-prealpha-preinstalled.lha` (303 files, the owner's test copy).
-- `UWInstallData` (now `UltimaUnderworldInstallData`) on the host and on the 68020, its
-  plants and a planted speech-on helper caught; Installer 43 in every mode and its plant; the
-  slaves' `smoke`, `boot` and `load` and their plants; the audit's plants.
-- The release image on a cycle-exact 68040 (FS-UAE `a1200-040`) runs the logo, the title
-  and the introduction's captions; the owner's real A1200 lost every wait, click and key to
-  an empty joystick port read as pressed (fixed in `d48c9ed`, not yet re-run there).
+  --archive`), the save drawers `SAVE0`–`SAVE4` included.
+- The release matrix under WHDLoad ([whdload](whdload.md#release-matrix)): the 68030, the
+  68030 with its MMU, the 68040, the 68060 and NTSC; a game saved and loaded; the
+  Workbench start; Installer 43 in every mode; each with its plant.
+- The FM music and effects 6 dB below the speech (owner, 2026-12-01, [design](design.md)).
 
 Not yet:
 
-- the archive rebuilt with speech on (owner, 2026-12-01): the archive above writes
-  `UW.CFG` with no speech device;
-- the release image with the port 2 fix on the owner's A1200 (the preinstalled copy);
-- `test_whdload.py --mode run`: the game played under the slave;
-- the slave's memory: `CHIPMEMSIZE` and `FASTMEMSIZE` are PROVISIONAL until the MemFree
-  slave measures them ([whdload.md](whdload.md#memory)).
+- the owner's run of the alpha on the A1200, started directly and with WHDLoad
+  ([open work](open-work.md));
+- a runtime stop under WHDLoad does not return to the slave, and PreLoad off stopped once
+  in three runs ([whdload](whdload.md)).
 
 ## Pipeline
 
