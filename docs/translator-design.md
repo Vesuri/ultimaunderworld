@@ -579,3 +579,8 @@ SPAZ runs translated; its OPL2 writes reach `rt_out8` (register file in
 `src/runtime/ports.c`). The FM re-hoster produces Paula voices for music,
 which stays enabled in both FM and TFH modes; see
 [sound-plan.md](sound-plan.md).
+
+The FM level is halved (owner, 2026-12-01, [design](design.md); X-Wing `251d5b0`): a loop
+stores the chip's output `>> 6` (a noise table `>> 7`), so the music and the effects, both
+re-hosted live, sit 6 dB below the speech, which plays its samples at volume 64
+(`sb_play.c`). The speech was too quiet against the music by ear.

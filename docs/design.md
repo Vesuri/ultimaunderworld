@@ -23,6 +23,7 @@ proposal, it is a default to put to the owner, not a decision.
 | Memory | 8 MB Fast RAM (owner, 2026-11-19, decision 2). The original uses 530 KiB conventional and 1,072 KiB of EMS and makes no XMS call ([feasibility](feasibility.md)) |
 | Speech in 0.1 | On: the installer writes the original's `DATA/UW.CFG` for the reference answers, Sound Blaster speech, so the introduction is narrated on Paula (S11e) and the installed tree equals the pinned one (owner, 2026-12-01; before, off with the captions, 2026-11-30); [release](release.md) |
 | FM effects | Re-hosted live, as the music, for now: no prerendering at the sound init and no HLE rows for it (owner, 2026-12-01; S11d) |
+| FM level | Halved (owner, 2026-12-01, as X-Wing `251d5b0`): the FM music and effects play 6 dB lower, the speech unchanged, as the music was too loud against the speech ([translator design](translator-design.md#sound-d10)) |
 | Sound | The Sound Blaster driver's FM music and digitized sound, re-hosted on Paula (owner, 2026-11-19, decision 2). The release also has drivers for PC speaker, Tandy, AdLib, Sound Blaster Pro, Pro Audio Spectrum and MT-32 ([source inventory](source-inventory.md)); no donor covers MT-32 |
 | Speed bar | Set after the first profile of the translated build on the target (plan S9) (owner, 2026-11-19, decision 2) |
 | Copy protection | Open; no string in `UW.EXE` points to any, but the game's text is compressed, so the reference settles it (open work S5) |

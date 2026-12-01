@@ -217,6 +217,7 @@ upstream (`up`), is this port's only (`uw`) or is a rename (`ren`).
 | The Workbench start makes the tool file's parent current (X-Wing `7b3ab9d`): the installed project icon's default tool `data/UltimaUnderworld` stopped with "UW.EXE not found" (MEASURED) | `src/platform/amiga/amiga_platform.c` | up |
 | The Workbench start check rewritten for UW (X-Wing's `test-release-workbench`, its `amiga/workbench.gdb.in` from `871ea0a`): the installed drawer (`debug.sh` `UW_WORKBENCH=DRAWER`), a tool icon, the refusals and the Shell arguments to m01-title's label, `UW_WB_PLANT=1` inverting each case | `amiga/workbench_check.sh`, `amiga/workbench.gdb.in`, `amiga/debug.sh` | uw |
 | `make lint` also refuses a custom-chip or CIA register pointer without `volatile` (plan rule 12; AmigaXDev `amiga-hardware.md`), with its plants in `test_guards` | `translator/check.py`, `tests/test_guards.py` | uw |
+| The FM level halved (X-Wing `251d5b0`; owner, 2026-12-01): a loop stores the chip's output `>> 6`, a noise table `>> 7`, so the music and the effects (re-hosted live) sit 6 dB below the speech at volume 64; the models of `test_fm_render`, `test_fm_phase` and `fm_check`'s level follow | `src/platform/amiga/fm_paula.c`, `tests/test_fm_render.py`, `tests/test_fm_phase.py`, `tools/fm_check.cpp` | up |
 
 Still WC2's facts in the imported code, re-derived in their step: the cost model's
 coefficients (`tools/cost_model.json`, S9f).
