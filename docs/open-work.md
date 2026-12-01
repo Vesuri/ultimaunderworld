@@ -114,7 +114,20 @@ checks are green for the current inputs.
      lookahead) once the pointer, now drawn into `frame` so the planes the game reads
      stay clean, has another home (sprites, or a c2p of its box). Skipping the first would
      replace a guest routine: an HLE row, the owner's per-routine call. Priced at
-     `rt_vga_rows`' 2.7% (above).
+     `rt_vga_rows`' 2.7% (above). X-Wing's `c2p_vga_030.s` (uncommitted there,
+     read 2026-12-01) does not fit as it is: its changes to Kalms' c2p1x1_8_c5_030_2 read
+     X-Wing's reversed guest window (`-(a0)`, the byte positions complemented), and UW's
+     planes are an ascending host buffer (`rt_vga_planes`, plane p of offset a at 4a + p),
+     which Kalms' kernel reads unchanged. What carries over: X-Wing's row-run wrapper
+     (source stride 320, destination stride 40, a full-width run in one call), or the
+     chunky modulo X-Wing `54e312b` added to `c2p1x1_8_c5_bm` (committed, pinnable), so
+     a run of rows converts from the planes at `planes + 4 × ((start + 80y) & FFFFh) + x`.
+     UW's own parts: the buffer allocated 32 bytes long for the kernel's lookahead; a row
+     across the 64 KiB end converted in two parts; the groups under the game's pointer
+     converted from a small buffer with the masked pixels (`rt_pointer_mask` writes the
+     game's saved background there); `frame` kept for the host and replay. Which kernel,
+     c5_bm or c5_030_2, by X-Wing's C2P bench (`tools/c2p-bench`, uncommitted there) on
+     a 68030 and a 68040, once X-Wing commits it.
   7. The 3DAh reads: find the guest loop (a retrace wait is pacing, not cost); the palette
      rebuilt at presents: whether the game rewrites unchanged DAC values each frame.
 
