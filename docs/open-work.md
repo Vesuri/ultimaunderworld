@@ -140,8 +140,11 @@ checks are green for the current inputs.
   99.9-100%, MEASURED), S11f's `make amiga-play`. Left, in order:
   1. S11d: the game's effects are FM, AIL notes with `SOUNDS.DAT`'s timbres through
      SBFM.ADV (MEASURED: no DSP block in the reference after the driver's two detection
-     blocks through m15, 58 in m16's cutscene). The live re-hoster plays them now. As in
-     WC2 (`fbc8b5f`): find the effect start in UW.EXE, capture each effect's OPL writes and
+     blocks through m15, 58 in m16's cutscene). The live re-hoster plays them now. The
+     notes are not told apart by the IRQ0 handler: in host lockstep to m09 every key-on
+     is written while `rt_irq0_running` (5,689 writes, 263 outside it, none a key-on;
+     MEASURED), so the game's sound starts run from its timer. As in WC2 (`fbc8b5f`):
+     find the effect start in UW.EXE, capture each effect's OPL writes and
      price the live re-hoster with `fm_check`; prerendering them (WC2's D13) needs
      observe-only HLE rows at the capture point and the effect start, an owner decision;
      then `test_audio` and `test_fm_effect_asm` for this game.
