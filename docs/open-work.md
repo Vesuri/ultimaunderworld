@@ -179,6 +179,59 @@ checks are green for the current inputs.
   - A counting build declined none of 135K, 206K and 356K calls. The cost is per call:
     at about 1,100 calls per frame, the natives took longer than the generated setup plus
     HEAD's span loops.
+  The 68030 profile of HEAD `087b3c5` (2026-12-02, `amiga/pc_profile.sh` with
+  `tmp/pcprof/turn-keys.txt`: into the first level, the left button held at the view's
+  right edge, one 500-field window; 6,145 wall-time samples, 148 presents, MEASURED):
+  generated code 45.0% (the three fillers' setup +01877 6.1%, +00ADA 5.2%, +00E45 4.0%;
+  the rest spread, no other routine above 2.3%; the state block 3.5%, return checks
+  1.2%), the present 11.8% (`c2p1x1_8_c5_bm` 9.1%, `rt_vga_rows` 1.7%), the span and view
+  natives 11.3%, the EMS model 9.1% (`copy` 8.3%), interrupt and INT delivery 3.7%, port
+  reads 3.0% (the retrace wait, kept faithful), FM 1.1%. Another 11.0% fell outside the
+  executable and ROM, plus 1.6% in Kickstart: the game's DOS reads. When a music track
+  starts (`SOUND/AW04.XMI` opened in this window), the driver reads the timbre bank
+  `UW.AD` 6 bytes at a time, as the original does (1,550 such reads to m09 in the
+  reference). The window held 639 reads, 15 seeks, 2 opens and 2 closes, each its own
+  I/O window (658, 20 fields inside them), and each paid FS-UAE's indirect-trap wait
+  (`$EB2260`..`$EB2294`: a status poll, then `FindTask` and `SetTaskPri`; MEASURED by a
+  fixture copy counting `amiga_io_begin`'s callers). That share follows the host's load
+  and where the window falls in the music: 0, 67, 169 and 663 samples in four profiles.
+  Each window also mutes the audio (`Uw::beginIO`).
+
+  The plan, biggest win first. Each step is measured on the cycle-exact 68030 against its
+  parent (3D frames in two 490-field turning windows, interleaved pairs, ranges disjoint)
+  with its own oracle checks, and kept only if it wins:
+  0. The bench as a tracked target: `tmp/s13/ab/bench.sh` and `count.gdb` into `amiga/`
+     with a make rule, the window placed clear of a track start until step 1 lands.
+  1. Buffered DOS reads: `plat_read` serves reads from a per-handle buffer (or a small
+     file read whole), with the positions, short reads and EOF DOS gives, so a track start
+     costs a few I/O windows instead of about 650. A host check against the reference's
+     reads (`events.csv`), and the windows counted again. Up to 12% of a window with a
+     track start (DERIVED from the samples above). It also removes the mutes and steadies
+     the profiles.
+  2. The fillers as whole-routine natives, without the per-call cost that sank the
+     per-iteration form: the saved whole-loop natives (`tmp/s13/*.whole.s`) were never
+     timed on the Amiga. Time them on the production image first. If they win, the
+     native calls the poll at the original loop heads (+00B7E, +010DA, +01877) in the
+     sync image only, which keeps the sync set and m09's facing. That is a change to the
+     native contract (RC5) for the owner. The ceiling is most of the setup's 15.3% plus
+     the span natives' entry cost (DERIVED).
+  3. EMS write-backs only for pages written: `copy` 8.3%, half of it write-back (36.8 MB of
+     73.7 MB to m09, MEASURED). Priced first: `tools/ems_frame_profile.py` counts the
+     write-backs no write reached since the copy-in, in one host run to m09. If most are
+     clean, a page is marked written only by the segment loads whose register is stored
+     through before its next load; otherwise the full copy-free model (owner decision).
+     About 4% if most write-backs are clean (DERIVED).
+  4. The present without `rt_vga_rows`' copy, the c2p reading the planes (item 4 below):
+     10.8% now; about 2% from X-Wing's bench ratios (INFERRED until UW's bench).
+  5. INT 33h and the interrupt path, 3.7%: the turn makes 3,998 INT 33h AX=0003 calls and
+     1,553 INT 67h AX=44xx (the m09 reference). A direct service when the vector is still
+     the runtime's own, with no guest IRET frame built. About 1.5–2% (DERIVED).
+  6. The translator tables and the short REP strings (items 1 and 6 below) over the
+     generated code outside the fillers: WC2 measured −0.4% to −1.2% each there.
+  7. The span natives' inner loops tuned (11.3%), each against its oracle test.
+  8. Small items: the palette for changed entries only (item 5), the speech conversion
+     (item 7), FM (1.1%).
+
   From the donors' newer work ([upstream](upstream.md#the-donors-after-their-pins-read-2026-12-01)),
   each priced on UW's own profile before it is taken:
   1. the per-game translator tables UW has empty (R6 BP regions, R27 cold ranges, R30
