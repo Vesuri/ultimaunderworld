@@ -77,6 +77,31 @@ checks are green for the current inputs.
   Acceptance: the alpha installed from the owner's floppies plays from the entry into the
   first level on the owner's A1200, started directly and with WHDLoad.
 
+- **Donor fixes after the pins** (X-Wing to `37b2b71`, Wing Commander 2 to `873977c`,
+  Comanche to `3fdc048`, read 2026-12-02; every commit read is in
+  [upstream](upstream.md#the-donors-after-their-pins-read-2026-12-02)). Each was read
+  against UW's code and none is measured here yet:
+  1. A stale screen through the I/O windows (X-Wing `022ec55`): `Uw::beginIO` hands the
+     VERTB and SOFTINT vectors to Exec without first presenting the pending DAC and rows,
+     so a fade or a drawing that ends just before a file load stays unshown until the
+     window ends (DERIVED from `Uw.cpp`; `rt_video_flush` is built only for the replay).
+     X-Wing found 140 of 2,292 windows with a stale palette, and 0 of 12,324 after its
+     fix (MEASURED there). Measure UW's windows the same way (`rt_dac` against the shown
+     colours at `Uw::endIO`), then take its flush and its wait of at most three fields
+     for the queued list.
+  2. A block's end still owed when the next block starts (X-Wing `bc68576`): UW's
+     `rt_sb_playing` is a flag, and a DSP 14h while it is set stops with "DSP block while
+     one plays". D0h leaves it set when the halted block's IRQ 7 is raised and not yet
+     taken (`ports.c`; Esc in the introduction's speech), so a 40h and 14h before that
+     IRQ 7 is taken would stop there (DERIVED from the code, not reproduced). Whether
+     SBDIG.ADV can issue them first is to be seen in the reference; if it can, X-Wing's
+     count of the block ends owed is the model.
+  3. The WHDLoad test's MMU setups (X-Wing `d563ed0`): `tools/test_whdload.py` runs them
+     on `$FSUAE_MMU`, which AmigaXDev retired (`c93726b`: every native build carries the
+     MMU correction). Unset, it falls back to the `fs-uae` on the PATH, which AmigaXDev's
+     `env.sh` puts the native build ahead of (INFERRED, not run). Take X-Wing's `$FSUAE`
+     and its `docs/whdload.md` line.
+
 - **Speed** (paused by the owner 2026-11-30 for the pre-alpha; the steps the owner
   approved): the PC sampler, interleaved planes, cell-wide VGA writes, the 3D view presented
   at its copy's return with the frame cap off, presents of the changed groups only, the
@@ -196,8 +221,8 @@ checks are green for the current inputs.
      the game's view buffer, segment 48D9h in conventional memory, through ES. Row y
      starts at the offset in SS:[95Eh + 2y], with a stride of 174 bytes, and x comes from
      [7B7h]. The shading pass rewrites that buffer in place through DS = SS:[95Ah].
-     `view_copy` then copies it to the planes. X-Wing's `c2p_vga_030.s` (uncommitted there,
-     read 2026-12-01) does not fit as it is: its changes to Kalms' c2p1x1_8_c5_030_2 read
+     `view_copy` then copies it to the planes. X-Wing's `c2p_vga_030.s` (committed in
+     `9d3b303`, which Wing Commander 2's `8331aad` took unchanged) does not fit as it is: its changes to Kalms' c2p1x1_8_c5_030_2 read
      X-Wing's reversed guest window (`-(a0)`, the byte positions complemented), and UW's
      planes are an ascending host buffer (`rt_vga_planes`, plane p of offset a at 4a + p),
      which Kalms' kernel reads unchanged. What carries over: X-Wing's row-run wrapper
@@ -208,8 +233,14 @@ checks are green for the current inputs.
      across the 64 KiB end converted in two parts; the groups under the game's pointer
      converted from a small buffer with the masked pixels (`rt_pointer_mask` writes the
      game's saved background there); `frame` kept for the host and replay. Which kernel,
-     c5_bm or c5_030_2, by X-Wing's C2P bench (`tools/c2p-bench`, uncommitted there) on
-     a 68030 and a 68040, once X-Wing commits it.
+     c5_bm or c5_030_2, by X-Wing's C2P bench (`tools/c2p-bench`, `tools/c2p_bench.py`,
+     committed in `9d3b303`) on a 68030 and a 68040. On X-Wing's film workload (a1200-030,
+     MEASURED there) a frame took 14.08 ms with the copy and c5_bm, 12.37 ms with the copy
+     and the unmodified 030 kernel, and 11.47 ms with `c2p_vga_030`. Wing Commander 2's
+     `8331aad` gives the pointer another home: masked into VGA memory for the conversion,
+     then put back (`rt_pointer_unmask`), the palette following the mask. Comanche's
+     planar c2p (`3fdc048`) was 2–4% slower in flight there, its c2p paced by Chip stores
+     (MEASURED there); UW's planes are already chunky, so it does not apply here.
   5. The 3DAh reads are the palette setter's retrace wait: UW.EXE+1EC9B polls bit 3 at
      +1ECA3 until the vertical retrace, then writes DAC entries (3C8h/3C9h; m09's
      reference: 2,975,401 reads there, 359 of them in the retrace, MEASURED), pacing
@@ -217,6 +248,16 @@ checks are green for the current inputs.
      palette rebuilt at presents follows those DAC writes: whether they change entries
      each frame (cycling) or rewrite unchanged ones, and X-Wing's copper palette rebuilt
      for changed entries only (`palette_copper.c`, committed there in `54e312b`).
+  6. Short REP strings through the element body (Wing Commander 2 `20179c2`, from X-Wing
+     `b44568b`): a REP MOVS or STOS with CX at most `REP_SHORT` (3) branches to the
+     element body instead of paying the fast path's fixed cost; −0.42% and −0.59% model
+     cycles at WC2's m4 and m5f (MEASURED there). UW's `lower.string_fast` has no such
+     branch. To price from UW's own counts first (`tools/host_census.py m09-turn --strops`).
+  7. Speech blocks converted a long at a time into a Chip cache (X-Wing `29a94dc`): UW's
+     `amiga_audio_sb_block` (`Audio.cpp`) converts each block a byte at a time into one of
+     two Chip buffers. There, a 24,519-byte block went from 17.8 ms to 6.7 ms on the
+     68030 model (MEASURED there; a hit not measured, since no window starts a block
+     twice). To price first: the conversion's share of the introduction's narration.
 
 - **A red check** (MEASURED, 2026-11-30): `blocks` (all eight shards: ordinary blocks with
   VGA-window segments stopping at the `rt_ega_*` stubs where the x86 side runs on, the
@@ -225,6 +266,10 @@ checks are green for the current inputs.
   `smoke` and `sab-smoke` wait without end: `amiga/diag_smoke.gdb` still waits for the
   S8 launch's loud stop (`UW_SMOKE_STOP`), and the game has run on since S9a (MEASURED,
   2026-12-01: no stop in 900 s); the fixture needs a positive completion signal instead.
+  Comanche's smoke (`1e1ed36`, `tests/amiga_smoke386.py`) is the model: it passes when a
+  shown frame equals the reference's logo frame in every pixel and colour, at the start
+  addresses the game's page flips write, with plants for the line stride, a 5-bit DAC and
+  an early exit. Here, a shown frame against m01-title's.
 
 - **The route past m36** (owner decision: the reference set stops at m36 for now). The
   player loses hit points at every stage from m25 (34 at m24, 4 at m35) and meets a ranged
@@ -254,7 +299,9 @@ checks are green for the current inputs.
 - **S10.** P6, the whole game in lockstep: the milestone chain to the end of the game, each
   link under 30 minutes and seeded from pinned saves; DOS file writes for saves, EMS, the
   reference's INT 33h and BIOS keyboard; every indirect site no trace ran reviewed and
-  guarded; resume fingerprints.
+  guarded; resume fingerprints, with the Sound Blaster replay's state kept in the save as
+  X-Wing's host resume does (`badc082`: without it, every resumed run failed its DSP checks
+  there).
 
   Acceptance: gate 6: every milestone in lockstep, the plants fail.
 

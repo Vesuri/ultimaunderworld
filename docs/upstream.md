@@ -221,6 +221,9 @@ upstream (`up`), is this port's only (`uw`) or is a rename (`ren`).
 | The FM level halved (X-Wing `251d5b0`; owner, 2026-12-01): a loop stores the chip's output `>> 6`, a noise table `>> 7`, so the music and the effects (re-hosted live) sit 6 dB below the speech at volume 64; the models of `test_fm_render`, `test_fm_phase` and `fm_check`'s level follow | `src/platform/amiga/fm_paula.c`, `tests/test_fm_render.py`, `tests/test_fm_phase.py`, `tools/fm_check.cpp` | up |
 | The renderer's span loops as native compute rows (owner, 2026-12-02; X-Wing's natives at `b731484`): `tools/compute_oracle.py` adapted to UW's machine (the EMS copy model, no guard harness; VGA memory uncaptured; EMS functions 47h/48h modelled, 50h failing closed, 53h ignored), `tools/native_entries.py` to UW's milestone table, `tests/test_span_natives.py` (X-Wing's `test_starfield.py` form) for `tex_span`, `table_span`, `shade_run` and `shade_dither`; the host image's link (`tests/rep_replay.py`, the meter's plant check) and the Amiga and host builds take `src/runtime/compute_*.s`; `tests/sync-set.csv` and the host references re-recorded without the four loop heads (RC5) | `tools/compute_oracle.py`, `tools/native_entries.py`, `tests/rep_replay.py`, `tools/cost_meter.py`, `Makefile`, `amiga/Makefile`, `tests/sync-set.csv` | uw |
 | `make print-checks` lists the FM checks (`t-fm-paula-*`, `t-sab-fm-paula`), so the registry test passes again (red since S11c) | `Makefile` | uw |
+| Port writes in a compute row (S13; owner, 2026-12-02, native hot loops): a row declaring `ports` (`annotations/hle.csv`, a new column) admits `out dx,al` in its root (`compute.port_write`, recorded as `Region.outs`; any other effect, and an OUT in a callee, still rejects); `emit.Program` parses the column for compute rows only and rejects ports a row's root never writes. The native makes the write once, with the last value, through `rt_out8` ([native compute](native-compute.md#port-writes)) | `translator/compute.py`, `translator/emit.py` | uw |
+| The oracle's unchained VGA model (S13): `run(vga=VGA(...))` runs OUT DX,AL to 3C5h at sequencer index 2 (the map mask) and a plain MOVSB to A000h into the planes, as `rt_vga_planes` holds them; any other port, index or VGA access still fails closed | `tools/compute_oracle.py` | uw |
+| The compute contract's admission cases (`graph`, `check`) from Secret Weapons of the Luftwaffe `b6fbf17` on UW's module, with the port rule's cases and plants (`make t-compute-contract t-sab-compute-contract`) | `tests/test_compute_contract.py` | uw |
 | The 0.1 pre-alpha dated 02.12.2026 (owner, 2026-12-02): `UltimaUnderworld-0.1-prealpha.lha`, the slave's info, the ReadMe and the LHA stamp; the audit requires the pre-alpha notice and refuses an alpha one | `tools/check_release.py`, `tools/package_release.py`, `tools/package_preinstalled.py`, `tools/test_release_audit.py`, `release/ReadMe`, `release/Install`, `whdload/UwSlave.s`, `tools/install-data/install_config.h`, `Makefile` | uw |
 | The archive's name without the label, as X-Wing's and Comanche's (owner, 2026-12-02): `UltimaUnderworld-0.1.lha`, `UltimaUnderworld-0.1-preinstalled.lha`; the label stays in the slave's info and the ReadMe | `tools/package_release.py`, `tools/package_preinstalled.py`, `tools/check_release.py`, `Makefile` | uw |
 
@@ -253,6 +256,37 @@ taken:
 | WC2, X-Wing | `3d6f0dc`, `baea334`, `d4c6f34` | speech on Paula, a block from the EMS frame | taken (S11e) |
 | WC2 | `ed84ff7`, `8d76536`, `26a9d95`, `6f7d43e` | FM effects captured, prerendered at sound init and played (D13 there) | S11d, an owner decision |
 | X-Wing | `54e312b` (`palette_copper.c`, `test_palette_copper.py`) | the copper palette rebuilt for changed entries only (there: the palette 3.4% to 0.54%, MEASURED there); the C2P runs with a chunky modulo | Speed items 4 and 5 |
-| Port writes in a compute row (S13; owner, 2026-12-02, native hot loops): a row declaring `ports` (`annotations/hle.csv`, a new column) admits `out dx,al` in its root (`compute.port_write`, recorded as `Region.outs`; any other effect, and an OUT in a callee, still rejects); `emit.Program` parses the column for compute rows only and rejects ports a row's root never writes. The native makes the write once, with the last value, through `rt_out8` ([native compute](native-compute.md#port-writes)) | `translator/compute.py`, `translator/emit.py` | uw |
-| The oracle's unchained VGA model (S13): `run(vga=VGA(...))` runs OUT DX,AL to 3C5h at sequencer index 2 (the map mask) and a plain MOVSB to A000h into the planes, as `rt_vga_planes` holds them; any other port, index or VGA access still fails closed | `tools/compute_oracle.py` | uw |
-| The compute contract's admission cases (`graph`, `check`) from Secret Weapons of the Luftwaffe `b6fbf17` on UW's module, with the port rule's cases and plants (`make t-compute-contract t-sab-compute-contract`) | `tests/test_compute_contract.py` | uw |
+
+## The donors after their pins (read 2026-12-02)
+
+X-Wing after `845f18a` to `37b2b71` (28 commits), Wing Commander 2 after `c852b52` to
+`873977c` (18) and Comanche to `3fdc048` (73, read for the first time; its 386
+translator and runtime are its own, so only its methods and platform fixes carry over).
+Uncommitted work in the donors is not read. Queued in [open work](open-work.md) (donor
+fixes, Speed items 4, 6 and 7, the red check, S10):
+
+| Donor | Commit | What | Here |
+|---|---|---|---|
+| X-Wing | `022ec55` | the I/O window presents the pending DAC and rows before Exec takes the vectors | donor fixes 1 |
+| X-Wing | `bc68576` | IRQ 7 counts the block ends owed, not one flag | donor fixes 2, if SBDIG.ADV can start a block with the last one's IRQ 7 raised |
+| X-Wing | `d563ed0` | the WHDLoad test's MMU setups on the native FS-UAE (AmigaXDev `c93726b` retired `FSUAE_MMU`) | donor fixes 3 |
+| X-Wing, WC2 | `9d3b303`, `8331aad` | the c2p reads the guest's VGA window (`c2p_vga_030.s`), its bench committed; WC2 masks the pointer into VGA memory for the conversion | Speed item 4 |
+| Comanche | `3fdc048`, `0e09e88`, `662aaf1` | a planar c2p slower there; the planes to chunky by longs; unchanged rows not converted | not taken: UW's planes are chunky already and it presents the changed groups only; `3fdc048` noted under Speed item 4 |
+| WC2 | `20179c2` | short REP MOVS and STOS through the element body | Speed item 6 |
+| X-Wing | `29a94dc`, `c79b14a` | speech blocks in a Chip cache, converted a long at a time | Speed item 7 |
+| Comanche | `1e1ed36` | the smoke passes on a shown frame equal to the reference's | the red check |
+| X-Wing | `badc082` | the host resume keeps the Sound Blaster replay's state in the save | S10, with the resume checks |
+| X-Wing | `3fdcdc7` | the replay image builds under the Sound Blaster driver; its replay records no DSP reads | not needed: UW's replay answers DSP status reads from the reference (`replay_dsp_status`) |
+| X-Wing | `c0958bb` | `image.rows` keys `tables.csv` by its site column | not applicable: UW's `image.rows` has no driver key columns |
+| X-Wing | `37b2b71` | the release notice double-quoted for its apostrophe | not needed: UW's notice has no apostrophe (`make publish` ran) |
+| WC2 | `33e28d5` | port 2's pin 9 driven high: an empty port read the second button pressed | not needed: WC2's fix of UW's own `d48c9ed`, which reads port 2 only for the proportional stick |
+| WC2 | `ea099c7` | the EMS DS guard's cache checked inline | not applicable: UW has no DS guard |
+| WC2 | `40f2bbd`, `873977c`, `cf0e424` | one release archive; the slave's ExpMem in the audit; an effect capture's directory | not applicable: UW ships one archive, its audit passes, it captures no effects |
+| Comanche | `884ee12` | no branch to the next instruction after a single string op | not applicable: none in UW's generated code (0 in `build/gen/UW.EXE.s`, MEASURED) |
+| Comanche | `ce821b4` | flags through calls: narrowed returns keep their call sites' live flags | present: UW's emitter takes the return sites' live flags (`emit.py` `ret_live_of`); the INT half (an INT passing its dead flags) not priced |
+| Comanche | `899c203` | sprite DMA cleared after the I/O windows, every SPRxPT at a blank sprite | not needed: UW's copper lists load all eight SPRxPT, the unused ones at an empty sprite (`Pointer::copper`) |
+| Comanche | `eb02ea9` | held interrupt requests without the re-raise | a measured dead end there |
+| X-Wing, WC2 | `c0640c4`, `9557dce`, `951ec1b`, `e279c52`, `44c0680`, `142f368`, `30506cb`, `a69c554`, `2d5dbe2`, `6ba797b`–`a0ebd33` | their games' natives, WC1 and CD32 cross-references | not applicable |
+| X-Wing, WC2 | `54e312b`, `0605741`, `251d5b0`, `149d927`, `709bae9`, `5f9862c` | the copper palette (row above), the cost meter, the FM level, the publisher, WC2's FM level and its compute-row oracle | taken before, or queued above (`manifest/references.tsv`) |
+| X-Wing, WC2 | `cd36b08`, `8be3389`, `11c80f3`, `06afc76`, `ef0de05`, `68ecc9b`, `a0dbdf1`, `5a1d682`, `86efa15`, `bce84b0`, `cc2451c` | releases and their hashes, checkpoints, design and queue records | nothing to take |
+| Comanche | the other 65 | its own steps: the 386 translator, runtime, game and releases | not applicable |
