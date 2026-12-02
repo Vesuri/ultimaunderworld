@@ -123,8 +123,13 @@ checks are green for the current inputs.
   `make t-view-copy`: equal to the original x86 with the oracle's VGA model on 6 recorded
   entries and 40 synthetic runs and declines, 31 plants caught): each row one copy into
   the planes instead of four walk calls; on the cycle-exact 68030, two interleaved pairs,
-  185 and 203–204 frames against 148 and 162, about +25% (MEASURED, ranges disjoint). Whole-routine
-  natives of the fillers (the setup with the loop) are the next native step.
+  185 and 203–204 frames against 148 and 162, about +25% (MEASURED, ranges disjoint). The 68030
+  profile with it (500 fields turning right, MEASURED): generated code 50%, runtime and
+  platform 38%, the c2p 10.5%; the EMS page copies (`copy`) 9.5%, the largest runtime item;
+  the span natives 11.4%, the view copy's 1.1%; the fillers' per-span setup (+01877 6.7%,
+  +00ADA 5.9%, +00E45 4.0%); `rt_vga_rows` 1.8%; the retrace wait's port reads about 3.5%;
+  the palette build 0.3% (`setPalette24Bit`). Whole-routine natives of the fillers (the
+  setup with the loop) are the next native step.
   From the donors' newer work ([upstream](upstream.md#the-donors-after-their-pins-read-2026-12-01)),
   each priced on UW's own profile before it is taken:
   1. the per-game translator tables UW has empty (R6 BP regions, R27 cold ranges, R30
@@ -137,7 +142,14 @@ checks are green for the current inputs.
      1,237,094 of m09's 3,678,266 generated frame accesses, MEASURED), where a guard per
      read likely costs more than the copies (INFERRED, not priced); a write-back only of
      the pages written needs the DS and SS stores tracked. An owner decision, as D17 was
-     there;
+     there. Priced (m09, `tools/ems_frame_profile.py`, MEASURED 2026-12-02): 76 MB copied
+     (38 MB in at segment loads, 38 MB written back at maps) for 2.45M generated frame
+     accesses of 2.46 MB and 1.24M by `rt_hle_table_span`; the copies in by the loading
+     site: +0E8D9 10.0 MB, +1B34C 8.0 MB, +3A47E 6.6 MB (the game's EMS-to-conventional
+     copy, `rep movsb` from DS E000h after INT 67h 4400h), +0E82E 5.7 MB, +2D534 3.4 MB,
+     the rest 3.7 MB. A native of +3A47E's copy reading the store page would remove at
+     most about a sixth of them (DERIVED: 1.6-3% of the 68030 time); the whole 9.5% needs
+     the copy-free model;
   3. the changed-block present and c2p (WC2 D19): an owner decision; little for the 3D view,
      more for panels, menus and still frames.
   4. The 3D view reaches the c2p through two chunky copies (owner's question, 2026-12-01;
