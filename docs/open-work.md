@@ -55,7 +55,17 @@ checks are green for the current inputs.
      two jumps through `[4CF8h]` taking every block start of their tables (53 and 16,
      DERIVED in `annotations/code-vars.csv`; the reference set traces 30); the owner's live
      play on the 68030 image (2026-11-30, `amiga/run.sh`, `UW_SPEECH=0`) has the captions,
-     the Shift name and the arrows with no stop;
+     the Shift name and the arrows with no stop. The owner's live play of the 0.1 pre-alpha
+     (2026-12-02, FS-UAE, the console's stop shown in the screenshot
+     `amiga/.run/fsuae/Screenshots/FS-UAE_Full_261202-1613_00.png`, not tracked) stops on
+     the first level: the open mode chosen (the lock icon left of the view), then the small
+     door right-clicked, gives "UW_STOP return site reached with IP/CS 5b26 3ea1", a `ret`
+     reaching a return site with a target its caller's site does not expect
+     (`rt_ret_mismatch_c`, MEASURED, one run). Not yet mapped to a module offset (CS 3EA1h
+     is a runtime segment, perhaps an overlay's, INFERRED); no reference run opens a door.
+     To fix: a reference milestone that takes the open mode and right-clicks that door, the
+     stop reproduced on the host or Amiga, and the missing return edge or dispatcher return
+     found in the translator or annotations;
   2. the release ([release](release.md), [whdload](whdload.md)): the owner's run of the alpha
      on the A1200; under WHDLoad a runtime stop does not return (MEASURED: the stop of a
      refused `SAVE0`, the program never back in the slave, every task waiting in the core
