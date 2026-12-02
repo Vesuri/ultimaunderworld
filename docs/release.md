@@ -17,20 +17,22 @@ speech on, narrated on Paula ([design](design.md)).
 
 Built and tested (MEASURED):
 
-- `make release` at `559c704`: `dist/UltimaUnderworld-0.1-alpha.lha`, 734,470 bytes,
-  SHA-256 `5a7aaf81…cb138496`; the audit passes (10 members, no original block among
-  443,268, forward or reversed); `make release-repro` rebuilds the release image
+- `make release` at `3a8b406`: `dist/UltimaUnderworld-0.1-prealpha.lha`, 735,374 bytes,
+  SHA-256 `d29fda1c…ab0ec4f39`. The audit passes: 10 members, and no original block among
+  443,268, forward or reversed. `make release-repro` rebuilds the release image
   byte-identical.
 - Real Installer 43 installs that archive in FS-UAE (`test_release_installer.py fresh
-  --archive`), the save drawers `SAVE0`–`SAVE4` included.
-- The release matrix under WHDLoad ([whdload](whdload.md#release-matrix)): the 68030, the
-  68030 with its MMU, the 68040, the 68060 and NTSC; a game saved and loaded; the
-  Workbench start; Installer 43 in every mode; each with its plant.
+  --archive`), the save drawers `SAVE0`–`SAVE4` included. The release image runs under
+  WHDLoad on the 68030 (`test_whdload.py --mode run`).
+- The release matrix under WHDLoad ([whdload](whdload.md#release-matrix)) passed on the
+  alpha build at `559c704`, each case with its plant: the 68030, the 68030 with its MMU, the
+  68040, the 68060 and NTSC; a game saved and loaded; the Workbench start; Installer 43 in
+  every mode. The S13 speed commits came after it.
 - The FM music and effects 6 dB below the speech (owner, 2026-12-01, [design](design.md)).
 
 Not yet:
 
-- the owner's run of the alpha on the A1200, started directly and with WHDLoad
+- the owner's run of the release on the A1200, started directly and with WHDLoad
   ([open work](open-work.md));
 - a runtime stop under WHDLoad does not return to the slave, and PreLoad off stopped once
   in three runs ([whdload](whdload.md)).
