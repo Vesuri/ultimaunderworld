@@ -102,6 +102,23 @@ checks are green for the current inputs.
   pairs plus two runs of the change alone, 500 fields a window) 145–146 and 162–163 frames
   in the two windows against 142–143 and 159 before, about +2.5% (MEASURED, ranges
   disjoint).
+  The renderer's four span loops are natives (owner, 2026-12-02; `annotations/hle.csv`
+  `tex_span` +00BDF, `table_span` +0112C, `shade_run` +01867, `shade_dither` +0195E;
+  `make t-span-natives`: each equal to the original x86 on 6 recorded entries and 32–36
+  synthetic runs and declines, 47 plants caught): on the cycle-exact 68030, two
+  interleaved pairs, 147–148 and 162–163 frames against 144–145 and 161, about +2%
+  (MEASURED, ranges disjoint). The meter's A/B is not usable here: the host references
+  were re-recorded without the four loop heads, and the runtime's functions outside the
+  natives rose by about a third per present (`rt_vga_rows` 5.75K to 7.49K model cycles), so
+  its attribution in the new image is in doubt (to be checked before the meter accepts a
+  native again). The 68030 profile with them (`amiga/pc_profile.sh`, 500 fields turning
+  right, MEASURED): generated code 46%, runtime and platform 44%, the c2p 10%; the natives
+  10.0% together; the rest of their routines is per-span setup (+01877 6.0%, +00ADA 4.4%,
+  +00E45 4.2%, divisions and operand writes, the spans short); the row copy's cell walk
+  +014EC 9.3% with `rt_vga_rows` 1.8% (item 4); the retrace wait's port reads about 9%
+  (`rt_port_in`, `port_in`, `rt_vga_in`, `plat_vga_status`; kept faithful, owner
+  2026-12-02); the EMS copies 5.9% (`copy`, item 2); `derive` 3.4%. Whole-routine natives of
+  the fillers (the setup with the loop) are the next native step.
   From the donors' newer work ([upstream](upstream.md#the-donors-after-their-pins-read-2026-12-01)),
   each priced on UW's own profile before it is taken:
   1. the per-game translator tables UW has empty (R6 BP regions, R27 cold ranges, R30

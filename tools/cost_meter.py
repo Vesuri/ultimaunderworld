@@ -563,6 +563,7 @@ def plant_check(base_json: Path, objdump: str, label: str, nops: int) -> int:
     host = REPO / "build/host"
     objs = [host / (c.stem + ".o") for c in sorted((REPO / "src/runtime").glob("*.c"))]
     objs += [host / o for o in ("host_s.o", "host.o", "rt_entry.o")]
+    objs += [host / (c.stem + ".o") for c in sorted((REPO / "src/runtime").glob("compute_*.s"))]
     objs += [work / "program.o", ran.parent / "rep.o"]
     elf = work / "uw.elf"
     subprocess.run([CROSS + "ld", "-Ttext=0x10000", "-e", "_start", "-o", str(elf)] +

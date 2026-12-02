@@ -189,7 +189,7 @@ SHARDS = forms.0/8 forms.1/8 forms.2/8 forms.3/8 forms.4/8 forms.5/8 forms.6/8 f
 # The program block test in parts (tests/m68k_blocks.py --shard)
 BLOCK_SHARDS ?= 8
 BLOCK_TESTS = $(foreach k,$(shell seq 0 $$(($(BLOCK_SHARDS)-1))),t-blocks.$(k)-of-$(BLOCK_SHARDS))
-TESTS = t-lint t-decode t-guards t-checks t-host-smoke $(BLOCK_TESTS) $(subst /,-of-,$(X86_SHARDS:%=t-x86-%)) \
+TESTS = t-lint t-decode t-guards t-checks t-host-smoke t-span-natives $(BLOCK_TESTS) $(subst /,-of-,$(X86_SHARDS:%=t-x86-%)) \
 	$(subst /,-of-,$(SHARDS:%=t-m68k-%)) $(UNIT_TESTS:%=t-unit-%)
 
 test: gen-check build/host/uw.elf
@@ -197,7 +197,7 @@ test: gen-check build/host/uw.elf
 
 SAB_TESTS = t-sab-x86 t-sab-m68k t-sab-host-smoke t-sab-smoke t-sab-irq t-sab-vga-rows \
 	t-sab-irq-ring t-sab-amiga-input t-sab-display-queue \
-	t-sab-display-palette t-sab-sb-play
+	t-sab-display-palette t-sab-sb-play t-sab-span-natives
 # One at a time: the x86 and 68020 plants each run UW_JOBS processes themselves.
 test-sabotage: gen-check build/host/uw.elf
 	@$(MAKE) -s -k $(SAB_TESTS)
@@ -240,6 +240,14 @@ t-sab-display-palette:
 	$(call RUN,sabotage-display-palette,$(PYTHON) tests/test_display_palette.py --sabotage)
 t-sab-sb-play:
 	$(call RUN,sabotage-sb-play,$(PYTHON) tests/test_sb_play.py --sabotage)
+# The renderer's span loops as natives (annotations/hle.csv tex_span, table_span,
+# shade_run, shade_dither; src/runtime/compute_tex_span.s, compute_shade.s): the original
+# x86 under tools/compute_oracle.py against each native on its recorded entries
+# (tools/native_entries.py) and synthetic runs and declines; the plants in its source.
+t-span-natives:
+	$(call RUN,span-natives,$(PYTHON) tests/test_span_natives.py)
+t-sab-span-natives:
+	$(call RUN,sabotage-span-natives,$(PYTHON) tests/test_span_natives.py --sabotage)
 
 # Gate 5 (S9a): host lockstep against the synced host references (tools/reference.py --host,
 # recorded once with the poll points of tests/sync-set.csv), one run per milestone, in
@@ -264,7 +272,9 @@ VASMELF  = $(VASM) -quiet -m68020 -Felf -x -nowarn=62
 RT_CFLAGS = -m68020 -O2 -ffreestanding -nostdlib -fomit-frame-pointer \
 	-fno-tree-loop-distribute-patterns -Wall -Wextra -Werror -Isrc/runtime -DUW_SYNC
 RUNTIME_C = $(wildcard src/runtime/*.c)
+RUNTIME_S = $(wildcard src/runtime/compute_*.s)
 HOST_OBJ = build/host/host_s.o build/host/host.o build/host/rt_entry.o \
+	$(patsubst src/runtime/%.s,build/host/%.o,$(RUNTIME_S)) \
 	$(patsubst src/runtime/%.c,build/host/%.o,$(RUNTIME_C)) build/host/program.o
 
 build/host/program.o: build/gen/program.s $(wildcard build/gen/*.s)
@@ -273,6 +283,9 @@ build/host/program.o: build/gen/program.s $(wildcard build/gen/*.s)
 build/host/rt_entry.o: src/runtime/rt_entry.s
 	@mkdir -p $(dir $@)
 	$(VASMELF) -Isrc/runtime -o $@ $<
+build/host/compute_%.o: src/runtime/compute_%.s build/gen/equates.i
+	@mkdir -p $(dir $@)
+	$(VASMELF) -Ibuild/gen -o $@ $<
 build/host/host_s.o: src/platform/host/host.s
 	@mkdir -p $(dir $@)
 	$(VASMELF) -o $@ $<
@@ -350,7 +363,8 @@ check-audit: gen-check build/host/uw.elf
 	@$(NICE) $(PYTHON) tools/checks.py audit --sample $(or $(SAMPLE),3)
 # Every check target the Makefile runs (tests/test_checks.py holds the registry to it).
 print-checks:
-	@echo $(TESTS) $(SAB_TESTS) $(DOS_TESTS) t-map t-sab-map $(HOST_MILESTONES:%=t-host-%) t-sab-host-m01-title t-sab-host-m05-level1 t-sab-host-m07-save
+	@echo $(TESTS) $(SAB_TESTS) $(DOS_TESTS) t-map t-sab-map $(HOST_MILESTONES:%=t-host-%) t-sab-host-m01-title t-sab-host-m05-level1 t-sab-host-m07-save \
+		$(FM_MILESTONES:%=t-fm-paula-%) t-sab-fm-paula
 
 # --- The release (S12: the 0.1 alpha; docs/release.md, docs/whdload.md) ---
 # Adapted from X-Wing's Makefile at 871ea0a and Wing Commander 2's at bd4f356
