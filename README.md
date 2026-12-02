@@ -59,7 +59,7 @@ report what they find.
   themselves in `PC0:` (CrossDOS, a high-density drive). Other releases, such as the CD-ROM
   editions, are not supported.
 
-Extract `UltimaUnderworld-0.1-prealpha.lha`, open its **UltimaUnderworld Install** drawer and run **Install**. Select
+Extract `UltimaUnderworld-0.1.lha`, open its **UltimaUnderworld Install** drawer and run **Install**. Select
 the destination and where the disks are. Every file is checked, and damaged or other disks
 are refused. The game is installed as the original installer sets it up for a Sound
 Blaster, with the animating cut scenes and speech. It takes about 15 MB; the
@@ -88,7 +88,7 @@ WHDLoad SDK includes. The environment comes from AmigaXDev's `make setup`
 (`~/.local/share/amiga/env.sh`).
 
 ```sh
-make release          # dist/UltimaUnderworld-$(cat VERSION)-prealpha.lha, audited; clean tree only
+make release          # dist/UltimaUnderworld-$(cat VERSION).lha, audited; clean tree only
 make amiga            # standalone executable: amiga/out/Uw.exe
 make help             # every target: the reference, the translator gates, the checks
 ```

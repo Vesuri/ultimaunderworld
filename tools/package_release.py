@@ -4,7 +4,7 @@
 
     python3 tools/package_release.py amiga/out/Uw-release.exe dist
 
-  dist/UltimaUnderworld-<version>-prealpha.lha   the release, labelled pre-alpha (docs/release.md)
+  dist/UltimaUnderworld-<version>.lha   the release (docs/release.md)
 
 The members are an explicit allowlist; none may equal an original: the hashes of
 release/originals.sha256 (the floppy images and their archive) and of every manifest
@@ -23,13 +23,12 @@ ORIGINAL_LISTS = ['release/originals.sha256'] + [f'manifest/{n}.sha256' for n in
 ORIGINAL_HASHES = {line.split()[0] for name in ORIGINAL_LISTS
                    for line in (ROOT / name).read_text().splitlines() if line.strip()}
 PREFIX = 'UltimaUnderworld Install'
-LABEL = 'prealpha'
 STAMP = release.dos_stamp(2026, 12, 2)
 ICONS = ROOT / 'release/icons'
 
 
 def archive_name(version):
-    return f'UltimaUnderworld-{version}-{LABEL}.lha'
+    return f'UltimaUnderworld-{version}.lha'
 
 
 def installer_icon(game=False):

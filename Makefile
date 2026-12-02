@@ -476,14 +476,14 @@ test-release-installer: whdload install-data amiga-release
 	@$(ENV) $(NICE) python3 tools/test_release_installer.py
 
 # The archive, from committed sources only; never a diagnostic build.
-RELEASE_ARCHIVE = dist/UltimaUnderworld-$$(cat VERSION)-prealpha.lha
+RELEASE_ARCHIVE = dist/UltimaUnderworld-$$(cat VERSION).lha
 release:
 	@git diff --quiet HEAD || { echo "release needs a clean tree: commit or stash first"; exit 1; }
 	$(MAKE) amiga-release whdload install-data
 	mkdir -p dist
 	@$(ENV) $(PYTHON) tools/package_release.py amiga/out/Uw-release.exe dist
 	@$(ENV) $(NICE) $(PYTHON) tools/check_release.py $(RELEASE_ARCHIVE)
-	cd dist && shasum -a 256 "UltimaUnderworld-$$(cat ../VERSION)-prealpha.lha" > "UltimaUnderworld-$$(cat ../VERSION)-prealpha.lha.sha256"
+	cd dist && shasum -a 256 "UltimaUnderworld-$$(cat ../VERSION).lha" > "UltimaUnderworld-$$(cat ../VERSION).lha.sha256"
 release-check:
 	@$(ENV) $(NICE) $(PYTHON) tools/check_release.py $(RELEASE_ARCHIVE)
 # Publish the archive as GitHub release <version> (docs/release.md, "Publishing"; X-Wing's
@@ -493,7 +493,7 @@ publish:
 	@git diff --quiet HEAD || { echo "publish needs a clean tree: commit or stash first"; exit 1; }
 	$(MAKE) amiga-release whdload install-data
 	@$(ENV) $(NICE) $(PYTHON) tools/check_release.py $(RELEASE_ARCHIVE)
-	cd dist && shasum -a 256 -c "UltimaUnderworld-$$(cat ../VERSION)-prealpha.lha.sha256"
+	cd dist && shasum -a 256 -c "UltimaUnderworld-$$(cat ../VERSION).lha.sha256"
 	@$(ENV) PUBLISH=$(PUBLISH) $(PYTHON) tools/publish_release.py
 # Reproducible: a second build from scratch in its own directory gives the same stripped image.
 release-repro: amiga-release

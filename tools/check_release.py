@@ -2,7 +2,7 @@
 # Adapted from X-Wing tools/check_release.py at 871ea0a, with Wing Commander 2's at bd4f356 (manifest/references.tsv).
 """Audit the exact minimal LHA release, its checksums and its members.
 
-    python3 tools/check_release.py dist/UltimaUnderworld-$(cat VERSION)-prealpha.lha [--exe amiga/out/Uw-release.exe]
+    python3 tools/check_release.py dist/UltimaUnderworld-$(cat VERSION).lha [--exe amiga/out/Uw-release.exe]
 
 Every member is decoded independently with Lhasa (`lha pq`) and must equal its build
 output. No member may equal an original (package_release.py's lists) or hold any 64-byte

@@ -17,7 +17,7 @@ speech on, narrated on Paula ([design](design.md)).
 
 Built and tested (MEASURED):
 
-- `make release` at `3a8b406`: `dist/UltimaUnderworld-0.1-prealpha.lha`, 735,374 bytes,
+- `make release` at `3a8b406`: `dist/UltimaUnderworld-0.1.lha`, 735,374 bytes,
   SHA-256 `d29fda1c…ab0ec4f39`. The audit passes: 10 members, and no original block among
   443,268, forward or reversed. `make release-repro` rebuilds the release image
   byte-identical.
@@ -46,10 +46,10 @@ Not yet:
     `$VER` (`tools/install-data/install_config.h`), in `Install`'s `$VER`, in the ReadMe's
     History and in the archive's LHA date stamp.
   - Nothing is stamped at build time, so `tools/check_release.py` asserts all of them.
-- **Label:** pre-alpha: the archive's name (`UltimaUnderworld-0.1-prealpha.lha`), the slave's
-  `slv_info`, the ReadMe's notice; the audit refuses an alpha notice left. No speed
-  figure: the ReadMe says in words that a 50 MHz 68030 plays it acceptably (the owner's
-  play), and the audit refuses a rate or timing figure in it.
+- **Label:** pre-alpha: the slave's `slv_info` and the ReadMe's notice; the archive's name
+  (`UltimaUnderworld-0.1.lha`) carries none, as X-Wing's and Comanche's; the audit refuses
+  an alpha notice left. No speed figure: the ReadMe says in words that a 50 MHz 68030 plays
+  it acceptably (the owner's play), and the audit refuses a rate or timing figure in it.
 - **Release image:**
   - `make amiga-release` builds `build/amiga-release` with `RELEASE=1` (`UW_RELEASE`: the
     Shell template and tool types take `ANALOGJOYSTICK` only).
@@ -116,14 +116,14 @@ Not yet:
     types and stack. `--archive LHA` installs from a release archive.
 - **Make:** `make release` refuses a tree with uncommitted changes, builds the release
   image, the slaves and the helper, then packages and audits
-  `dist/UltimaUnderworld-$(cat VERSION)-prealpha.lha` and writes its `.sha256`; `make release-check`
+  `dist/UltimaUnderworld-$(cat VERSION).lha` and writes its `.sha256`; `make release-check`
   audits that archive again.
 
 - **Preinstalled copy (the owner's test machine only):** `tools/test_release_installer.py
-  fresh --archive dist/UltimaUnderworld-0.1-prealpha.lha --keep tmp/preinstalled/UltimaUnderworld` installs the release
+  fresh --archive dist/UltimaUnderworld-0.1.lha --keep tmp/preinstalled/UltimaUnderworld` installs the release
   archive with real Installer 43 in FS-UAE and keeps the drawer; `tools/package_preinstalled.py
   tmp/preinstalled/UltimaUnderworld dist` packs it, with its drawer icon, as
-  `dist/UltimaUnderworld-0.1-prealpha-preinstalled.lha`. It holds the installed game files: never
+  `dist/UltimaUnderworld-0.1-preinstalled.lha`. It holds the installed game files: never
   published or committed.
 
 ## Publishing
