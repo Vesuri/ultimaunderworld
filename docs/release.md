@@ -2,8 +2,8 @@
 
 Adapted from X-Wing's `docs/release.md` at `871ea0a` and Wing Commander 2's at `bd4f356`
 (`manifest/references.tsv`; the imported files are in [upstream](upstream.md)). The release
-set is plan step S12: the 0.1 alpha, labelled without gate 6 (owner, 2026-12-01,
-[design](design.md)), with X-Wing's released pipeline as its donor. The slave and the release
+set is plan step S12, without gate 6 (owner, 2026-12-01, [design](design.md)), with X-Wing's
+released pipeline as its donor: 0.1, a pre-alpha dated 02.12.2026 (owner, 2026-12-02). The slave and the release
 matrix (plan rule 12) are described in [whdload.md](whdload.md).
 
 The Amiga release ships no game data. The user installs it from their own four-floppy DOS
@@ -39,13 +39,13 @@ Not yet:
 
 - **Version:**
   - `VERSION` holds `0.1`.
-  - The literal version and date 01.12.2026 appear in the game's `$VER`
+  - The literal version and date 02.12.2026 appear in the game's `$VER`
     (`src/platform/amiga/version.s`), in the slave's `slv_info` and `$VER`, in the helper's
     `$VER` (`tools/install-data/install_config.h`), in `Install`'s `$VER`, in the ReadMe's
     History and in the archive's LHA date stamp.
   - Nothing is stamped at build time, so `tools/check_release.py` asserts all of them.
-- **Label:** alpha: the archive's name (`UltimaUnderworld-0.1-alpha.lha`), the slave's
-  `slv_info`, the ReadMe's notice; the audit refuses a pre-alpha label left. No speed
+- **Label:** pre-alpha: the archive's name (`UltimaUnderworld-0.1-prealpha.lha`), the slave's
+  `slv_info`, the ReadMe's notice; the audit refuses an alpha notice left. No speed
   figure: the ReadMe says in words that a 50 MHz 68030 plays it acceptably (the owner's
   play), and the audit refuses a rate or timing figure in it.
 - **Release image:**
@@ -61,7 +61,7 @@ Not yet:
     `UltimaUnderworldInstallData`, `Install`, `Install.info`, `ReadMe`, `ReadMe.info` and
     `LICENSE.LGPL.txt`, under `UltimaUnderworld Install/` with the drawer icon;
   - packs them with AmigaXDev's `amigaxdev.release`: LH5, level-0 headers, sorted members
-    and the DOS stamp of 01.12.2026;
+    and the DOS stamp of 02.12.2026;
   - refuses any member whose SHA-256 is an original's: `release/originals.sha256` (the
     four images and their archive) and every manifest that pins original or byte-derived
     material (`originals`, `dos-disks`, `dos-disk-files`, `dos-lha-members`,
@@ -74,7 +74,7 @@ Not yet:
     bytes) of the 297 installed files and the four floppy images, forward or byte-reversed
     (guest RAM order): 443,268 blocks;
   - checks the HUNK and icon magics, the version strings, the archive name, the ReadMe's
-    sections and alpha notice and no speed figure, the slave header (flags, Chip,
+    sections and pre-alpha notice and no speed figure, the slave header (flags, Chip,
     ExpMem, Help, `ws_DontCache`) and refuses the original's file names.
   - Plants (`tools/test_release_audit.py`, MEASURED 2026-11-25): a block of `UW.EXE` at an
     odd offset of the executable is caught forward and reversed, 63 bytes of it are not; a
@@ -114,15 +114,30 @@ Not yet:
     types and stack. `--archive LHA` installs from a release archive.
 - **Make:** `make release` refuses a tree with uncommitted changes, builds the release
   image, the slaves and the helper, then packages and audits
-  `dist/UltimaUnderworld-$(cat VERSION)-alpha.lha` and writes its `.sha256`; `make release-check`
+  `dist/UltimaUnderworld-$(cat VERSION)-prealpha.lha` and writes its `.sha256`; `make release-check`
   audits that archive again.
 
 - **Preinstalled copy (the owner's test machine only):** `tools/test_release_installer.py
-  fresh --archive dist/UltimaUnderworld-0.1-alpha.lha --keep tmp/preinstalled/UltimaUnderworld` installs the release
+  fresh --archive dist/UltimaUnderworld-0.1-prealpha.lha --keep tmp/preinstalled/UltimaUnderworld` installs the release
   archive with real Installer 43 in FS-UAE and keeps the drawer; `tools/package_preinstalled.py
   tmp/preinstalled/UltimaUnderworld dist` packs it, with its drawer icon, as
-  `dist/UltimaUnderworld-0.1-alpha-preinstalled.lha`. It holds the installed game files: never
+  `dist/UltimaUnderworld-0.1-prealpha-preinstalled.lha`. It holds the installed game files: never
   published or committed.
 
-Publishing (X-Wing's `tools/publish_release.py`) is not imported: the owner decides how the
-alpha is published.
+## Publishing
+
+`make publish` is X-Wing's (`tools/publish_release.py` at `149d927`, from the WHDLoad
+project's `make release PUBLISH=1`).
+
+- **Dry run:** without `PUBLISH=1` it prints the tag, title, files and notes.
+- **Checks:** it needs a clean tree. It remakes the build outputs at HEAD, audits the
+  archive against them and checks the `.sha256`.
+- **Publishing:** with `PUBLISH=1` it also checks the GitHub account (Vesuri) and that HEAD
+  is on `main` on GitHub. It pushes a lightweight tag, the version (`0.1`), on HEAD, and
+  creates the GitHub release `Ultima Underworld <version> (dd.mm.yyyy)` on
+  `Vesuri/ultimaunderworld`, a normal release marked latest.
+- **Notes:** the pre-alpha notice with a link to the README's "What to expect from 0.1",
+  then the items of the version's ReadMe history entry, then that the game files come
+  from the player's own floppies.
+- **Assets:** it uploads the archive and its `.sha256`, then downloads the archive again
+  to compare.

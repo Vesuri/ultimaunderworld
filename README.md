@@ -9,12 +9,13 @@ repository's static translator; there is no x86 emulator. The game runs as the o
 VGA version (320×200, 256 colours) on AGA, set up as on a PC with a Sound Blaster: its
 music and sound effects play on Paula.
 
-Current Amiga release: **0.1 (01.12.2026), an alpha**.
+Current Amiga release: **0.1 (02.12.2026), a pre-alpha**.
 
 ## What to expect from 0.1
 
-0.1 is an alpha. It runs the game from its start into the first level and saves and loads
-there, and it is for people who want to try the port early and report what they find.
+0.1 is a pre-alpha, the port's first release. It runs the game from its start into the first
+level and saves and loads there, and it is for people who want to try the port early and
+report what they find.
 
 - **Checked against the original:** the translated code was compared step by step with the
   PC original under DOSBox-X from the start through the title, the main menu and character
@@ -58,7 +59,7 @@ there, and it is for people who want to try the port early and report what they 
   themselves in `PC0:` (CrossDOS, a high-density drive). Other releases, such as the CD-ROM
   editions, are not supported.
 
-Extract `UltimaUnderworld-0.1-alpha.lha`, open its **UltimaUnderworld Install** drawer and run **Install**. Select
+Extract `UltimaUnderworld-0.1-prealpha.lha`, open its **UltimaUnderworld Install** drawer and run **Install**. Select
 the destination and where the disks are. Every file is checked, and damaged or other disks
 are refused. The game is installed as the original installer sets it up for a Sound
 Blaster, with the animating cut scenes and speech. It takes about 15 MB; the
@@ -87,10 +88,12 @@ WHDLoad SDK includes. The environment comes from AmigaXDev's `make setup`
 (`~/.local/share/amiga/env.sh`).
 
 ```sh
-make release          # dist/UltimaUnderworld-$(cat VERSION)-alpha.lha, audited; clean tree only
+make release          # dist/UltimaUnderworld-$(cat VERSION)-prealpha.lha, audited; clean tree only
 make amiga            # standalone executable: amiga/out/Uw.exe
-make status           # every check: green, red, stale or never
+make help             # every target: the reference, the translator gates, the checks
 ```
+
+From a Shell, the installed game runs in its `data` drawer as `UltimaUnderworld`.
 
 The tests compare the port with the original running under a scripted, pinned DOSBox-X
 (`make dos-emulator`). They need the inputs below, which you supply yourself, read-only, at
@@ -100,39 +103,6 @@ these paths. Git ignores them, and `manifest/` pins their SHA-256.
 |---|---|
 | `tmp/originals/000409_ultima_underworld.7z` | the DOS release on four 1.44 MB floppy images, 5,385,682 bytes, SHA-256 `e503f59f…dfacfafa85` |
 | `tmp/Ultima Underworld Players Guide and help (Origin) PC.pdf` | a scan of Origin's PC player's guide, 2,848,176 bytes, SHA-256 `2b7744b1…5ca5307b5`; used for hints on play (its walkthrough), never as evidence |
-
-Setting up the reference and the checks:
-
-```sh
-make verify-input   # the archive against manifest/originals.sha256
-make dos-disks      # disk1-4.img into tmp/dos/disks, checked; prints DISKS PASS
-make check          # the inputs, the m68k toolchain, amigaxdev, the DOSBox-X tree and 7zz
-make dos-emulator   # the patched reference DOSBox-X under ~/.local/src/uw-dosbox-x; BUILD PASS
-make dos-oracle     # the unpatched heavy-debug DOSBox-X beside it, for single-step checks and the x86 differential's oracle (make test)
-make inspect        # the disk inventory against the manifests; prints INSPECT PASS
-make dos-install    # Origin's installer by script into tmp/dos/installed/UW; INSTALL PASS
-make dos-configure  # an AdLib copy in tmp/dos/configured/adlib/UW; CONFIGURE PASS
-make dos-compare    # which installed files are LHA members
-make dos-play       # play in a window; saves persist in tmp/dos/play (FRESH=1, SOUND=adlib, CYCLES=n,
-                    # FROM=m07-save adds that milestone's pinned save)
-make dos-shell      # a DOS prompt in that play copy
-make dos-reference  # every reference milestone, headless, against its pins; MILESTONES PASS
-make dos-run M=m05-level1    # one milestone; dos-shot also writes each snapshot as PNG
-make dos-frame-time # the 3D view's frame cost at 12000 and 24000 cycles (docs/feasibility.md)
-make test-dos       # the tree check, the inventory and install controls, with their plants
-make dos-counts     # turning, walking and combat runs with execution counts (the hot loops)
-make map            # gate 2: regenerate the annotations, docs/external-surface.md and hot-loops.md
-make test-map       # gate 2 over the reference set, then its plants
-make gen            # translate UW.EXE and the Sound Blaster drivers into build/gen
-make gen-check      # generated headers, digests and byte-identical regeneration
-make test           # lint, decoder, the x86 and 68020 differentials, guards, unit tests, the host smoke
-make test-sabotage  # planted faults the differentials and the smokes must catch
-make host           # the host image for Unicorn 68020 (build/host/uw.elf)
-make amiga          # the Amiga image (amiga/out/Uw.exe); make smoke boots it under FS-UAE
-make status         # every check: green, red, stale or never, by the hash of its inputs
-make check-run      # run what is not green and store it (TIER=, NAMES=, FRESH=1)
-make check-audit    # re-run stamped green checks from scratch (the control for their inputs)
-```
 
 How the port works, its gates and what comes next are in the [port plan](docs/port-plan.md),
 [design](docs/design.md) and [phases](docs/phases.md). Remaining work is in

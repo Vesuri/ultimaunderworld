@@ -18,7 +18,7 @@ from the entry to the 3D view (S9a, `make test-host`, the sync set fixed in
 `tests/sync-set.csv`), the Amiga image playable live from the entry through character creation
 into the first level (walking, turning, the panels), keys through IRQ 1 to the game's own
 handler, and the
-0.1 alpha (S12, without gate 6 by the owner's decision): the release tooling, the slave's
+0.1 pre-alpha (S12, without gate 6 by the owner's decision; published with `make publish`): the release tooling, the slave's
 memory measured and the release matrix (`docs/release.md`, `docs/whdload.md`). Read
 `docs/open-work.md` first.
 

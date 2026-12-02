@@ -11,8 +11,8 @@
  unofficial Amiga port of the 1992 PC game by Blue Sky Productions and
  Origin Systems, from its four-floppy PC release.
 
- THIS IS AN ALPHA. The game runs from its start into the first level of
- the Abyss and saves and loads there; most of the game has not been
+ THIS IS A PRE-ALPHA. The game runs from its start into the first level
+ of the Abyss and saves and loads there; most of the game has not been
  checked yet, and it is only partly optimized. Please read "What to
  expect" before installing.
 
@@ -125,10 +125,10 @@
 
  History:
  --------
- version 0.1 (01.12.2026):
- - first alpha release: from the start into the first level, saving and
-   loading there, with music, sound effects and speech, partly optimized;
-   started directly or with WHDLoad
+ version 0.1 (02.12.2026):
+ - first release, a pre-alpha: from the start into the first level,
+   saving and loading there, with music, sound effects and speech, partly
+   optimized; started directly or with WHDLoad
 
 
  Contact:

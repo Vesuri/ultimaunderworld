@@ -8,5 +8,5 @@
 | Keep the date hardcoded so identical source trees produce identical builds.
 	.section .rodata.version,"aR"
 	.balign 2
-	.asciz "$VER: Ultima Underworld 0.1 (01.12.2026)"
+	.asciz "$VER: Ultima Underworld 0.1 (02.12.2026)"
 	.balign 2

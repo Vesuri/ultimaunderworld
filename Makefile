@@ -50,6 +50,8 @@ help:
 	@echo 'make status         every check (tests/checks.csv): green, red, stale or never'
 	@echo 'make check-run      run what is not green and store it (TIER=, NAMES=, FRESH=1)'
 	@echo 'make check-audit    re-run stamped green checks from scratch (SAMPLE=3)'
+	@echo 'make release        the release archive in dist, audited (clean tree only); release-check audits it again'
+	@echo 'make publish        tag the version and publish the archive on GitHub (dry run without PUBLISH=1)'
 
 verify-input:
 	@shasum -a 256 -c manifest/originals.sha256
@@ -378,12 +380,12 @@ print-checks:
 	@echo $(TESTS) $(SAB_TESTS) $(DOS_TESTS) t-map t-sab-map $(HOST_MILESTONES:%=t-host-%) t-sab-host-m01-title t-sab-host-m05-level1 t-sab-host-m07-save \
 		$(FM_MILESTONES:%=t-fm-paula-%) t-sab-fm-paula
 
-# --- The release (S12: the 0.1 alpha; docs/release.md, docs/whdload.md) ---
+# --- The release (S12: the 0.1 pre-alpha; docs/release.md, docs/whdload.md) ---
 # Adapted from X-Wing's Makefile at 871ea0a and Wing Commander 2's at bd4f356
 # (manifest/references.tsv). The checks of this block are listed by print-release-checks,
 # a prerequisite of print-checks, so tests/checks.csv stays held to the Makefile.
 .PHONY: amiga-release amiga-diag whdload install-data test-install-data test-whdload test-release-installer \
-	release release-check release-repro print-release-checks t-install-data t-sab-install-data \
+	release release-check release-repro publish print-release-checks t-install-data t-sab-install-data \
 	t-install-data-amiga t-sab-release t-whdload t-sab-whdload t-release-installer t-sab-release-installer \
 	t-whdload-save t-sab-whdload-save t-whdload-matrix t-release-workbench t-sab-release-workbench
 RELEASE_TESTS = t-install-data t-sab-install-data t-install-data-amiga t-sab-release t-whdload t-sab-whdload \
@@ -474,16 +476,25 @@ test-release-installer: whdload install-data amiga-release
 	@$(ENV) $(NICE) python3 tools/test_release_installer.py
 
 # The archive, from committed sources only; never a diagnostic build.
-RELEASE_ARCHIVE = dist/UltimaUnderworld-$$(cat VERSION)-alpha.lha
+RELEASE_ARCHIVE = dist/UltimaUnderworld-$$(cat VERSION)-prealpha.lha
 release:
 	@git diff --quiet HEAD || { echo "release needs a clean tree: commit or stash first"; exit 1; }
 	$(MAKE) amiga-release whdload install-data
 	mkdir -p dist
 	@$(ENV) $(PYTHON) tools/package_release.py amiga/out/Uw-release.exe dist
 	@$(ENV) $(NICE) $(PYTHON) tools/check_release.py $(RELEASE_ARCHIVE)
-	cd dist && shasum -a 256 "UltimaUnderworld-$$(cat ../VERSION)-alpha.lha" > "UltimaUnderworld-$$(cat ../VERSION)-alpha.lha.sha256"
+	cd dist && shasum -a 256 "UltimaUnderworld-$$(cat ../VERSION)-prealpha.lha" > "UltimaUnderworld-$$(cat ../VERSION)-prealpha.lha.sha256"
 release-check:
 	@$(ENV) $(NICE) $(PYTHON) tools/check_release.py $(RELEASE_ARCHIVE)
+# Publish the archive as GitHub release <version> (docs/release.md, "Publishing"; X-Wing's
+# at 149d927): a dry run; PUBLISH=1 publishes. The build outputs are remade at HEAD and the
+# archive must equal them, so the tag names a commit that builds it.
+publish:
+	@git diff --quiet HEAD || { echo "publish needs a clean tree: commit or stash first"; exit 1; }
+	$(MAKE) amiga-release whdload install-data
+	@$(ENV) $(NICE) $(PYTHON) tools/check_release.py $(RELEASE_ARCHIVE)
+	cd dist && shasum -a 256 -c "UltimaUnderworld-$$(cat ../VERSION)-prealpha.lha.sha256"
+	@$(ENV) PUBLISH=$(PUBLISH) $(PYTHON) tools/publish_release.py
 # Reproducible: a second build from scratch in its own directory gives the same stripped image.
 release-repro: amiga-release
 	mkdir -p build/amiga-release-2/obj && ln -sf ../../amiga/Makefile build/amiga-release-2/Makefile
