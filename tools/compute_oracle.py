@@ -22,6 +22,12 @@ UW's adaptations, each failing closed:
   in the frame at every DS or SS load, so the native side runs on the frame as captured.
 - VGA memory A0000h-BFFFFh is uncaptured: the game runs unchained (mode X) and the
   runtime holds the planes apart (rt_vga_planes); a native declines a VGA window.
+  UW (S13): run(vga=VGA(...)) models the planes for a row declaring ports (hle.csv,
+  compute.port_write): OUT DX,AL to 3C5h at sequencer index 2 sets the map mask, and a
+  plain MOVSB to A000h (no prefix, DF clear, the write logic a plain store: the
+  caller's premise, the native's rt_vga_fast) stores its byte to the planes the mask
+  selects, plane p of offset a at 4a + p as rt_vga_planes. Any other port, index,
+  value or VGA access still fails closed.
 """
 from __future__ import annotations
 
@@ -199,6 +205,45 @@ def check_code_writes(written, fetched):
         raise ValueError('oracle self-modifying code entry')
 
 
+class VGA:
+    """UW (S13): the unchained planes run() models (the module doc): `planes` 256 KiB,
+the sequencer index and map mask; `written` the plane offsets stored, `outs` the port
+writes."""
+
+    def __init__(self, planes, seq_index=2, map_mask=0x0f):
+        self.planes = bytearray(planes)
+        assert len(self.planes) == 4 * 0x10000
+        self.seq_index, self.map_mask = seq_index, map_mask
+        self.written: set[int] = set()
+        self.outs: list[tuple[int, int]] = []
+
+    def step(self, x, insn, regs, word):
+        """Run `insn` if it is a modelled VGA effect: the new registers, else None."""
+        names = [getattr(o, 'name', None) for o in insn.operands]
+        if insn.op == 'out':
+            port, al = regs['dx'], regs['ax'] & 0xff
+            if names != ['dx', 'al'] or port != 0x3c5 or self.seq_index != 2 or al & 0xf0:
+                raise ValueError(f'oracle VGA port write outside the model: {port:04x} {al:02x}')
+            self.map_mask = al
+            self.outs.append((port, al))
+            return dict(regs, ip=(regs['ip'] + insn.size) & 0xffff)
+        if insn.op == 'movs' and regs['es'] * 16 + regs['di'] in VRAM:
+            if insn.width != 8 or getattr(insn, 'rep', None) or getattr(insn, 'seg', None) \
+                    or word >> FLAG_BIT['DF'] & 1 or regs['es'] != 0xa000:
+                raise ValueError('oracle VGA store outside the model')
+            source = regs['ds'] * 16 + regs['si']
+            if source + 1 > len(self.ram) or any(lo <= source < hi for lo, hi, _ in self.holes):
+                raise ValueError('oracle VGA store from uncaptured memory')
+            value = x.e.read(source, 1)[0]
+            for p in range(4):
+                if self.map_mask >> p & 1:
+                    self.planes[4 * regs['di'] + p] = value
+            self.written.add(regs['di'])
+            return dict(regs, si=(regs['si'] + 1) & 0xffff, di=(regs['di'] + 1) & 0xffff,
+                        ip=(regs['ip'] + insn.size) & 0xffff)
+        return None
+
+
 class DivideFault(ValueError):
     """The original raised INT 00h (U8): the native must decline before any
 mutation in its segment. `state` is the original's at the faulting instruction."""
@@ -208,7 +253,7 @@ mutation in its segment. `state` is the original's at the faulting instruction."
         self.state = state
 
 
-def run(ram, registers, resume, limit=100000, returns=(), skip=None):
+def run(ram, registers, resume, limit=100000, returns=(), skip=None, vga=None):
     """Execute original bytes, stopping *before* `resume` (CS:IP: the row's return or
 continuation endpoint).
 
@@ -219,6 +264,8 @@ run stops there.
 
 IR supplies only the undefined-flag mask. Unicorn supplies all expected values, flow
 and writes. Faults, external effects and accesses to uncaptured memory fail closed.
+`vga` (UW, S13): a VGA whose modelled effects run instead (VGA.step; neither touches a
+flag); it holds the planes after.
     """
     x = X.Oracle(ram)
     captured_bytes = getattr(ram, 'captured_bytes', len(ram))
@@ -260,6 +307,15 @@ and writes. Faults, external effects and accesses to uncaptured memory fail clos
                 raise ValueError('oracle instruction fetch outside captured memory')
             fetched.update(range(at, at + insn.size))
             check_code_writes(written, fetched)
+            if vga is not None:
+                vga.ram, vga.holes = ram, holes
+                moved = vga.step(x, insn, regs, word)
+                if moved is not None:
+                    regs = moved
+                    state.regs.update(regs, flagsx=word & 0xf000)
+                    state.ip = regs['ip']
+                    count += 1
+                    continue
             step(state)  # only state.undef is used as expected-result metadata
             case = (regs, flags, word & 0xf000, regs['ip'], [])
             err, regs, word, mem, ints, outs, writes = x.run(case, 1)

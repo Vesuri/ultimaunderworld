@@ -1,6 +1,6 @@
 project	commit	role
 AmigaXDev	b6d666f00c20a7ea9620236266d849cdb42b54cc	setup conventions, the shared port playbook, the DOS reference and x86 real-mode references
-Secret Weapons of Luftwaffe	b6fbf1770a7ca0db9287c7cf200f203669d6767c	donor of the FM re-hoster (src/platform/amiga/fm_paula.*, tools/fm_check.cpp and their tests) and the speed and native docs, imported in S4 (docs/upstream.md); lessons for docs/port-plan.md
+Secret Weapons of Luftwaffe	b6fbf1770a7ca0db9287c7cf200f203669d6767c	donor of the FM re-hoster (src/platform/amiga/fm_paula.*, tools/fm_check.cpp and their tests) and the speed and native docs, imported in S4 (docs/upstream.md), and of the compute contract's admission cases (tests/test_compute_contract.py, S13); lessons for docs/port-plan.md
 Wing Commander 2	bd4f3566d8e5fe41f941f71039bbf4f322d27b55	base donor: the translator, runtime, host and Amiga layers, tests, tools and contract docs imported in S4 (docs/upstream.md); before it the VROOMM tracking, loader model, image proof and frame-time method (tools/patches/dosbox-x-uw-vroomm.patch, tools/uw_model.py, tools/load_image.py, tools/frame_time.py); lessons
 X-Wing	4094375555199d2183f457e410e6b9f714951c4c	setup layout, donor of the DOS reference tooling (patches, pc_run.py, reference.py, seeds.py, dos_reference.py, snap_png.py, each with its provenance header), the translator fixes after WC2's merge (S4, docs/upstream.md), and lessons for docs/port-plan.md
 DOSBox-X	4f19017c5f565dc40d01fede0f1382892e7243d7	the reference emulator, tag dosbox-x-v2026.08.31, patched by tools/patches/ORDER

@@ -189,7 +189,7 @@ SHARDS = forms.0/8 forms.1/8 forms.2/8 forms.3/8 forms.4/8 forms.5/8 forms.6/8 f
 # The program block test in parts (tests/m68k_blocks.py --shard)
 BLOCK_SHARDS ?= 8
 BLOCK_TESTS = $(foreach k,$(shell seq 0 $$(($(BLOCK_SHARDS)-1))),t-blocks.$(k)-of-$(BLOCK_SHARDS))
-TESTS = t-lint t-decode t-guards t-checks t-host-smoke t-span-natives $(BLOCK_TESTS) $(subst /,-of-,$(X86_SHARDS:%=t-x86-%)) \
+TESTS = t-lint t-decode t-guards t-checks t-host-smoke t-span-natives t-view-copy t-compute-contract $(BLOCK_TESTS) $(subst /,-of-,$(X86_SHARDS:%=t-x86-%)) \
 	$(subst /,-of-,$(SHARDS:%=t-m68k-%)) $(UNIT_TESTS:%=t-unit-%)
 
 test: gen-check build/host/uw.elf
@@ -197,7 +197,7 @@ test: gen-check build/host/uw.elf
 
 SAB_TESTS = t-sab-x86 t-sab-m68k t-sab-host-smoke t-sab-smoke t-sab-irq t-sab-vga-rows \
 	t-sab-irq-ring t-sab-amiga-input t-sab-display-queue \
-	t-sab-display-palette t-sab-sb-play t-sab-span-natives
+	t-sab-display-palette t-sab-sb-play t-sab-span-natives t-sab-view-copy t-sab-compute-contract
 # One at a time: the x86 and 68020 plants each run UW_JOBS processes themselves.
 test-sabotage: gen-check build/host/uw.elf
 	@$(MAKE) -s -k $(SAB_TESTS)
@@ -248,6 +248,18 @@ t-span-natives:
 	$(call RUN,span-natives,$(PYTHON) tests/test_span_natives.py)
 t-sab-span-natives:
 	$(call RUN,sabotage-span-natives,$(PYTHON) tests/test_span_natives.py --sabotage)
+# The 3D view's copy to the shown page as a native (annotations/hle.csv view_copy, ports
+# 3C5h; src/runtime/compute_view_copy.s): the original under tools/compute_oracle.py with
+# its unchained VGA model against the native, the planes, marks and map mask included.
+t-view-copy:
+	$(call RUN,view-copy,$(PYTHON) tests/test_view_copy.py)
+t-sab-view-copy:
+	$(call RUN,sabotage-view-copy,$(PYTHON) tests/test_view_copy.py --sabotage)
+# Compute-row admission (translator/compute.py validate; SWOTL's cases and UW's port rule).
+t-compute-contract:
+	$(call RUN,compute-contract,$(PYTHON) tests/test_compute_contract.py)
+t-sab-compute-contract:
+	$(call RUN,sabotage-compute-contract,$(PYTHON) tests/test_compute_contract.py --sabotage)
 
 # Gate 5 (S9a): host lockstep against the synced host references (tools/reference.py --host,
 # recorded once with the poll points of tests/sync-set.csv), one run per milestone, in
@@ -255,7 +267,7 @@ t-sab-span-natives:
 HOST_MILESTONES = m01-title m02-menu m03-chargen m04-character m05-level1 m06-options m07-save \
 	m08-load m09-turn
 HOST_PLANTS_m01-title = irq-save,dead-rmw,irq-footprint,irq-sync,irq-bounds,irq-far,present-rect
-HOST_PLANTS_m05-level1 = irq-stale,present-cell,vga-inline,vga-run
+HOST_PLANTS_m05-level1 = irq-stale,present-cell,vga-inline,vga-run,view-copy
 HOST_PLANTS_m07-save = write
 t-host-%:
 	$(call RUN,host-$*,$(PYTHON) tests/host_run.py --milestone $*)

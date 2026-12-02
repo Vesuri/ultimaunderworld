@@ -282,3 +282,19 @@ guest state cannot show a stale plant). Row: `sprite_row`'s walk loop
 4FD3..5032 (`tests/test_sprite_packet.py`: native linked against the generated walk;
 synthetic RET, MOV and reload cells, a sprite DS reaching the cells, DF set and span
 starts outside the cells, captured entries; plants).
+
+### Port writes (UW, S13; owner 2026-12-02, native hot loops)
+
+A row may declare `ports` in `annotations/hle.csv` (hex, space-separated): then
+`out dx,al` in its root is admitted (`compute.port_write`; `Region.outs` lists them).
+Any other effect, an OUT with another form (`out dx,ax`, `out imm8,al`), and an OUT in a
+callee still reject, and `emit.Program` rejects ports a row's root never writes. A
+declared port is a register write whose effect is its device state, the last write
+winning, and the row is atomic to the interrupt (RC5), so nothing observes the values
+between. The native declines unless DX is the declared port and the device is in the
+state the writes assume (UW's view copy: sequencer index 2, the map mask), and makes
+the write once, with the last value, through the generated path (`rt_out8`), after its
+stores. Its oracle models the device (`compute_oracle.VGA`: the map mask and plain
+plane stores) and fails closed on anything else; the comparison adds the device state
+(the planes, the groups marked, the dirty flag and the last value written).
+Tests: `make t-compute-contract t-sab-compute-contract`, `make t-view-copy t-sab-view-copy`.

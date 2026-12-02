@@ -9,11 +9,25 @@ from typing import NamedTuple
 from .lower import LowerError
 
 
-def forbidden(p, n):
+def forbidden(p, n, ports=False):
     """Diagnostic hooks (REP slices too), sync points other than loop heads (I2:
-the row would meet the IRQ0 handler's footprint) and external effects."""
+the row would meet the IRQ0 handler's footprint) and external effects; with
+`ports`, a port write (port_write) is no effect."""
     return (n in p.diagnostic_hooks or n in getattr(p, 'diagnostic_reps', {}) or
-            getattr(p, 'sync', {}).get(n, 'loop') != 'loop' or effect(p, n))
+            getattr(p, 'sync', {}).get(n, 'loop') != 'loop' or
+            effect(p, n) and not (ports and port_write(p, n)))
+
+
+def port_write(p, n):
+    """UW (S13): OUT DX,AL, the one effect a row declaring `ports` (hle.csv) may hold
+in its root. The native declines unless DX is a declared port and makes the
+write through the generated path (rt_out8) once, with the last value: a
+declared port is a register write whose effect is its device state, last
+write wins, and the row is atomic to the interrupt (RC5), so nothing sees
+the values between (docs/native-compute.md, "Port writes")."""
+    i = p.node_insn(n)
+    return (i.op == 'out' and n[1] not in p.units[n[0]].manager_calls and
+            [getattr(o, 'name', None) for o in i.operands] == ['dx', 'al'])
 
 
 def effect(p, n):
@@ -48,9 +62,10 @@ class Region(NamedTuple):
     returns: tuple      # root returns (U8) or continuation endpoints, ascending
     loops: tuple = ()   # root loop heads, ascending: resumes after the returns
     walks: tuple = ()   # root calls of the D16 cell walk (user 2026-10-27), ascending
+    outs: tuple = ()    # UW (S13): root port writes (port_write), ascending
 
 
-def validate(p, first, resume, end=None, endpoint=False, exits=(), entries=()):
+def validate(p, first, resume, end=None, endpoint=False, exits=(), entries=(), ports=False):
     """Prove a compute region (RC5): resolved flow, no effects, transitively.
 
 Nothing observes a row's intermediate state, so loops are allowed; their heads
@@ -69,6 +84,9 @@ targets are a D16 cell walk (and the unresolved rest of an indirect call) is
 admitted; the native calls the generated walk itself and must continue in
 generated code before the call for any target outside the cells (a resume).
 The walk is no callee here: its cells are not guest IR (D16).
+
+UW (S13): with `ports`, OUT DX,AL in the root is admitted (port_write); in
+a callee, or any other effect, still rejects.
     """
     tail = p.node_insn(resume)
     if first == resume or tail is None or (not endpoint and tail.op not in RETURNS):
@@ -92,6 +110,7 @@ The walk is no callee here: its cells are not guest IR (D16).
     rets = endpoints.copy()
     reached = set()
     walks = set()
+    outs = set()
 
     def function(entry, root, stack):
         nodes, work = set(), [entry]
@@ -108,11 +127,13 @@ The walk is no callee here: its cells are not guest IR (D16).
                 raise LowerError(f'compute: unresolved flow {n}')
             if root and (n[0] != first[0] or not first[1] <= n[1] < limit):
                 raise LowerError(f'compute: flow outside the declared range at {n}')
-            if forbidden(p, n) or n in p.hle and n != first or n in getattr(p, 'entry_of', {}) \
+            if forbidden(p, n, root and ports) or n in p.hle and n != first or n in getattr(p, 'entry_of', {}) \
                     and p.entry_of[n][0] != first:
                 raise LowerError(f'compute: sync point, hook or external effect at {n}')
             nodes.add(n)
             i = p.node_insn(n)
+            if i.op == 'out':
+                outs.add(n)
             if i.op in RETURNS:
                 if root:    # U8: another resume, outside the body like the declared one
                     if endpoint:
@@ -149,7 +170,7 @@ The walk is no callee here: its cells are not guest IR (D16).
         raise LowerError('compute: continuation endpoint is unreachable')
     body = frozenset(root.union(*(c for c in callees.values() if c)))
     return Region(body, tuple(sorted(rets)), tuple(sorted(root & set(getattr(p, 'loops', ())))),
-                  tuple(sorted(walks)))
+                  tuple(sorted(walks)), tuple(sorted(outs)))
 
 
 def hook(service, resume, cs):

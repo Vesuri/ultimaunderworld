@@ -507,6 +507,7 @@ class Program:
         self.compute_endpoints: set[tuple[str, int]] = set()
         self.compute_exits: dict[tuple[str, int], tuple] = {}
         self.compute_entries: dict[tuple[str, int], tuple] = {}   # row -> re-entry hooks
+        self.compute_ports: dict[tuple[str, int], tuple] = {}   # UW (S13): row -> declared ports
         self.entry_of: dict[tuple[str, int], tuple] = {}   # re-entry -> (row, d7 index)
         for r in image.rows("hle.csv"):
             mod, first, last = r["module"], int(r["first"], 16), int(r["last"], 16)
@@ -556,6 +557,17 @@ class Program:
                     self.entry_of[e] = ((mod, first), 1 + k)
             if kind not in {'hook', 'compute'}:
                 raise LowerError(f'hle.csv: unknown kind {kind}')
+            if r.get('ports'):
+                # UW (S13): the ports the row's OUT DX,AL may write (compute.port_write)
+                if kind != 'compute':
+                    raise LowerError('hle.csv: ports need a compute row')
+                try:
+                    ports = tuple(int(x, 16) for x in r['ports'].split())
+                except ValueError as error:
+                    raise LowerError('hle.csv: invalid ports') from error
+                if any(not 0 <= x <= 0xffff for x in ports) or len(set(ports)) != len(ports):
+                    raise LowerError('hle.csv: invalid ports')
+                self.compute_ports[(mod, first)] = ports
             if kind == 'compute':
                 if args or not r.get('reason') or not r.get('oracle'):
                     raise LowerError('hle.csv: compute needs reason/oracle and no args')
@@ -665,8 +677,12 @@ class Program:
         self.compute_bodies = {n: compute.validate(self, n, self.hle[n][0], self.compute_end.get(n),
                                                     n in self.compute_endpoints,
                                                     self.compute_exits.get(n, ()),
-                                                    self.compute_entries.get(n, ()))
+                                                    self.compute_entries.get(n, ()),
+                                                    bool(self.compute_ports.get(n)))
                                for n in self.compute_rows}
+        for n, row in self.compute_bodies.items():
+            if bool(row.outs) != bool(self.compute_ports.get(n)):
+                raise LowerError(f'hle.csv: {n[0]}+{n[1]:05X} declares ports its root does not write')
         # RC5: nothing observes a row's intermediate state, so the loop heads in
         # its body leave the sync set (RC3: the references are recorded without
         # them). U8: every root return or endpoint is a resume; a native may

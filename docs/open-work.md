@@ -117,8 +117,14 @@ checks are green for the current inputs.
   +00E45 4.2%, divisions and operand writes, the spans short); the row copy's cell walk
   +014EC 9.3% with `rt_vga_rows` 1.8% (item 4); the retrace wait's port reads about 9%
   (`rt_port_in`, `port_in`, `rt_vga_in`, `plat_vga_status`; kept faithful, owner
-  2026-12-02); the EMS copies 5.9% (`copy`, item 2); `derive` 3.4%. Whole-routine natives of
-  the fillers (the setup with the loop) are the next native step.
+  2026-12-02); the EMS copies 5.9% (`copy`, item 2); `derive` 3.4%. The 3D view's copy to
+  the shown page is a native too (`view_copy`, the row loop +01496..+014D8 of UW.EXE+0145D;
+  the row declares its map-mask port, [native compute](native-compute.md#port-writes);
+  `make t-view-copy`: equal to the original x86 with the oracle's VGA model on 6 recorded
+  entries and 40 synthetic runs and declines, 31 plants caught): each row one copy into
+  the planes instead of four walk calls; on the cycle-exact 68030, two interleaved pairs,
+  185 and 203–204 frames against 148 and 162, about +25% (MEASURED, ranges disjoint). Whole-routine
+  natives of the fillers (the setup with the loop) are the next native step.
   From the donors' newer work ([upstream](upstream.md#the-donors-after-their-pins-read-2026-12-01)),
   each priced on UW's own profile before it is taken:
   1. the per-game translator tables UW has empty (R6 BP regions, R27 cold ranges, R30
@@ -146,9 +152,10 @@ checks are green for the current inputs.
      it never stores to video memory). The second copy is the port's: the c2p can read
      the planes (rows contiguous unless the page wraps at 64 KiB; the c2p's 32-byte
      lookahead) once the pointer, now drawn into `frame` so the planes the game reads
-     stay clean, has another home (sprites, or a c2p of its box). Skipping the first would
-     replace a guest routine: an HLE row, the owner's per-routine call. Priced at
-     `rt_vga_rows`' 2.7% (above). X-Wing's `c2p_vga_030.s` (uncommitted there,
+     stay clean, has another home (sprites, or a c2p of its box). The first copy is now
+     the `view_copy` native (above), which keeps VGA memory as the original leaves it
+     (the game reads the planes back, as its pointer's save does), so skipping it is not
+     taken. The second is priced at `rt_vga_rows`' 1.8% of the 68030 profile (above). X-Wing's `c2p_vga_030.s` (uncommitted there,
      read 2026-12-01) does not fit as it is: its changes to Kalms' c2p1x1_8_c5_030_2 read
      X-Wing's reversed guest window (`-(a0)`, the byte positions complemented), and UW's
      planes are an ascending host buffer (`rt_vga_planes`, plane p of offset a at 4a + p),

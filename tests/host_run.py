@@ -323,7 +323,8 @@ SABOTAGE = {
     "dac": "one DAC gun off at each DAC change",
     "vga-site": "the video memory sites' byte writes skip the VGA model (rt_ega_write8 returns at once)",
     "vga-inline": "the translator's inline single MOVSB to one VGA plane stores the source byte next to SI's",
-    "vga-run": "the 3D view's row copy run (smc.vga_run) steps its source one byte short of the cells' SI",
+    "vga-run": "the 3D view's row copy run (smc.vga_run) steps its source one byte short of the cells' SI (the view copy's native declining, so the run is what copies)",
+    "view-copy": "the view copy's native (rt_hle_view_copy) stores each long's bytes half reversed",
     "present-cell": "single STOSB/MOVSB to the VGA mark no group written (the st dropped in rt_ega_string and the inline sites): the row stays unconverted",
     "present-rect": "each present's first rectangle one 32-pixel group narrower: the group is never shown",
     "far": "every dispatch row near-only (rt_dispatch_far must stop, R14e)",
@@ -358,7 +359,7 @@ SABOTAGE = {
 # interrupt, so they are left out there. hook-cf's key never reaches the BIOS
 # buffer: the first INT 16h that finds it in the reference finds none (the run
 # stops at that service's return).
-SABOTAGE_CATCH = {"vga-inline": "plane bytes differ", "vga-run": "plane bytes differ", "present-cell": "shown stale", "present-rect": "shown stale", "sb-block": "SB blocks", "sb-irq": "IRQ 7 without a DSP block",
+SABOTAGE_CATCH = {"vga-inline": "plane bytes differ", "vga-run": "plane bytes differ", "view-copy": "plane bytes differ", "present-cell": "shown stale", "present-rect": "shown stale", "sb-block": "SB blocks", "sb-irq": "IRQ 7 without a DSP block",
                   "irq-save": "saved interrupted stack", "dead-rmw": "ram 6D64F",
                   "irq-footprint": "outside the footprint", "irq-sync": "not a sync access",
                   "irq-bounds": "irq-bounds.csv", "irq-stale": "irq-stale.csv", "irq-far": "far table load",
@@ -552,6 +553,12 @@ class Host:
                 e.write(a + 6, bytes((0x57, code[7])))
             if not runs:
                 raise SystemExit("sabotage vga-run: no run found")
+            e.write(self.syms["rt_hle_view_copy"], bytes.fromhex("7e004e75"))   # moveq #0,d7; rts
+        if sabotage == "view-copy":     # ror.w #8,d7; swap d7; ror.w #8,d7 -> the last a nop
+            a = self.syms["rt_hle_view_copy"]
+            code = e.read(a, 0x200)
+            k = code.index(bytes.fromhex("e05f4847e05f"))
+            e.write(a + k + 4, bytes.fromhex("4e71"))
         if sabotage == "present-cell":  # st 0(a0,d7.w) -> nop; nop
             a = self.syms["rt_ega_string"]
             code = e.read(a, 0x200)

@@ -28,6 +28,8 @@
 
 __attribute__((aligned(4))) uint8_t *rt_vga_planes;
 __attribute__((aligned(4))) struct rt_vga_regs rt_vga_regs;   /* latch[] long-aligned */
+/* compute_view_copy.s reads the sequencer index as the struct's first byte. */
+_Static_assert(__builtin_offsetof(struct rt_vga_regs, seq_index) == 0, "seq_index first");
 volatile uint8_t rt_vga_dirty;
 /* A byte per 8 plane offsets (32 pixels of an unchained row) written since
  * rt_vga_rows last ran; rt_vga_rows converts every row while `rows_valid` is 0
