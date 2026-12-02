@@ -128,8 +128,22 @@ checks are green for the current inputs.
   platform 38%, the c2p 10.5%; the EMS page copies (`copy`) 9.5%, the largest runtime item;
   the span natives 11.4%, the view copy's 1.1%; the fillers' per-span setup (+01877 6.7%,
   +00ADA 5.9%, +00E45 4.0%); `rt_vga_rows` 1.8%; the retrace wait's port reads about 3.5%;
-  the palette build 0.3% (`setPalette24Bit`). Whole-routine natives of the fillers (the
-  setup with the loop) are the next native step.
+  the palette build 0.3% (`setPalette24Bit`).
+  Whole-routine natives of the three fillers (owner, 2026-12-02) were built, then dropped
+  as slower (MEASURED, 2026-12-02). Each was equal to the original x86, with every plant
+  caught:
+  - With each loop whole in a native, the m09-turn host reference ended facing 35.3
+    degrees, not 60.8. That was deterministic, and putting back only the loop heads
+    +00B7E, +010DA and +01877 as poll points fixed it. RC5 drops a body's loop heads
+    from the sync set, and the reference delivers interrupts only at polls (INFERRED
+    cause).
+  - With one scanline or record per call, the heads stay generated and m09 passes. On
+    the cycle-exact 68030 that form showed 165–168 and 185–186 frames against HEAD's
+    184–190 and 204–206; with the per-call segment checks cached on their key, 176 and
+    194–195. That is about 5% slower, with the ranges disjoint.
+  - A counting build declined none of 135K, 206K and 356K calls. The cost is per call:
+    at about 1,100 calls per frame, the natives took longer than the generated setup plus
+    HEAD's span loops.
   From the donors' newer work ([upstream](upstream.md#the-donors-after-their-pins-read-2026-12-01)),
   each priced on UW's own profile before it is taken:
   1. the per-game translator tables UW has empty (R6 BP regions, R27 cold ranges, R30
@@ -167,7 +181,12 @@ checks are green for the current inputs.
      stay clean, has another home (sprites, or a c2p of its box). The first copy is now
      the `view_copy` native (above), which keeps VGA memory as the original leaves it
      (the game reads the planes back, as its pointer's save does), so skipping it is not
-     taken. The second is priced at `rt_vga_rows`' 1.8% of the 68030 profile (above). X-Wing's `c2p_vga_030.s` (uncommitted there,
+     taken. The second is priced at `rt_vga_rows`' 1.8% of the 68030 profile (above).
+     Where the 3D view's pixels are written (MEASURED, 2026-12-02): both fillers store into
+     the game's view buffer, segment 48D9h in conventional memory, through ES. Row y
+     starts at the offset in SS:[95Eh + 2y], with a stride of 174 bytes, and x comes from
+     [7B7h]. The shading pass rewrites that buffer in place through DS = SS:[95Ah].
+     `view_copy` then copies it to the planes. X-Wing's `c2p_vga_030.s` (uncommitted there,
      read 2026-12-01) does not fit as it is: its changes to Kalms' c2p1x1_8_c5_030_2 read
      X-Wing's reversed guest window (`-(a0)`, the byte positions complemented), and UW's
      planes are an ascending host buffer (`rt_vga_planes`, plane p of offset a at 4a + p),
