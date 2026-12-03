@@ -123,10 +123,9 @@ checks are green for the current inputs.
   pairs plus two runs of the change alone, 500 fields a window) 145–146 and 162–163 frames
   in the two windows against 142–143 and 159 before, about +2.5% (MEASURED, ranges
   disjoint).
-  The renderer's four span loops are natives (owner, 2026-12-02; `annotations/hle.csv`
-  `tex_span` +00BDF, `table_span` +0112C, `shade_run` +01867, `shade_dither` +0195E;
-  `make t-span-natives`: each equal to the original x86 on 6 recorded entries and 32–36
-  synthetic runs and declines, 47 plants caught): on the cycle-exact 68030, two
+  The renderer's four span loops were natives first (owner, 2026-12-02; the rows
+  `tex_span` +00BDF, `table_span` +0112C, `shade_run` +01867, `shade_dither` +0195E, each
+  equal to the original x86, now inside the whole fillers below): on the cycle-exact 68030, two
   interleaved pairs, 147–148 and 162–163 frames against 144–145 and 161, about +2%
   (MEASURED, ranges disjoint). The meter's A/B is not usable here: the host references
   were re-recorded without the four loop heads, and the runtime's functions outside the
@@ -150,21 +149,18 @@ checks are green for the current inputs.
   the span natives 11.4%, the view copy's 1.1%; the fillers' per-span setup (+01877 6.7%,
   +00ADA 5.9%, +00E45 4.0%); `rt_vga_rows` 1.8%; the retrace wait's port reads about 3.5%;
   the palette build 0.3% (`setPalette24Bit`).
-  Whole-routine natives of the three fillers (owner, 2026-12-02) were built, then dropped
-  as slower (MEASURED, 2026-12-02). Each was equal to the original x86, with every plant
-  caught:
-  - With each loop whole in a native, the m09-turn host reference ended facing 35.3
-    degrees, not 60.8. That was deterministic, and putting back only the loop heads
-    +00B7E, +010DA and +01877 as poll points fixed it. RC5 drops a body's loop heads
-    from the sync set, and the reference delivers interrupts only at polls (INFERRED
-    cause).
-  - With one scanline or record per call, the heads stay generated and m09 passes. On
-    the cycle-exact 68030 that form showed 165–168 and 185–186 frames against HEAD's
-    184–190 and 204–206; with the per-call segment checks cached on their key, 176 and
-    194–195. That is about 5% slower, with the ranges disjoint.
-  - A counting build declined none of 135K, 206K and 356K calls. The cost is per call:
-    at about 1,100 calls per frame, the natives took longer than the generated setup plus
-    HEAD's span loops.
+  The three fillers are whole-loop natives (owner, 2026-12-02 and 2026-12-03;
+  `annotations/hle.csv` `tex_fill` +00B7E, `table_fill` +010DA, `shade_pass` +01877,
+  [native compute](native-compute.md)): production runs each loop in one call; in the sync
+  image each native returns at its loop head every iteration, where the generated code
+  polls (`sync` `head`), so the sync set keeps the three heads (with them dropped, the
+  m09-turn host reference faced 35.3 degrees, not 60.8, MEASURED 2026-12-02). `make
+  t-tex-fill t-table-fill t-shade-pass` and their plants: 59, 53 and 63 cases equal to the
+  original x86 in both forms, 37, 37 and 50 plants caught; host lockstep m01–m09 passes
+  against the references recorded with that sync set. On the turning bench against the
+  span natives (two interleaved pairs, MEASURED 2026-12-04): 216 and 215 frames against
+  203 and 202 without I/O, 218 and 218 against 202 and 202 with the track start, about
+  +7% (ranges disjoint). The profile below predates them.
   The 68030 profile of HEAD `087b3c5` (2026-12-02, `amiga/pc_profile.sh` with
   `tmp/pcprof/turn-keys.txt`: into the first level, the left button held at the view's
   right edge, one 500-field window; 6,145 wall-time samples, 148 presents, MEASURED):
@@ -198,17 +194,6 @@ checks are green for the current inputs.
   parent (the turning bench, `make perf-turn`, [perf method](perf-method.md): 3D frames in
   two 500-field turning windows, interleaved pairs, ranges disjoint) with its own oracle
   checks, and kept only if it wins:
-  2. The fillers as whole-routine natives, without the per-call cost that sank the
-     per-iteration form. Timed on the production image (the saved whole-loop natives,
-     `tmp/s13/*.whole.s`, with their rows and the translator support of the dropped
-     per-scanline form, on their base `7841067`, against that base; two interleaved
-     pairs, MEASURED 2026-12-03): 216 and 215 frames against 202 and 202 in the window
-     without I/O, 208 and 209 against 196 and 196 in the track start's, about +6.5%
-     (ranges disjoint). To keep them, the native calls the poll at the original loop
-     heads (+00B7E, +010DA, +01877) in the sync image only, which keeps the sync set and
-     m09's facing: a change to the native contract (RC5), waiting for the owner. Then
-     ported to HEAD with their oracle tests and plants, m09 host lockstep, and the bench
-     against HEAD.
   3. EMS write-backs only for pages written: `copy` 8.3%, half of it write-back (36.8 MB of
      73.7 MB to m09, MEASURED). Priced first: `tools/ems_frame_profile.py` counts the
      write-backs no write reached since the copy-in, in one host run to m09. If most are
@@ -222,7 +207,8 @@ checks are green for the current inputs.
      the runtime's own, with no guest IRET frame built. About 1.5–2% (DERIVED).
   6. The translator tables and the short REP strings (items 1 and 6 below) over the
      generated code outside the fillers: WC2 measured −0.4% to −1.2% each there.
-  7. The span natives' inner loops tuned (11.3%), each against its oracle test.
+  7. The fillers' natives tuned (their span loops 11.3% before they were whole), each against
+     its oracle test, after a new 68030 profile.
   8. Small items: the palette for changed entries only (item 5), the speech conversion
      (item 7), FM (1.1%).
 

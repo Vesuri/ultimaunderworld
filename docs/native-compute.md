@@ -151,10 +151,11 @@ both arms and for flow from outside alike, and the references are recorded witho
 the handler's is rejected (I2; `irq.check_rows` takes a row with exits by its proved
 body). No latency bound (RC6).
 
-UW (owner, 2026-12-03): a row may keep its loop heads in the sync set. In the sync image
-its native returns at each kept head with exact state, and the generated head polls and
-enters the native again; production runs the loop whole. The references stay recorded
-with the heads (no RC3 re-recording), and a footprint that meets the handler's is still
+UW (owner, 2026-12-03): a row declared `sync` `head` in `annotations/hle.csv` keeps its
+entry, a root loop head, in the sync set; the other heads in its body leave it as above.
+The entry's poll runs before the hook (sync builds only), and in the sync image the native
+returns there at each iteration with exact state, so the generated code polls and enters
+it again; production runs the loop whole. A footprint that meets the handler's is still
 rejected (I2).
 
 A native may also continue at a root loop head in generated code with exact
@@ -304,3 +305,41 @@ stores. Its oracle models the device (`compute_oracle.VGA`: the map mask and pla
 plane stores) and fails closed on anything else; the comparison adds the device state
 (the planes, the groups marked, the dirty flag and the last value written).
 Tests: `make t-compute-contract t-sab-compute-contract`, `make t-view-copy t-sab-view-copy`.
+
+### The polygon fillers and the shading pass, whole (UW, S13; owner 2026-12-02 and 2026-12-03)
+
+Three rows, each its routine's loop whole: the textured filler's scanlines `tex_fill`
+(+00B7E..+00C60, the head itself the hook; `end` +00CA7; exits the edge calls +00C5B and
++00C9C; resumes the end +00C63 and the head), the table filler's `table_fill` (+010DA;
+`end` +011E3; exit the edge setup +011D1; resumes +0118C and the head) and the shading
+pass `shade_pass` (+01877 to its RET +01824, its runs below the entry: `start` +01824,
+`end` +01982; resumes the RET and the head). Each is declared `sync` `head`: in the sync
+image its native runs one iteration a call and resumes at the head, where the reference
+delivers interrupts as at every loop head; with the heads in the rows' bodies (RC5 alone)
+the m09-turn host reference faced 35.3 degrees, not the scene's 60.8 (MEASURED, twice),
+and with them kept it reaches the scene (MEASURED). Production has no polls and runs each
+loop in one call (the 68030 turning bench: about +6.5% frames, MEASURED, [open
+work](open-work.md)).
+
+Each scanline writes its span's steps into patched operands (`self-modifying.csv` kind
+`operand`) before the span reads them; the generated code reads them from guest RAM, so
+the oracle exempts those bytes from its entry-boundary rule (`compute_oracle.run`
+`operands`) and still compares their writes. A native checks each iteration before any
+write; what it does not take (a divide error, a span past its segment's end) it declines
+at the first iteration and, after handled ones, resumes at the head, where the hook
+declines it and the generated code runs it. Every flag is live at `tex_fill`'s resumes
+(its end's RETF and the edge calls) and `shade_pass`'s RET; none at `table_fill`'s.
+
+A row's code may begin below its entry (`start`, hex, inclusive: the root range is
+`[start, end)`; a start after the entry rejects; compute rows only): `shade_pass`, whose
+RET and runs lie below the head.
+
+The pixels (MEASURED, the recorded entries): both fillers write the 3D view buffer at
+segment 48D9h (conventional memory, ES), row y at the offset in SS:[95Eh + 2y] (stride
+174 bytes), x from [7B7h]; the shading pass edits the same buffer in place through DS;
+the view copy (`view_copy`) then copies it to the VGA planes.
+
+Tests: `make t-tex-fill t-sab-tex-fill`, `make t-table-fill t-sab-table-fill`,
+`make t-shade-pass t-sab-shade-pass` (each case and plant on both forms: production
+assembled without `UW_SYNC`, the sync image's with it), and `make t-compute-contract
+t-sab-compute-contract` (the start's admission cases and plants).

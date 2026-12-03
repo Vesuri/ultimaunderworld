@@ -191,7 +191,7 @@ SHARDS = forms.0/8 forms.1/8 forms.2/8 forms.3/8 forms.4/8 forms.5/8 forms.6/8 f
 # The program block test in parts (tests/m68k_blocks.py --shard)
 BLOCK_SHARDS ?= 8
 BLOCK_TESTS = $(foreach k,$(shell seq 0 $$(($(BLOCK_SHARDS)-1))),t-blocks.$(k)-of-$(BLOCK_SHARDS))
-TESTS = t-lint t-decode t-guards t-checks t-host-smoke t-span-natives t-view-copy t-compute-contract t-file-buffer $(BLOCK_TESTS) $(subst /,-of-,$(X86_SHARDS:%=t-x86-%)) \
+TESTS = t-lint t-decode t-guards t-checks t-host-smoke t-tex-fill t-table-fill t-shade-pass t-view-copy t-compute-contract t-file-buffer $(BLOCK_TESTS) $(subst /,-of-,$(X86_SHARDS:%=t-x86-%)) \
 	$(subst /,-of-,$(SHARDS:%=t-m68k-%)) $(UNIT_TESTS:%=t-unit-%)
 
 test: gen-check build/host/uw.elf
@@ -199,7 +199,7 @@ test: gen-check build/host/uw.elf
 
 SAB_TESTS = t-sab-x86 t-sab-m68k t-sab-host-smoke t-sab-smoke t-sab-irq t-sab-vga-rows \
 	t-sab-irq-ring t-sab-amiga-input t-sab-display-queue \
-	t-sab-display-palette t-sab-sb-play t-sab-span-natives t-sab-view-copy t-sab-compute-contract \
+	t-sab-display-palette t-sab-sb-play t-sab-tex-fill t-sab-table-fill t-sab-shade-pass t-sab-view-copy t-sab-compute-contract \
 	t-sab-file-buffer
 # One at a time: the x86 and 68020 plants each run UW_JOBS processes themselves.
 test-sabotage: gen-check build/host/uw.elf
@@ -243,20 +243,34 @@ t-sab-display-palette:
 	$(call RUN,sabotage-display-palette,$(PYTHON) tests/test_display_palette.py --sabotage)
 t-sab-sb-play:
 	$(call RUN,sabotage-sb-play,$(PYTHON) tests/test_sb_play.py --sabotage)
-# The renderer's span loops as natives (annotations/hle.csv tex_span, table_span,
-# shade_run, shade_dither; src/runtime/compute_tex_span.s, compute_shade.s): the original
-# x86 under tools/compute_oracle.py against each native on its recorded entries
-# (tools/native_entries.py) and synthetic runs and declines; the plants in its source.
 # The read-ahead for the game's files (src/platform/amiga/file_buffer.c; X-Wing
 # 00183a9) against a memory file with dos.library's semantics.
 t-file-buffer:
 	$(call RUN,file-buffer,$(PYTHON) tests/test_file_buffer.py)
 t-sab-file-buffer:
 	$(call RUN,sabotage-file-buffer,$(PYTHON) tests/test_file_buffer.py --sabotage)
-t-span-natives:
-	$(call RUN,span-natives,$(PYTHON) tests/test_span_natives.py)
-t-sab-span-natives:
-	$(call RUN,sabotage-span-natives,$(PYTHON) tests/test_span_natives.py --sabotage)
+# The polygon fillers' scanline loops as whole-routine natives (annotations/hle.csv
+# tex_fill, table_fill, continuation endpoints at their edge calls;
+# src/runtime/compute_tex_fill.s, compute_table_fill.s): the original under
+# tools/compute_oracle.py (the patched operands exempt from the entry boundary) to the
+# first endpoint or the loop head against the native, on its recorded entries
+# (tools/native_entries.py) and synthetic polygons and declines; the plants in its source.
+t-tex-fill:
+	$(call RUN,tex-fill,$(PYTHON) tests/test_tex_fill.py)
+t-sab-tex-fill:
+	$(call RUN,sabotage-tex-fill,$(PYTHON) tests/test_tex_fill.py --sabotage)
+t-table-fill:
+	$(call RUN,table-fill,$(PYTHON) tests/test_table_fill.py)
+t-sab-table-fill:
+	$(call RUN,sabotage-table-fill,$(PYTHON) tests/test_table_fill.py --sabotage)
+# The shading pass as a whole-routine native (annotations/hle.csv shade_pass, a range from
+# its RET below the entry; src/runtime/compute_shade_pass.s): the original under
+# tools/compute_oracle.py to the RET or the loop head against the native, on its recorded
+# entries and synthetic record lists, declines and divide errors; the plants in its source.
+t-shade-pass:
+	$(call RUN,shade-pass,$(PYTHON) tests/test_shade_pass.py)
+t-sab-shade-pass:
+	$(call RUN,sabotage-shade-pass,$(PYTHON) tests/test_shade_pass.py --sabotage)
 # The 3D view's copy to the shown page as a native (annotations/hle.csv view_copy, ports
 # 3C5h; src/runtime/compute_view_copy.s): the original under tools/compute_oracle.py with
 # its unchained VGA model against the native, the planes, marks and map mask included.
@@ -304,9 +318,10 @@ build/host/program.o: build/gen/program.s $(wildcard build/gen/*.s)
 build/host/rt_entry.o: src/runtime/rt_entry.s
 	@mkdir -p $(dir $@)
 	$(VASMELF) -Isrc/runtime -o $@ $<
+# the host image is a sync build: the natives' sync form too (annotations/hle.csv sync)
 build/host/compute_%.o: src/runtime/compute_%.s build/gen/equates.i
 	@mkdir -p $(dir $@)
-	$(VASMELF) -Ibuild/gen -o $@ $<
+	$(VASMELF) -DUW_SYNC=1 -Ibuild/gen -o $@ $<
 build/host/host_s.o: src/platform/host/host.s
 	@mkdir -p $(dir $@)
 	$(VASMELF) -o $@ $<

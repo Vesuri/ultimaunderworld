@@ -4,7 +4,7 @@ view_copy, ports 3C5h; src/runtime/compute_view_copy.s) against the original x86
 
     python3 tests/test_view_copy.py [--sabotage] [--plant TEXT]
 
-The form of tests/test_span_natives.py. Each case: the original under
+The form of X-Wing's tests/test_starfield.py at b7314849. Each case: the original under
 tools/compute_oracle.py with its unchained VGA model (compute_oracle.VGA) from the loop
 head UW.EXE+01496 to the continuation +014DA, and the native in the 68k harness with the
 runtime's VGA state mapped (rt_vga_planes, rt_vga_blocks, rt_vga_dirty, rt_vga_regs,

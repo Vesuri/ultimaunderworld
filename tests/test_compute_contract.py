@@ -9,8 +9,12 @@ compute.port_write): a row declaring ports admits OUT DX,AL in its root and reco
 (Region.outs); OUT DX,AX, OUT imm8,AL, IN, an OUT in a callee, and an OUT in a row
 declaring none still reject; emit.Program rejects a row whose ports its root never
 writes, ports on a hook row, and the view copy's row (annotations/hle.csv view_copy)
-without its ports. --sabotage: the effect guard removed, the port rule widened to any OUT
-and to callees, each caught.
+without its ports. UW's range start (S13, hle.csv start): a root below the entry is
+admitted from `start`, rejected without it, below it, and with a start after the entry;
+emit.Program rejects the shading pass's row (annotations/hle.csv shade_pass) without its
+start, and a start on a hook row. --sabotage: the effect guard removed, the port rule
+widened to any OUT and to callees, the start ignored and the start's bound dropped, each
+caught.
 """
 import sys
 from pathlib import Path
@@ -159,6 +163,28 @@ def ports(validate):
     return count
 
 
+def start(validate):
+    """UW (S13): the range start below the entry."""
+    count = 0
+    p, n, insns = graph()
+    p.succ[n[1]] = [n[2], n[0]]                 # n[1] (10) to n[0] (0), back to n[1]
+    p.loops = {n[1]}
+    row = validate(p, n[1], n[2], start=0)
+    assert row.body == {n[0], n[1]} and row.loops == (n[1],), row
+    count += 1
+    for defect, kw in (('no start', {}), ('a start above the flow', dict(start=5)),
+                       ('a start after the entry', dict(start=11))):
+        p, n, insns = graph()
+        p.succ[n[1]] = [n[2], n[0]]
+        try:
+            validate(p, n[1], n[2], **kw)
+        except LowerError:
+            count += 1
+        else:
+            raise AssertionError(f'{defect} admitted')
+    return count
+
+
 def rows():
     """emit.Program on annotations/hle.csv variants (in memory): the declared ports must
 be written, need a compute row, and the view copy needs them."""
@@ -180,14 +206,21 @@ be written, need a compute row, and the view copy needs them."""
         return next(r for r in rows if r['service'] == 'view_copy')
 
     p = program(lambda rows: None)
+    assert ('UW.EXE', 0x1824) in p.compute_bodies[('UW.EXE', 0x1877)].returns
+    count += 1
     assert p.compute_ports[('UW.EXE', 0x1496)] == (0x3c5,)
     assert len(p.compute_bodies[('UW.EXE', 0x1496)].outs) == 4
     count += 1
     for defect, edit in (
             ('view copy without ports', lambda rows: view(rows).update(ports='')),
-            ('ports on a row writing none', lambda rows: next(r for r in rows if r['service'] == 'tex_span').update(ports='3c5')),
+            ('ports on a row writing none', lambda rows: next(r for r in rows if r['service'] == 'tex_fill').update(ports='3c5')),
             ('ports on a hook row', lambda rows: view(rows).update(kind='hook', resume='')),
-            ('ports not hex', lambda rows: view(rows).update(ports='3c5h'))):
+            ('ports not hex', lambda rows: view(rows).update(ports='3c5h')),
+            ('the shading pass without its start',
+             lambda rows: next(r for r in rows if r['service'] == 'shade_pass').update(start='')),
+            ('a start on a hook row',
+             lambda rows: next(r for r in rows if r['service'] == 'view_copy').update(
+                 kind='hook', resume='', ports='', start='0x01400'))):
         try:
             program(edit)
         except LowerError:
@@ -200,7 +233,7 @@ be written, need a compute row, and the view copy needs them."""
 def caught(what, run):
     try:
         run()
-    except AssertionError:
+    except (AssertionError, LowerError):    # a control failed, or an admitted row rejected
         print(f'{what} caught', flush=True)
     else:
         raise AssertionError(f'{what} escaped')
@@ -209,7 +242,8 @@ def caught(what, run):
 def main():
     print('compute contract:', check(compute.validate), 'controls pass', flush=True)
     print('compute ports:', ports(compute.validate), 'controls pass', flush=True)
-    print('hle.csv ports:', rows(), 'controls pass', flush=True)
+    print('compute start:', start(compute.validate), 'controls pass', flush=True)
+    print('hle.csv ports and start:', rows(), 'controls pass', flush=True)
     if '--sabotage' in sys.argv:
         from unittest.mock import patch
         with patch.object(compute, 'forbidden', lambda p, n, ports=False: False):
@@ -219,6 +253,11 @@ def main():
         forbidden = compute.forbidden
         with patch.object(compute, 'forbidden', lambda p, n, ports=False: forbidden(p, n, True)):
             caught('compute ports: the rule outside a declaring row\'s root', lambda: ports(compute.validate))
+        validate = compute.validate
+        caught('compute start: ignored', lambda: start(
+            lambda *a, start=None, **k: validate(*a, **k)))
+        caught('compute start: its bound dropped', lambda: start(
+            lambda *a, start=None, **k: validate(*a, start=0, **k)))
         print('SABOTAGE PASS: every plant caught')
 
 

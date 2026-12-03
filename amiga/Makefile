@@ -55,6 +55,8 @@ OBJECTS = obj/start.o obj/main.o obj/Uw.o obj/Input.o obj/Pointer.o obj/Audio.o 
 ifneq ($(SYNC)$(REPLAY),)
 CCFLAGS += -DUW_SYNC
 VASMGEN += -DUW_SYNC=1
+# the natives' sync form (annotations/hle.csv sync)
+VASMCOMPUTE = -DUW_SYNC=1
 endif
 
 # Release image (make amiga-release): the player's options only, no diagnostic
@@ -180,7 +182,7 @@ obj/rt_entry.o: $(RUNTIME)/rt_entry.s | obj
 # Native compute rows (annotations/hle.csv kind compute; X-Wing's rule at b7314849):
 # the generated state-block equates.
 obj/compute_%.o: $(RUNTIME)/compute_%.s $(GEN)/equates.i | obj
-	$(VASM) $(VASMFLAGS) -I"$(GEN)" -o $@ $<
+	$(VASM) $(VASMFLAGS) $(VASMCOMPUTE) -I"$(GEN)" -o $@ $<
 
 obj/program.o: $(GEN)/program.s $(wildcard $(GEN)/*.s) | obj
 	$(VASM) $(VASMGEN) -I"$(GEN)" -o $@ $<

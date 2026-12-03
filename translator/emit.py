@@ -511,6 +511,8 @@ class Program:
         self.hle_args: dict[tuple[str, int], list[str]] = {}
         self.compute_rows: set[tuple[str, int]] = set()
         self.compute_end: dict[tuple[str, int], int] = {}   # U8: range end past the return
+        self.compute_start: dict[tuple[str, int], int] = {}   # UW (S13): range start below the entry
+        self.compute_sync_head: set[tuple[str, int]] = set()   # UW (S13): entry kept as a sync point
         self.compute_endpoints: set[tuple[str, int]] = set()
         self.compute_exits: dict[tuple[str, int], tuple] = {}
         self.compute_entries: dict[tuple[str, int], tuple] = {}   # row -> re-entry hooks
@@ -581,8 +583,14 @@ class Program:
                 self.compute_rows.add((mod, first))
                 if r.get('end'):    # U8: the routine's code continues past the return
                     self.compute_end[(mod, first)] = int(r['end'], 16)
-            elif r.get('end'):
-                raise LowerError(f"hle.csv: {mod}+{first:05X} end needs kind compute")
+                if r.get('start'):  # UW (S13): its code begins below the entry
+                    self.compute_start[(mod, first)] = int(r['start'], 16)
+                if r.get('sync') == 'head':   # UW (owner, 2026-12-03): its loop head polls
+                    self.compute_sync_head.add((mod, first))
+                elif r.get('sync'):
+                    raise LowerError(f"hle.csv: {mod}+{first:05X} sync must be empty or head")
+            elif r.get('end') or r.get('start') or r.get('sync'):
+                raise LowerError(f"hle.csv: {mod}+{first:05X} end, start and sync need kind compute")
         int0 = [r for r in image.rows("runtime.csv") if r["name"] == "ZeroDivision"]
         self.int0 = (int0[0]["module"], int(int0[0]["offset"], 16)) if int0 else None
         # D16: self-modified regions; only modules in scope are lowered
@@ -685,7 +693,8 @@ class Program:
                                                     n in self.compute_endpoints,
                                                     self.compute_exits.get(n, ()),
                                                     self.compute_entries.get(n, ()),
-                                                    bool(self.compute_ports.get(n)))
+                                                    bool(self.compute_ports.get(n)),
+                                                    self.compute_start.get(n))
                                for n in self.compute_rows}
         for n, row in self.compute_bodies.items():
             if bool(row.outs) != bool(self.compute_ports.get(n)):
@@ -694,10 +703,15 @@ class Program:
         # its body leave the sync set (RC3: the references are recorded without
         # them). U8: every root return or endpoint is a resume; a native may
         # also continue at a root loop head. A row with several dispatches on d7.
+        # UW (owner, 2026-12-03): a row declared `sync` head keeps its entry, a loop
+        # head, in the sync set; its poll runs before the hook, and in the sync image
+        # the native resumes there at each iteration (docs/native-compute.md).
         self.compute_resumes: dict[tuple[str, int], list] = {}
         for n, row in self.compute_bodies.items():
+            if n in self.compute_sync_head and n not in row.loops:
+                raise LowerError(f"hle.csv: {n[0]}+{n[1]:05X} sync head: the entry is no root loop head")
             for h in row.body & loops:
-                if self.sync.get(h) == "loop":
+                if self.sync.get(h) == "loop" and not (h == n and n in self.compute_sync_head):
                     del self.sync[h]
             if len(row.returns) + len(row.loops) > 1 or n in self.compute_entries:
                 self.compute_resumes[n] = [*row.returns, *row.loops]
@@ -1458,6 +1472,11 @@ class Program:
                     lines += ["\ttst.l (sp)+", f"\tbne {label(mod, o)}_np"]
                 else:
                     lines.append("\tlea 4(sp),sp")
+            # UW (owner, 2026-12-03): a row's entry kept in the sync set polls before
+            # its hook, so the native's resume there polls again (sync builds only)
+            polled = (mod, o) in self.loop_heads and (mod, o) in self.compute_sync_head
+            if polled:
+                visit(o)
             row, index = self.entry_of.get((mod, o), ((mod, o), 0))
             resumes = self.compute_resumes.get(row) if (mod, o) in self.hle or index else None
             if resumes:
@@ -1481,7 +1500,7 @@ class Program:
             if ((mod, o) in self.hle or (mod, o) in self.hle_resumes or (mod, o) in self.entry_of) \
                     and lw.ccr_only:
                 raise LowerError(f"{mod}+{o:05X}: HLE hook where the CCR holds live flags")
-            if (mod, o) in self.loop_heads:
+            if (mod, o) in self.loop_heads and not polled:
                 visit(o)
             if (mod, o) in self.guard_nodes:   # after a poll point's test: every form polls
                 # (UW.EXE+7016: the reference took IRQ0 there in its 29C0 form, MEASURED

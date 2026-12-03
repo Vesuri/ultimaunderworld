@@ -1,7 +1,7 @@
 module,offset,instruction,executed,switch_targets,traced_targets
 SBFM.ADV,0x03087,lcall cs:[0x2a09],0,,
-UW.EXE,0x018aa,jmp word ptr cs:[0xf27],1,,UW.EXE+0x0182b UW.EXE+0x01856 UW.EXE+0x2182a (isr)
-UW.EXE,0x018f2,jmp word ptr cs:[0xf29],1,,UW.EXE+0x0193d UW.EXE+0x2182a (isr)
+UW.EXE,0x018aa,jmp word ptr cs:[0xf27],1,UW.EXE+0x0182b UW.EXE+0x01856,UW.EXE+0x0182b UW.EXE+0x01856 UW.EXE+0x2182a (isr)
+UW.EXE,0x018f2,jmp word ptr cs:[0xf29],1,UW.EXE+0x018f7 UW.EXE+0x0193d,UW.EXE+0x0193d UW.EXE+0x2182a (isr)
 UW.EXE,0x01a1d,call word ptr [0xb10],1,,UW.EXE+0x02790
 UW.EXE,0x01ab8,call word ptr [0xb12],1,,UW.EXE+0x02691 UW.EXE+0x026df UW.EXE+0x2182a (isr)
 UW.EXE,0x0357a,jmp bp,1,,UW.EXE+0x03659

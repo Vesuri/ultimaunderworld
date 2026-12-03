@@ -253,7 +253,7 @@ mutation in its segment. `state` is the original's at the faulting instruction."
         self.state = state
 
 
-def run(ram, registers, resume, limit=100000, returns=(), skip=None, vga=None):
+def run(ram, registers, resume, limit=100000, returns=(), skip=None, vga=None, operands=frozenset()):
     """Execute original bytes, stopping *before* `resume` (CS:IP: the row's return or
 continuation endpoint).
 
@@ -265,7 +265,11 @@ run stops there.
 IR supplies only the undefined-flag mask. Unicorn supplies all expected values, flow
 and writes. Faults, external effects and accesses to uncaptured memory fail closed.
 `vga` (UW, S13): a VGA whose modelled effects run instead (VGA.step; neither touches a
-flag); it holds the planes after.
+flag); it holds the planes after. `operands` (UW, S13): linear addresses of patched
+operands (annotations/self-modifying.csv kind operand, which the generated instruction
+reads from guest RAM each time it runs): their writes are exempt from the entry
+boundary, so a loop may patch the operands it runs (the fillers' scanlines); they stay in
+the written set, which compare() checks.
     """
     x = X.Oracle(ram)
     captured_bytes = getattr(ram, 'captured_bytes', len(ram))
@@ -301,12 +305,12 @@ flag); it holds the planes after.
             if count >= limit:
                 raise ValueError('oracle instruction limit before resume')
             at = regs['cs'] * 16 + regs['ip']
-            check_code_writes(written, {at})
+            check_code_writes(written - operands, {at})
             insn = decode(x.e.read(at, 16), regs['ip'])
             if not memory_known(at, insn.size, captured_bytes, holes):
                 raise ValueError('oracle instruction fetch outside captured memory')
             fetched.update(range(at, at + insn.size))
-            check_code_writes(written, fetched)
+            check_code_writes(written - operands, fetched)
             if vga is not None:
                 vga.ram, vga.holes = ram, holes
                 moved = vga.step(x, insn, regs, word)
@@ -328,7 +332,7 @@ flag); it holds the planes after.
             if err or ints or outs or 'trap' in regs or insn.op == 'in':
                 raise ValueError(f'oracle external effect/fault at {at:05x}: {err, ints, outs}')
             written.update(writes)
-            check_code_writes(written, fetched)
+            check_code_writes(written - operands, fetched)
             flags = {f: (word >> FLAG_BIT[f]) & 1 for f in FLAGS}
             state.regs.update(regs, flagsx=word & 0xf000)
             state.ip, state.flags = regs['ip'], dict(flags)

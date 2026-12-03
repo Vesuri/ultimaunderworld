@@ -1,6 +1,6 @@
 ; Native compute row (annotations/hle.csv kind compute, resume continue, ports 3C5h; the
 ; contract of docs/native-compute.md, tools/compute_oracle.py), on the generated
-; state-block equates; the form of compute_shade.s. Owner decision 2026-12-02
+; state-block equates; the form of X-Wing's src/runtime/compute_*.s at b7314849. Owner decision 2026-12-02
 ; (docs/design.md, "S13 speed items"): the renderer's hot loops as natives.
 ;
 ; rt_hle_view_copy: UW.EXE+01496..+014D8, the row loop of the 3D view's copy to the shown

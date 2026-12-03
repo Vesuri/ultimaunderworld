@@ -65,7 +65,7 @@ class Region(NamedTuple):
     outs: tuple = ()    # UW (S13): root port writes (port_write), ascending
 
 
-def validate(p, first, resume, end=None, endpoint=False, exits=(), entries=(), ports=False):
+def validate(p, first, resume, end=None, endpoint=False, exits=(), entries=(), ports=False, start=None):
     """Prove a compute region (RC5): resolved flow, no effects, transitively.
 
 Nothing observes a row's intermediate state, so loops are allowed; their heads
@@ -86,7 +86,10 @@ generated code before the call for any target outside the cells (a resume).
 The walk is no callee here: its cells are not guest IR (D16).
 
 UW (S13): with `ports`, OUT DX,AL in the root is admitted (port_write); in
-a callee, or any other effect, still rejects.
+a callee, or any other effect, still rejects. `start` (hex, inclusive; default
+`first`) widens the root range below the entry, for a routine whose return and
+loop bodies lie before it (UW.EXE+01877: its RET at +01824, its span routines at
++0182B and +01856); `first` stays the one hook.
     """
     tail = p.node_insn(resume)
     if first == resume or tail is None or (not endpoint and tail.op not in RETURNS):
@@ -106,6 +109,9 @@ a callee, or any other effect, still rejects.
     limit = resume[1] if end is None else end
     if limit < resume[1]:
         raise LowerError('compute: range end before the resume')
+    low = first[1] if start is None else start
+    if low > first[1]:
+        raise LowerError('compute: range start after the entry')
     callees: dict = {}
     rets = endpoints.copy()
     reached = set()
@@ -125,7 +131,7 @@ a callee, or any other effect, still rejects.
                 continue
             if not isinstance(n, tuple) or n not in p.succ or p.node_insn(n) is None:
                 raise LowerError(f'compute: unresolved flow {n}')
-            if root and (n[0] != first[0] or not first[1] <= n[1] < limit):
+            if root and (n[0] != first[0] or not low <= n[1] < limit):
                 raise LowerError(f'compute: flow outside the declared range at {n}')
             if forbidden(p, n, root and ports) or n in p.hle and n != first or n in getattr(p, 'entry_of', {}) \
                     and p.entry_of[n][0] != first:
