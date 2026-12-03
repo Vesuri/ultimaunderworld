@@ -199,12 +199,16 @@ checks are green for the current inputs.
   two 500-field turning windows, interleaved pairs, ranges disjoint) with its own oracle
   checks, and kept only if it wins:
   2. The fillers as whole-routine natives, without the per-call cost that sank the
-     per-iteration form: the saved whole-loop natives (`tmp/s13/*.whole.s`) were never
-     timed on the Amiga. Time them on the production image first. If they win, the
-     native calls the poll at the original loop heads (+00B7E, +010DA, +01877) in the
-     sync image only, which keeps the sync set and m09's facing. That is a change to the
-     native contract (RC5) for the owner. The ceiling is most of the setup's 15.3% plus
-     the span natives' entry cost (DERIVED).
+     per-iteration form. Timed on the production image (the saved whole-loop natives,
+     `tmp/s13/*.whole.s`, with their rows and the translator support of the dropped
+     per-scanline form, on their base `7841067`, against that base; two interleaved
+     pairs, MEASURED 2026-12-03): 216 and 215 frames against 202 and 202 in the window
+     without I/O, 208 and 209 against 196 and 196 in the track start's, about +6.5%
+     (ranges disjoint). To keep them, the native calls the poll at the original loop
+     heads (+00B7E, +010DA, +01877) in the sync image only, which keeps the sync set and
+     m09's facing: a change to the native contract (RC5), waiting for the owner. Then
+     ported to HEAD with their oracle tests and plants, m09 host lockstep, and the bench
+     against HEAD.
   3. EMS write-backs only for pages written: `copy` 8.3%, half of it write-back (36.8 MB of
      73.7 MB to m09, MEASURED). Priced first: `tools/ems_frame_profile.py` counts the
      write-backs no write reached since the copy-in, in one host run to m09. If most are
