@@ -95,11 +95,6 @@ checks are green for the current inputs.
      IRQ 7 is taken would stop there (DERIVED from the code, not reproduced). Whether
      SBDIG.ADV can issue them first is to be seen in the reference; if it can, X-Wing's
      count of the block ends owed is the model.
-  3. The WHDLoad test's MMU setups (X-Wing `d563ed0`): `tools/test_whdload.py` runs them
-     on `$FSUAE_MMU`, which AmigaXDev retired (`c93726b`: every native build carries the
-     MMU correction). Unset, it falls back to the `fs-uae` on the PATH, which AmigaXDev's
-     `env.sh` puts the native build ahead of (INFERRED, not run). Take X-Wing's `$FSUAE`
-     and its `docs/whdload.md` line.
 
 - **Speed** (paused by the owner 2026-11-30 for the pre-alpha; the steps the owner
   approved): the PC sampler, interleaved planes, cell-wide VGA writes, the 3D view presented

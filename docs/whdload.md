@@ -89,7 +89,7 @@ tree (`tmp/dos/installed/UW`) as `data/`:
 - `make t-whdload-matrix`: the matrix's CPU and option rows below.
 - `--setup a1200` (the default) is a 68030 without MMU emulation, 8 MiB Zorro II and
   8 MiB Zorro III Fast; `a1200-030`, `a1200-040` and `a1200-060` emulate the MMU and data
-  cache on `$FSUAE_MMU`.
+  cache on the native build (`$FSUAE`; AmigaXDev `c93726b` retired `$FSUAE_MMU`).
 
 ## Release matrix
 

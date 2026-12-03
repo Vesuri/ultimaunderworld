@@ -226,6 +226,7 @@ upstream (`up`), is this port's only (`uw`) or is a rename (`ren`).
 | The compute contract's admission cases (`graph`, `check`) from Secret Weapons of the Luftwaffe `b6fbf17` on UW's module, with the port rule's cases and plants (`make t-compute-contract t-sab-compute-contract`) | `tests/test_compute_contract.py` | uw |
 | The 0.1 pre-alpha dated 02.12.2026 (owner, 2026-12-02): `UltimaUnderworld-0.1-prealpha.lha`, the slave's info, the ReadMe and the LHA stamp; the audit requires the pre-alpha notice and refuses an alpha one | `tools/check_release.py`, `tools/package_release.py`, `tools/package_preinstalled.py`, `tools/test_release_audit.py`, `release/ReadMe`, `release/Install`, `whdload/UwSlave.s`, `tools/install-data/install_config.h`, `Makefile` | uw |
 | The archive's name without the label, as X-Wing's and Comanche's (owner, 2026-12-02): `UltimaUnderworld-0.1.lha`, `UltimaUnderworld-0.1-preinstalled.lha`; the label stays in the slave's info and the ReadMe | `tools/package_release.py`, `tools/package_preinstalled.py`, `tools/check_release.py`, `Makefile` | uw |
+| The WHDLoad test's MMU setups on `$FSUAE`, the native build (X-Wing `d563ed0`; AmigaXDev `c93726b` retired `$FSUAE_MMU`) | `tools/test_whdload.py`, `docs/headless-fsuae.md`, `docs/toolchain.md`, `docs/whdload.md` | up |
 | A POP that discards the innermost call's return IP drops that call's native frame (`annotations/frame-pops.csv`, new; UW's polygon clipper leaves an empty polygon by `pop ax; pop ax; ret`, returning from its caller's caller: the owner's stop "return site reached with IP/CS 5b26 3ea1"); every `ret` after one may continue at any return site; the block differential gives such a block its outer frame (`frames`) | `translator/emit.py`, `translator/lower.py`, `docs/translator-design.md`, `tests/m68k_blocks.py`, `tests/m68k_diff.py`, `tests/audit.csv` | uw |
 
 Still WC2's facts in the imported code, re-derived in their step: the cost model's
@@ -270,7 +271,7 @@ fixes, Speed items 4, 6 and 7, the red check, S10):
 |---|---|---|---|
 | X-Wing | `022ec55` | the I/O window presents the pending DAC and rows before Exec takes the vectors | donor fixes 1 |
 | X-Wing | `bc68576` | IRQ 7 counts the block ends owed, not one flag | donor fixes 2, if SBDIG.ADV can start a block with the last one's IRQ 7 raised |
-| X-Wing | `d563ed0` | the WHDLoad test's MMU setups on the native FS-UAE (AmigaXDev `c93726b` retired `FSUAE_MMU`) | donor fixes 3 |
+| X-Wing | `d563ed0` | the WHDLoad test's MMU setups on the native FS-UAE (AmigaXDev `c93726b` retired `FSUAE_MMU`) | taken (Local changes) |
 | X-Wing, WC2 | `9d3b303`, `8331aad` | the c2p reads the guest's VGA window (`c2p_vga_030.s`), its bench committed; WC2 masks the pointer into VGA memory for the conversion | Speed item 4 |
 | Comanche | `3fdc048`, `0e09e88`, `662aaf1` | a planar c2p slower there; the planes to chunky by longs; unchanged rows not converted | not taken: UW's planes are chunky already and it presents the changed groups only; `3fdc048` noted under Speed item 4 |
 | WC2 | `20179c2` | short REP MOVS and STOS through the element body | Speed item 6 |
