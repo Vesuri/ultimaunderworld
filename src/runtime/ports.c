@@ -155,7 +155,7 @@ static uint8_t dsp_command, dsp_args, dsp_arg[2];   /* a command awaiting argume
  * constant (SBDIG.ADV's IRQ test plays a 1-byte block before any; MEASURED:
  * host-m01-title). */
 static uint32_t dsp_rate = 22050;
-uint8_t rt_sb_playing;      /* a block started and its IRQ 7 not yet taken (machine.c) */
+uint8_t rt_sb_playing;      /* block ends owed: started, IRQ 7 not yet taken (machine.c) */
 uint8_t rt_sb_speaker;      /* D1h on, D3h off; off at reset (Paula speech volume) */
 
 /* 8237 channel 1: base address and count (lo, hi through the flip-flop),
@@ -171,7 +171,9 @@ static uint8_t dsp_in(uint16_t port)
     case 0x22e:                                      /* bit 7: data available */
         if (rt_irq7_line) {     /* acknowledges a raised IRQ 7 not yet taken (runtime.h) */
             rt_irq7_line = 0;
-            rt_sb_playing = 0;
+            if (rt_sb_playing) {
+                --rt_sb_playing;
+            }
         }
         v = dsp_ready ? 0xaa : 0x2a;
         break;
@@ -196,10 +198,15 @@ static void dsp_dma_block(uint32_t length)
     if ((uint32_t)dma_count + 1 < length || (uint32_t)dma_address + length > 0x10000) {
         rt_stop("DSP block beyond DMA channel 1's count or page (count, length)", dma_count, length);
     }
-    if (rt_sb_playing) {
+    /* X-Wing bc68576, UW's form: the block ends owed count. A block replacing
+     * one whose IRQ 7 is raised and not yet taken (D0h leaves the line raised,
+     * below) owes both ends: DOSBox-X's PIC still delivers the raised one (the
+     * pinned sblaster.cpp, DERIVED). Over a block still playing it is a stop:
+     * SBDIG.ADV halts first (D0h), and no reference run overlaps. */
+    if (rt_sb_playing && !rt_irq7_line) {
         rt_stop("DSP block while one plays (length)", length, 0);
     }
-    rt_sb_playing = 1;
+    ++rt_sb_playing;
     plat_sb_block((uint32_t)dma_page << 16 | dma_address, length, dsp_rate);
 }
 
@@ -243,11 +250,11 @@ static void dsp_out(uint16_t port, uint8_t v)
                          * introduction's speech) the line stays raised: DOSBox-X removes
                          * only the pending events, and the PIC delivers the IRQ (DERIVED,
                          * the pinned sblaster.cpp). */
-        if (rt_irq7_line) {
+        if (rt_irq7_line && rt_sb_playing <= 1) {
             return;
         }
         if (rt_sb_playing) {
-            rt_sb_playing = 0;
+            --rt_sb_playing;        /* the playing block's; a raised one stays owed */
             plat_sb_halt();
         }
         return;

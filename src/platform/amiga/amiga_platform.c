@@ -461,6 +461,10 @@ static volatile UBYTE sb_due;      /* the block's IRQ 7 is not yet delivered */
 volatile ULONG amiga_sb_blocks = 0, amiga_sb_retries = 0, amiga_sb_retry_max = 0;
 #ifndef UW_SYNC
 static ULONG sb_tries;
+/* X-Wing bc68576, UW's form: a block started (14h) while the one it replaces
+ * has its IRQ 7 raised and not yet taken (a D0h left the line raised, ports.c):
+ * that IRQ 7 is still owed and is retried first, the new block timed meanwhile. */
+static volatile UBYTE sb_old;
 #endif
 
 static void sb_load(uint32_t ticks)
@@ -490,6 +494,29 @@ static void sb_arm(void)
     sb_load(run);
 }
 
+#ifndef UW_SYNC
+/* INT 0Fh's guest handler now, as IRQ0's (rt_irq7_ready allowed it). */
+static void sb_deliver(void)
+{
+    UWORD sr;
+    exter_ack();
+    __asm__ volatile("move.w %%sr,%0" : "=d"(sr) : : "memory");
+    __asm__ volatile("move.w %0,%%sr" : : "d"((UWORD)((sr & ~0x0700) | 0x0200)) : "memory");
+    rt_irq0_running = 1;
+    rt_irq7_interrupt();
+    __asm__ volatile("move.w %0,%%sr" : : "d"(sr) : "memory");
+}
+
+/* sb_old: the next try of the old block's IRQ 7 after SB_RETRY E-clocks, which
+ * the new block's time spends (all of it: its end then waits for the old one). */
+static void sb_retry_old(void)
+{
+    uint32_t run = sb_left < SB_RETRY ? sb_left : SB_RETRY;
+    sb_left -= run;
+    sb_load(SB_RETRY);
+}
+#endif
+
 static ULONG sb_timer(void)
 {
 #ifndef UW_RELEASE
@@ -505,6 +532,30 @@ static ULONG sb_timer(void)
             return 0;
         }
         sb_count = 0;
+    }
+#endif
+#ifndef UW_SYNC
+    if (sb_old) {
+        if (rt_irq7_line && (vblank_owed() || !rt_irq7_ready())) {
+            ++amiga_sb_retries;
+            sb_retry_old();
+            return 0;
+        }
+        sb_old = 0;                 /* taken now, or a 22Eh read acknowledged it */
+        if (rt_irq7_line) {
+            sb_deliver();           /* may start another block (plat_sb_block) */
+            if (sb_old) {
+                return 0;
+            }
+        }
+        if (sb_due) {
+            if (sb_left) {
+                sb_arm();
+            } else {
+                sb_load(1);         /* the new block's end passed meanwhile */
+            }
+        }
+        return 0;
     }
 #endif
     if (sb_left) {
@@ -539,13 +590,7 @@ static ULONG sb_timer(void)
     }
     sb_tries = 0;
     sb_due = 0;
-    UWORD sr;
-    exter_ack();
-    __asm__ volatile("move.w %%sr,%0" : "=d"(sr) : : "memory");
-    __asm__ volatile("move.w %0,%%sr" : : "d"((UWORD)((sr & ~0x0700) | 0x0200)) : "memory");
-    rt_irq0_running = 1;
-    rt_irq7_interrupt();            /* may start the next block (plat_sb_block) */
-    __asm__ volatile("move.w %0,%%sr" : : "d"(sr) : "memory");
+    sb_deliver();                   /* may start the next block (plat_sb_block) */
 #endif
     return 0;
 }
@@ -676,9 +721,15 @@ void plat_sb_block(uint32_t linear, uint32_t length, uint32_t rate)
     sb_due = 1;
 #ifndef UW_SYNC
     sb_tries = 0;                   /* a lowered IRQ 7 of the last block is gone */
+    sb_old = rt_irq7_line;          /* a raised one is still owed (ports.c dsp_dma_block) */
 #endif
     sb_left = ticks;
-    sb_arm();
+#ifndef UW_SYNC
+    if (sb_old) {
+        sb_retry_old();
+    } else
+#endif
+        sb_arm();
     Enable();
     ++amiga_sb_blocks;
 #endif
@@ -703,6 +754,9 @@ void plat_sb_halt(void)
         sb_due = 0;
 #ifndef UW_SYNC
         sb_tries = 0;
+        if (sb_old) {
+            sb_load(SB_RETRY);      /* the replaced block's raised IRQ 7 still owed */
+        }
 #endif
         Enable();
     }

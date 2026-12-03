@@ -646,7 +646,7 @@ uint32_t rt_irq_c(uint32_t d6, uint32_t ip)
             if (rt_pic_masked(7)) {
                 rt_stop("IRQ 7 taken while the PIC masks it (CS, IP)", cs, ip);
             }
-            rt_sb_playing = 0;
+            --rt_sb_playing;
         }
         if (vector == 8 && guest_vector(vector)) {
             irq_settle();
@@ -741,7 +741,7 @@ int rt_irq7_ready(void)
 void rt_irq7_enter(void)
 {
     rt_irq7_line = 0;
-    rt_sb_playing = 0;
+    --rt_sb_playing;            /* rt_irq7_ready: at least one owed */
     deliver(0x0f, RT_IRQ_SS, RT_IRQ_SP);
     G_IRQ = 0;
     rt_irq0_running = 1;

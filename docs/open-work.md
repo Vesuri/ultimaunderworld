@@ -79,20 +79,14 @@ checks are green for the current inputs.
 - **Donor fixes after the pins** (X-Wing to `37b2b71`, Wing Commander 2 to `873977c`,
   Comanche to `3fdc048`, read 2026-12-02; every commit read is in
   [upstream](upstream.md#the-donors-after-their-pins-read-2026-12-02)). Each was read
-  against UW's code and none is measured here yet:
+  against UW's code; the I/O window flush, the owed block ends and the WHDLoad test's
+  MMU setups are taken ([upstream](upstream.md)). Left:
   1. The launch's text-mode palette through the I/O windows: the first 148 windows (to
      the game's first mode 13h) show colours other than `rt_dac`'s, at most 144
      components, with and without X-Wing `022ec55`'s flush (MEASURED, the introduction
      on the 68060, `rt_dac` against `amiga_colours` at `Uw::endIO`); the flush presents
      mode 13h only. Whether the text mode's shown palette is the DAC's is to be read in
      `video.c` (INFERRED: the text mode's own palette path).
-  2. A block's end still owed when the next block starts (X-Wing `bc68576`): UW's
-     `rt_sb_playing` is a flag, and a DSP 14h while it is set stops with "DSP block while
-     one plays". D0h leaves it set when the halted block's IRQ 7 is raised and not yet
-     taken (`ports.c`; Esc in the introduction's speech), so a 40h and 14h before that
-     IRQ 7 is taken would stop there (DERIVED from the code, not reproduced). Whether
-     SBDIG.ADV can issue them first is to be seen in the reference; if it can, X-Wing's
-     count of the block ends owed is the model.
 
 - **Speed** (paused by the owner 2026-11-30 for the pre-alpha; the steps the owner
   approved): the PC sampler, interleaved planes, cell-wide VGA writes, the 3D view presented
