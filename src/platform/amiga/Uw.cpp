@@ -452,6 +452,12 @@ void Uw::beginIO()
     if (!vectorTaken || ioDepth++) {
         return;
     }
+    // X-Wing 022ec55: the window stops the field task and the list swaps: first
+    // the DAC and rows the VGA would show now, and the queued list shown (at most
+    // three fields).
+    rt_video_flush();
+    for (uint32_t until = amiga_frames + 3; display->queue.pending >= 0 && amiga_frames < until;) {
+    }
     Audio::mute(true);
     Disable();
     AmigaHardware::setInterrupts(INTF_ALL, false);

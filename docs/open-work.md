@@ -80,14 +80,12 @@ checks are green for the current inputs.
   Comanche to `3fdc048`, read 2026-12-02; every commit read is in
   [upstream](upstream.md#the-donors-after-their-pins-read-2026-12-02)). Each was read
   against UW's code and none is measured here yet:
-  1. A stale screen through the I/O windows (X-Wing `022ec55`): `Uw::beginIO` hands the
-     VERTB and SOFTINT vectors to Exec without first presenting the pending DAC and rows,
-     so a fade or a drawing that ends just before a file load stays unshown until the
-     window ends (DERIVED from `Uw.cpp`; `rt_video_flush` is built only for the replay).
-     X-Wing found 140 of 2,292 windows with a stale palette, and 0 of 12,324 after its
-     fix (MEASURED there). Measure UW's windows the same way (`rt_dac` against the shown
-     colours at `Uw::endIO`), then take its flush and its wait of at most three fields
-     for the queued list.
+  1. The launch's text-mode palette through the I/O windows: the first 148 windows (to
+     the game's first mode 13h) show colours other than `rt_dac`'s, at most 144
+     components, with and without X-Wing `022ec55`'s flush (MEASURED, the introduction
+     on the 68060, `rt_dac` against `amiga_colours` at `Uw::endIO`); the flush presents
+     mode 13h only. Whether the text mode's shown palette is the DAC's is to be read in
+     `video.c` (INFERRED: the text mode's own palette path).
   2. A block's end still owed when the next block starts (X-Wing `bc68576`): UW's
      `rt_sb_playing` is a flag, and a DSP 14h while it is set stops with "DSP block while
      one plays". D0h leaves it set when the halted block's IRQ 7 is raised and not yet

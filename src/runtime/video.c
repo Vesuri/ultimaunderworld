@@ -247,6 +247,26 @@ void rt_video_flush(void)
 {
     present();
 }
+#else
+/* Adapted from X-Wing src/runtime/video.c at 022ec55: before a platform's field
+ * task stops for a while (the Amiga's I/O windows, where Exec owns the vertical
+ * blank), what the VGA would show at once: the DAC and the displayed page's
+ * changed groups, frame or not; a fade's last DAC writes before a load would
+ * otherwise stay unseen through it. Nothing pending, nothing queued (an I/O
+ * window then waits for no list). Not inside the display path. */
+void rt_video_flush(void)
+{
+    if (busy || rt_vdrv_depth) {
+        return;
+    }
+    if (!dac_changed && !(rd8(BDA_MODE) == 0x13 && rt_vga_planes && rt_vga_dirty &&
+                          rt_vga_displayable())) {
+        return;
+    }
+    set_busy(1);
+    present();
+    set_busy(0);
+}
 #endif
 
 /* Frames end at the game's mouse poll: polled within the last second of

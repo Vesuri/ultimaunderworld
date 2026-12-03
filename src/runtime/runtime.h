@@ -168,7 +168,10 @@ void rt_video_init(void);          /* video.c: the launch's text mode palette */
 extern volatile uint8_t rt_present_due;
 void rt_video_refresh(void);
 void rt_video_frame(void);      /* INT 33h AX=3: the game's frame boundary */
-void rt_video_flush(void);      /* diagnostic replay only (UW_REPLAY): pending rows shown */
+/* Pending rows shown (the diagnostic replay, UW_REPLAY); otherwise, before the
+ * platform stops its field task (an Amiga I/O window), the DAC and the changed
+ * rows presented now, as the VGA shows them at once (video.c). */
+void rt_video_flush(void);
 void rt_video_start(void);      /* vga.c: the CRTC start address written (a page flip) */
 /* UW: the VGA (vga.c). rt_vga_planes: 4 x 64 KiB, plane p of offset a at
  * 4a + p, as DOSBox-X's VRAM (allocated long-aligned at the mode set); rt_vga_regs as tests/host_run.py reads them (VGA_REGS). */
