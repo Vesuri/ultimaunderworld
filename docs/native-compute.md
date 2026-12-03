@@ -151,6 +151,12 @@ both arms and for flow from outside alike, and the references are recorded witho
 the handler's is rejected (I2; `irq.check_rows` takes a row with exits by its proved
 body). No latency bound (RC6).
 
+UW (owner, 2026-12-03): a row may keep its loop heads in the sync set. In the sync image
+its native returns at each kept head with exact state, and the generated head polls and
+enters the native again; production runs the loop whole. The references stay recorded
+with the heads (no RC3 re-recording), and a footprint that meets the handler's is still
+rejected (I2).
+
 A native may also continue at a root loop head in generated code with exact
 state there (the BFD1 wrap peeks). Entries: the hook at `first` and the `entries`
 re-entry hooks (below).
