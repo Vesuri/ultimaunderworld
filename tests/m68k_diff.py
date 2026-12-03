@@ -264,10 +264,12 @@ class M68k:
         self.e.flush()
 
     def run(self, entry: int, case, rng, skip_entry: bool = True, init: dict | None = None,
-            irq: bool = True, posted: bool = False):
+            irq: bool = True, posted: bool = False, frames: int = 0):
         """irq: rt_irq_pending mostly set, G_IRQ as rt_irq leaves it (IF ? pending : 0);
         otherwise both clear (code with poll points), or with `posted` both set (an
-        interrupt posted before a poll point)."""
+        interrupt posted before a poll point). UW: `frames` more native return
+        addresses (T_RET) above the first, for the frame pops a block makes
+        (annotations/frame-pops.csv)."""
         regs, flags, flagsx, ip, patches = case
         e = self.e
         for a, data in patches:
@@ -296,8 +298,9 @@ class M68k:
             pending = st[16 - 8] = 1
         e.write(PENDING, bytes([pending]))
         e.write(STATE, bytes(st))
-        sp = STACK - 0x100
-        e.write(sp, self.stub_at["T_RET"].to_bytes(4, "big"))
+        sp = STACK - 0x100 - 4 * frames
+        for k in range(frames + 1):
+            e.write(sp + 4 * k, self.stub_at["T_RET"].to_bytes(4, "big"))
         e.reg_write(U.M68K["sr"], 0)  # user mode first: a7 is then the USP
         e.reg_write(U.M68K["a7"], sp)
         self.writes, self.outs, self.stop = set(), [], None

@@ -1094,7 +1094,9 @@ def main(argv=None, on_batch=None) -> int:
             held = None if (mod, run[0]) in p.leaders else {"a0": D.TOP - cs * 16 - 0x7FFF}
             mo, mf, mfx, mmem, mouts, mwrites, info = m.run(entry, case, h.rng, init=held,
                                                             skip_entry=not empty, irq=False,
-                                                            posted=bool(posted))
+                                                            posted=bool(posted),
+                                                            frames=sum((mod, o) in p.frame_pops
+                                                                       for o in run))
             calls, m.irq_calls = m.irq_calls, None
             stop = info["stop"]
             pc = m.r("pc")

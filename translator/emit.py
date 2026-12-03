@@ -483,6 +483,13 @@ class Program:
             i = self.units[mod].insns.get(off) if mod in self.units else None
             if i is None or i.op != "call" or not isinstance(i.operands[0], Rel):
                 raise LowerError(f"push-calls.csv: {mod}+{off:05X} is no direct near call")
+        # UW: POPs that discard the innermost call's return IP (frame-pops.csv)
+        self.frame_pops = {(r["module"], int(r["offset"], 16)) for r in image.rows("frame-pops.csv")}
+        for mod, off in self.frame_pops:
+            i = self.units[mod].insns.get(off) if mod in self.units else None
+            if i is None or i.op != "pop" or getattr(i.operands[0], "name", None) not in \
+                    ("ax", "bx", "cx", "dx", "si", "di", "bp"):
+                raise LowerError(f"frame-pops.csv: {mod}+{off:05X} is no pop of a general register")
         self.succ: dict[tuple[str, int], list] = {}
         self.fall: dict[tuple[str, int], tuple[str, int] | None] = {}
         self.ret_sites: set[tuple[str, int]] = set()
@@ -915,6 +922,11 @@ class Program:
             for r in self.reach(e, cache)[0]:
                 ret_of.setdefault(r, set()).update(sites_of[e])
         every = frozenset(self.ret_sites)
+        # UW: a ret after a frame pop returns from a caller further out, to a site
+        # no call analysis names: every return site (frame-pops.csv)
+        for n in self.frame_pops:
+            for r in self.reach(n, cache)[0]:
+                ret_of.setdefault(r, set()).update(every)
         self.ret_fallback = 0
         for n in self.succ:
             if self.is_ret(n):
@@ -1341,6 +1353,7 @@ class Program:
                    far_return=i.op == "call" and (mod, off) in self.far_calls,
                    jump_return=(mod, off) in self.jump_returns,
                    push_call=(mod, off) in self.push_calls,
+                   frame_pop=(mod, off) in self.frame_pops,
                    far_jump=(mod, off) in self.far_jumps,
                    driver_call=(mod == M.ROOT and off in self.driver_jumps) or (mod, off) in self.driver_calls,
                    ret_mismatch=RM,

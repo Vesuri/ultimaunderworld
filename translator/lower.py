@@ -129,6 +129,7 @@ class Ctx:
     manager: bool = False                     # PLINK manager call: return skips `dw id`
     far_return: bool = False                  # `push cs; call near`: the callee returns far
     push_call: bool = False                   # direct near call pushing a continuation (push-calls.csv)
+    frame_pop: bool = False                   # UW: a pop of the innermost call's return IP (frame-pops.csv)
     far_jump: bool = False                    # UW: a retf that is a far jump (far-jumps.csv)
     jump_return: bool = False                 # indirect near jmp that is a near return (jump-returns.csv)
     program: bool = False                     # program mode (return checks, runtime calls)
@@ -1598,6 +1599,11 @@ class Lowering:
 
     def op_pop(self):
         o = self.i.operands[0]
+        if self.c.frame_pop:
+            # UW: the popped word is the innermost call's return IP; its native
+            # frame goes with it, so a later ret returns from a caller further out
+            self.e("addq.l #4,a7")
+            self.stats["frame pop"] += 1
         if isinstance(o, Reg) and o.name in GREG and GREG[o.name][0] == "d" and o.name != "sp":
             self.pop(GREG[o.name])
             if o.name in MIRROR:

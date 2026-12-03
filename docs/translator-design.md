@@ -202,6 +202,11 @@ diffs directly); relocated words in instructions are emitted as
   direct near call in `annotations/push-calls.csv` pushes a continuation its
   callee consumes (`pop cx; add cx,3; jmp cx`, or a drop): push and jump, no
   native frame, no return site;
+  a POP in `annotations/frame-pops.csv` (UW) discards the innermost call's
+  return IP (the clipper's empty-polygon exit, `pop ax; pop ax; ret`): it drops
+  that call's native frame too (`addq.l #4,a7`), so the next `ret` returns from
+  a caller further out and is checked at that caller's return site; every
+  `ret` it reaches may continue at any return site;
   calls through the dispatcher return from any `ret` a table row reaches
   (far calls: a far row, R14e).
 - Generated files: `build/gen/<module>.s`, `support.s` and `program.s`
@@ -282,7 +287,7 @@ diffs directly); relocated words in instructions are emitted as
 ### Annotations (`annotations/`, CSV)
 
 `entries.csv`, `indirect.csv` (site -> targets; written by `make map`),
-`jump-returns.csv` and `push-calls.csv` (Returns, above),
+`jump-returns.csv`, `push-calls.csv` and `frame-pops.csv` (Returns, above),
 `tables.csv` (cs: word tables sized by evidence other than an MS C bounds
 check, read by the sweep), `runtime.csv` (runtime entries: name, `seg_ip` the CS a seed without one takes,
 class, evidence), `self-modifying.csv` (D16 regions and cell forms),
