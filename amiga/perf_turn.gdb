@@ -1,8 +1,9 @@
 # Speed fixture (docs/open-work.md, Speed): the turning bench. With the key script of
-# perf_turn.keys (the level route, then two 500-field windows with `d` held, three `shot`
+# perf_turn.keys (the level route, then two 500-field windows from field 5700 with `d` held, three `shot`
 # marks), prints at each mark the PAL field, the frames shown, the 3D view's copies to the
 # shown page (UW.EXE+0145D's entries), the I/O windows (amiga_io_begin) and the files
-# opened (file_buffer_open); tools/ab_runs.py turn takes the differences per window.
+# opened (plat_open, in images with and without the read-ahead); tools/ab_runs.py turn
+# takes the differences per window.
 # The breakpoints stop the emulator, not the emulated machine: the fields are unchanged.
 #   AMIGA_CPU=68030 UW_ARGS="KEYS=$(cat perf_turn.keys)" ./debug.sh "" perf_turn.gdb
 set pagination off
@@ -31,7 +32,7 @@ commands
   set $io = $io + 1
   continue
 end
-break file_buffer_open
+break plat_open
 commands
   silent
   set $opens = $opens + 1

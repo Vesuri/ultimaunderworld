@@ -33,9 +33,12 @@ flyby   amiga/perf_flyby.gdb: frames 0-11 fields, five 100-field captures,
         profile_tree report and JSON, profile_report of each capture.
 meter   tools/cost_meter.py on the arm's host ELF and gen.
 turn    amiga/perf_turn.gdb on the production image with amiga/perf_turn.keys: into
-        the first level, two 500-field windows, `d` held for 490 of each; per window the fields,
+        the first level, two 500-field windows from an absolute field (the music plays
+        in field time from the start, so every arm hears the same passage; the second
+        holds AW03.XMI's start), `d` held for 490 of each; per window the fields,
         frames shown, the 3D view's copies (UW.EXE+0145D), I/O windows and files
-        opened. The figure is the copies per window.
+        opened. The figure is the copies per window. An arm that reaches the first
+        mark late fails.
 Claims: speed-plan §3-4 (ranges must not overlap for a frame-rate claim).
 """
 import argparse
@@ -226,6 +229,7 @@ def flyby(a):
 
 def turn(a):
     keys = (AMIGA / "perf_turn.keys").read_text().strip()
+    start = int(re.search(r",(\d+):shot,", keys).group(1))
     out = {Path(arm).name: [] for arm in a.arms}
     for n in range(1, a.runs + 1):
         for arm in a.arms:
@@ -238,6 +242,9 @@ def turn(a):
                 sys.exit(f"{d}: the runtime stopped (run.log)")
             if len(shots) != 3:
                 sys.exit(f"{d}: {len(shots)} of 3 marks reached (run.log)")
+            if shots[0]["fields"] > start + 1:
+                sys.exit(f"{d}: the first mark at field {shots[0]['fields']}, not {start}: the arm reached "
+                         "the level late; move the bench's start (amiga/perf_turn.keys) for every arm")
             windows = [{k: b[k] - s[k] for k in s} for s, b in zip(shots, shots[1:])]
             row = dict(run=n, windows=windows, copies=[w["copies"] for w in windows])
             out[Path(arm).name].append(row)

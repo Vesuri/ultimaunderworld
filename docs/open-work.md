@@ -181,18 +181,23 @@ checks are green for the current inputs.
   (`$EB2260`..`$EB2294`: a status poll, then `FindTask` and `SetTaskPri`; MEASURED by a
   fixture copy counting `amiga_io_begin`'s callers). That share follows the host's load
   and where the window falls in the music: 0, 67, 169 and 663 samples in four profiles.
-  Step 1 below has landed: the introduction with speech to the same mark makes 1,298 I/O
-  windows against 5,522 before (MEASURED, the 68060 image, `Uw::endIO` counted), and no
-  window mutes the sound; its frame effect on the turning bench is not yet measured.
+  The buffered DOS reads (X-Wing `00183a9`, the 16 KiB read-ahead): the introduction with
+  speech to the same mark makes 1,298 I/O windows against 5,522 before (MEASURED, the
+  68060 image, `Uw::endIO` counted), and no window mutes the sound. On the turning bench
+  against its parent (two interleaved pairs, MEASURED 2026-12-03): the window with
+  AW03.XMI's start 203 and 203 frames against 200 and 198, its I/O windows 10 against 310
+  and 658, about +2% (ranges disjoint); the window without I/O 200 and 201 against 202 and
+  202, at the bench's one-frame noise. The music plays in field time from the start, so
+  the bench's windows start at an absolute field: placed after the level's entry, they
+  met the music at different passages in arms that load at different speeds, and the
+  FM driver's register writes (each followed by its status reads, SBFM.ADV+01966) moved
+  a window 6% (MEASURED: the parent 195–200 frames against 181–185 there, every frame
+  with a key-on in both).
 
   The plan, biggest win first. Each step is measured on the cycle-exact 68030 against its
   parent (the turning bench, `make perf-turn`, [perf method](perf-method.md): 3D frames in
   two 500-field turning windows, interleaved pairs, ranges disjoint) with its own oracle
   checks, and kept only if it wins:
-  1. Buffered DOS reads (landed, kept for the sound whatever its frame effect: the
-     owner's request): the turning bench with a track start in its window, against the
-     parent, and the 68030 profile again. Up to 12% of a window with a track start
-     (DERIVED from the samples above).
   2. The fillers as whole-routine natives, without the per-call cost that sank the
      per-iteration form: the saved whole-loop natives (`tmp/s13/*.whole.s`) were never
      timed on the Amiga. Time them on the production image first. If they win, the
