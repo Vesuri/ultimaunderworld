@@ -88,7 +88,7 @@ checks are green for the current inputs.
      mode 13h only. Whether the text mode's shown palette is the DAC's is to be read in
      `video.c` (INFERRED: the text mode's own palette path).
 
-- **Speed** (paused by the owner 2026-11-30 for the pre-alpha; the steps the owner
+- **Speed** (resumed by the owner 2026-12-03, toward the alpha; the steps the owner
   approved): the PC sampler, interleaved planes, cell-wide VGA writes, the 3D view presented
   at its copy's return with the frame cap off, presents of the changed groups only, the
   inline single-plane VGA byte stores, the cell walks' call copies with no flags stored and
@@ -181,19 +181,19 @@ checks are green for the current inputs.
   (`$EB2260`..`$EB2294`: a status poll, then `FindTask` and `SetTaskPri`; MEASURED by a
   fixture copy counting `amiga_io_begin`'s callers). That share follows the host's load
   and where the window falls in the music: 0, 67, 169 and 663 samples in four profiles.
-  Each window also mutes the audio (`Uw::beginIO`).
+  Step 1 below has landed: the introduction with speech to the same mark makes 1,298 I/O
+  windows against 5,522 before (MEASURED, the 68060 image, `Uw::endIO` counted), and no
+  window mutes the sound; its frame effect on the turning bench is not yet measured.
 
   The plan, biggest win first. Each step is measured on the cycle-exact 68030 against its
   parent (3D frames in two 490-field turning windows, interleaved pairs, ranges disjoint)
   with its own oracle checks, and kept only if it wins:
   0. The bench as a tracked target: `tmp/s13/ab/bench.sh` and `count.gdb` into `amiga/`
      with a make rule, the window placed clear of a track start until step 1 lands.
-  1. Buffered DOS reads: `plat_read` serves reads from a per-handle buffer (or a small
-     file read whole), with the positions, short reads and EOF DOS gives, so a track start
-     costs a few I/O windows instead of about 650. A host check against the reference's
-     reads (`events.csv`), and the windows counted again. Up to 12% of a window with a
-     track start (DERIVED from the samples above). It also removes the mutes and steadies
-     the profiles.
+  1. Buffered DOS reads (landed, kept for the sound whatever its frame effect: the
+     owner's request): the turning bench with a track start in its window, against the
+     parent, and the 68030 profile again. Up to 12% of a window with a track start
+     (DERIVED from the samples above).
   2. The fillers as whole-routine natives, without the per-call cost that sank the
      per-iteration form: the saved whole-loop natives (`tmp/s13/*.whole.s`) were never
      timed on the Amiga. Time them on the production image first. If they win, the

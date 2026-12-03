@@ -45,7 +45,7 @@ OBJECTS = obj/start.o obj/main.o obj/Uw.o obj/Input.o obj/Pointer.o obj/Audio.o 
 	obj/framework_amiga_hardware.o obj/framework_bitmap.o \
 	obj/framework_copper_list.o obj/framework_palette24.o \
 	obj/gcc8_c_support.o obj/gcc8_a_support.o obj/memory.o obj/version.o \
-	obj/amiga_platform.o obj/fm_paula.o obj/sb_play.o obj/fm_effect_run.o obj/amiga_run.o obj/c2p1x1_8_c5_bm.o obj/rt_entry.o \
+	obj/amiga_platform.o obj/file_buffer.o obj/fm_paula.o obj/sb_play.o obj/fm_effect_run.o obj/amiga_run.o obj/c2p1x1_8_c5_bm.o obj/rt_entry.o \
 	$(patsubst $(RUNTIME)/compute_%.s,obj/compute_%.o,$(wildcard $(RUNTIME)/compute_*.s)) \
 	$(patsubst $(RUNTIME)/%.c,obj/rt_%.o,$(wildcard $(RUNTIME)/*.c)) obj/program.o
 
@@ -147,8 +147,11 @@ obj/gcc8_a_support.o: $(SUPPORT)/gcc8_a_support.s | obj
 obj/memory.o: $(AMIGA_SRC)/memory.s | obj
 	$(VASM) $(VASMFLAGS) -o $@ $<
 
-obj/amiga_platform.o: $(AMIGA_SRC)/amiga_platform.c | obj
+obj/amiga_platform.o: $(AMIGA_SRC)/amiga_platform.c $(AMIGA_SRC)/file_buffer.h | obj
 	$(CC) $(CCFLAGS) -ffreestanding -I"$(RUNTIME)" -I"$(AMIGA_SRC)" -c -o $@ $<
+
+obj/file_buffer.o: $(AMIGA_SRC)/file_buffer.c $(AMIGA_SRC)/file_buffer.h | obj
+	$(CC) $(CCFLAGS) -ffreestanding -c -o $@ $<
 
 obj/sb_play.o: $(AMIGA_SRC)/sb_play.c $(AMIGA_SRC)/sb_play.h $(AMIGA_SRC)/fm_paula.h | obj
 	$(CC) $(CCFLAGS) -ffreestanding -c -o $@ $<

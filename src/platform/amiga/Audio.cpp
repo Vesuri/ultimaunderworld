@@ -44,7 +44,6 @@ static int8_t* sbChip = 0;
 static uint8_t sbNext = 0;
 #define SB_CHIP_BYTES (2 * SB_BLOCK_BYTES)
 static volatile bool fresh = false;
-static volatile bool muted = false;
 static bool running = false;
 static const int8_t* shownLoop[FM_VOICES];
 static uint16_t shownBytes[FM_VOICES], shownPeriod[FM_VOICES];
@@ -153,7 +152,7 @@ void Audio::verticalBlank()
     uint16_t restart = 0, outgoing = 0;
     for (uint16_t c = 0; c < FM_VOICES; ++c) {
         const struct fm_voice& v = pending[c];
-        if (muted || !v.loop) {
+        if (!v.loop) {
             PAULA[c].vol = 0;   // silence: the loop plays on, unheard
             continue;
         }
@@ -191,18 +190,6 @@ void Audio::verticalBlank()
         ++amiga_audio_restarts;
     }
     *dmaconPointer = DMAF_SETCLR | restart;
-}
-
-void Audio::mute(bool on)
-{
-    muted = on;
-    if (on) {
-        for (uint16_t c = 0; c < FM_VOICES; ++c) {
-            PAULA[c].vol = 0;
-        }
-    } else {
-        fresh = true;   // the next vertical blank restores the volumes
-    }
 }
 
 extern "C" void amiga_audio_service(void)

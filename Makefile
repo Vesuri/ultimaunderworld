@@ -191,7 +191,7 @@ SHARDS = forms.0/8 forms.1/8 forms.2/8 forms.3/8 forms.4/8 forms.5/8 forms.6/8 f
 # The program block test in parts (tests/m68k_blocks.py --shard)
 BLOCK_SHARDS ?= 8
 BLOCK_TESTS = $(foreach k,$(shell seq 0 $$(($(BLOCK_SHARDS)-1))),t-blocks.$(k)-of-$(BLOCK_SHARDS))
-TESTS = t-lint t-decode t-guards t-checks t-host-smoke t-span-natives t-view-copy t-compute-contract $(BLOCK_TESTS) $(subst /,-of-,$(X86_SHARDS:%=t-x86-%)) \
+TESTS = t-lint t-decode t-guards t-checks t-host-smoke t-span-natives t-view-copy t-compute-contract t-file-buffer $(BLOCK_TESTS) $(subst /,-of-,$(X86_SHARDS:%=t-x86-%)) \
 	$(subst /,-of-,$(SHARDS:%=t-m68k-%)) $(UNIT_TESTS:%=t-unit-%)
 
 test: gen-check build/host/uw.elf
@@ -199,7 +199,8 @@ test: gen-check build/host/uw.elf
 
 SAB_TESTS = t-sab-x86 t-sab-m68k t-sab-host-smoke t-sab-smoke t-sab-irq t-sab-vga-rows \
 	t-sab-irq-ring t-sab-amiga-input t-sab-display-queue \
-	t-sab-display-palette t-sab-sb-play t-sab-span-natives t-sab-view-copy t-sab-compute-contract
+	t-sab-display-palette t-sab-sb-play t-sab-span-natives t-sab-view-copy t-sab-compute-contract \
+	t-sab-file-buffer
 # One at a time: the x86 and 68020 plants each run UW_JOBS processes themselves.
 test-sabotage: gen-check build/host/uw.elf
 	@$(MAKE) -s -k $(SAB_TESTS)
@@ -246,6 +247,12 @@ t-sab-sb-play:
 # shade_run, shade_dither; src/runtime/compute_tex_span.s, compute_shade.s): the original
 # x86 under tools/compute_oracle.py against each native on its recorded entries
 # (tools/native_entries.py) and synthetic runs and declines; the plants in its source.
+# The read-ahead for the game's files (src/platform/amiga/file_buffer.c; X-Wing
+# 00183a9) against a memory file with dos.library's semantics.
+t-file-buffer:
+	$(call RUN,file-buffer,$(PYTHON) tests/test_file_buffer.py)
+t-sab-file-buffer:
+	$(call RUN,sabotage-file-buffer,$(PYTHON) tests/test_file_buffer.py --sabotage)
 t-span-natives:
 	$(call RUN,span-natives,$(PYTHON) tests/test_span_natives.py)
 t-sab-span-natives:

@@ -135,3 +135,5 @@ view-copy,1,tests/test_view_copy.py tools/compute_oracle.py tests/m68k_diff.py t
 sab-view-copy,1,tests/test_view_copy.py tools/compute_oracle.py tests/m68k_diff.py tests/m68k_blocks.py tests/uc.py tests/x86_diff.py src/runtime/compute_view_copy.s annotations/hle.csv @translator ref/dosbox/runs/native-viewcopy-m05-level1/trace/** ref/dosbox/runs/native-viewcopy-m09-turn/trace/**,,
 compute-contract,1,tests/test_compute_contract.py annotations/hle.csv @translator,,
 sab-compute-contract,1,tests/test_compute_contract.py annotations/hle.csv @translator,,
+file-buffer,1,tests/test_file_buffer.py src/platform/amiga/file_buffer.c src/platform/amiga/file_buffer.h,,
+sab-file-buffer,1,tests/test_file_buffer.py src/platform/amiga/file_buffer.c src/platform/amiga/file_buffer.h,,

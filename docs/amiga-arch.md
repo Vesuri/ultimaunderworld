@@ -195,8 +195,15 @@ title menu quits to the OS (MEASURED: hand-back at field 1,953).
 
 ## Files
 
-Each guest DOS file call (open, create, read, write, seek, delete, directory) is one
-dos.library call in its own I/O window, relative to the current directory (L7). Saves are
+Each guest DOS file call (open, create, write, delete, directory) is one dos.library call
+in its own I/O window, relative to the current directory (L7). Reads and seeks go through
+a 16 KiB read-ahead per handle (`file_buffer.c`, X-Wing `00183a9`, `fdd5436`): one inside
+the buffered span, or at a file's end a raw read found, runs with no window; a seek
+outside it, a creation, a write, a truncation and a deletion drop every handle's bytes, so
+DOS's results stay those of the unbuffered calls (`make t-file-buffer`). The size is
+`tools/file_buffer_sweep.py`'s over m42's reference (772 windows, 5,457 unbuffered).
+Paula plays through the windows: their VERTB server stages each field's commands and
+causes a software interrupt for `Audio::service`, so no window mutes the sound. Saves are
 the guest's own create/write calls; L83 and L88 are not applied. Any code loaded or patched
 at runtime is followed by `CacheClearU()` (L87). The effect cache `sfx.cache` is read
 per effect straight into Chip and written by one `Write` from a Fast image (sound-plan R4).
