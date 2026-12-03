@@ -231,6 +231,7 @@ upstream (`up`), is this port's only (`uw`) or is a rename (`ren`).
 | The I/O window presents the pending DAC and rows first, and waits at most three fields for the queued list (X-Wing `022ec55`): `rt_video_flush` outside the replay | `src/runtime/video.c`, `src/runtime/runtime.h`, `src/platform/amiga/Uw.cpp` | up |
 | The WHDLoad test's MMU setups on `$FSUAE`, the native build (X-Wing `d563ed0`; AmigaXDev `c93726b` retired `$FSUAE_MMU`) | `tools/test_whdload.py`, `docs/headless-fsuae.md`, `docs/toolchain.md`, `docs/whdload.md` | up |
 | A POP that discards the innermost call's return IP drops that call's native frame (`annotations/frame-pops.csv`, new; UW's polygon clipper leaves an empty polygon by `pop ax; pop ax; ret`, returning from its caller's caller: the owner's stop "return site reached with IP/CS 5b26 3ea1"); every `ret` after one may continue at any return site; the block differential gives such a block its outer frame (`frames`) | `translator/emit.py`, `translator/lower.py`, `docs/translator-design.md`, `tests/m68k_blocks.py`, `tests/m68k_diff.py`, `tests/audit.csv` | uw |
+| The turning bench as `ab_runs.py turn` (`amiga/perf_turn.gdb`, `perf_turn.keys`, `make perf-freeze`, `perf-turn`); every kind on the cycle-exact 68030, never the 68020 preset (owner, 2026-12-03) | `tools/ab_runs.py`, `Makefile` | uw |
 
 Still WC2's facts in the imported code, re-derived in their step: the cost model's
 coefficients (`tools/cost_model.json`, S9f).

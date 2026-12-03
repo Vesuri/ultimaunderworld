@@ -28,6 +28,13 @@ its binding rules: [speed-plan.md](speed-plan.md).
   2.3%, and its own cost, 1.3%) (MEASURED). FS-UAE's 68060 is not cycle-exact: its shares
   are indicative, its absolute times not a real 68060's.
 
+- **Turning bench**: `make perf-freeze ARM=DIR` freezes the built tree (`tools/ab_runs.py
+  freeze`); `make perf-turn SESSION=DIR ARMS="A B" [RUNS=2]` runs the arms interleaved on the
+  cycle-exact 68030 (`ab_runs.py turn`: `amiga/perf_turn.gdb` with `amiga/perf_turn.keys`,
+  the production image into the first level, two 500-field windows with `d` held). Per window
+  the fields, frames shown, the 3D view's copies to the shown page (UW.EXE+0145D's entries,
+  the figure), I/O windows and files opened, which tell a window with a track start.
+
 ## SWOTL instruments
 
 - **Profile report**: `tools/profile_report.py CAPTURE ELF [--count LABEL]` decodes a

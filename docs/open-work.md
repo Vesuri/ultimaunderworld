@@ -186,10 +186,9 @@ checks are green for the current inputs.
   window mutes the sound; its frame effect on the turning bench is not yet measured.
 
   The plan, biggest win first. Each step is measured on the cycle-exact 68030 against its
-  parent (3D frames in two 490-field turning windows, interleaved pairs, ranges disjoint)
-  with its own oracle checks, and kept only if it wins:
-  0. The bench as a tracked target: `tmp/s13/ab/bench.sh` and `count.gdb` into `amiga/`
-     with a make rule, the window placed clear of a track start until step 1 lands.
+  parent (the turning bench, `make perf-turn`, [perf method](perf-method.md): 3D frames in
+  two 500-field turning windows, interleaved pairs, ranges disjoint) with its own oracle
+  checks, and kept only if it wins:
   1. Buffered DOS reads (landed, kept for the sound whatever its frame effect: the
      owner's request): the turning bench with a track start in its window, against the
      parent, and the 68030 profile again. Up to 12% of a window with a track start

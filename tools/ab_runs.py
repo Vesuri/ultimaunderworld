@@ -7,6 +7,7 @@
   ab_runs.py frames SESSION ARM... [--runs 3] [--count LABEL]
   ab_runs.py flyby  SESSION ARM... [--runs 1] [--keep]
   ab_runs.py meter  SESSION ARM... [--runs 3]
+  ab_runs.py turn   SESSION ARM... [--runs 3]
 
 An arm is a directory frozen from the current build by `freeze`: gen/
 (build/gen), uw.elf (build/host), amiga/Uw.elf and amiga/Uw.exe
@@ -15,8 +16,9 @@ out: the sync image the bench runs, docs/irq-plan.md I8; an arm without it,
 from before I8, polls in its production image). Build each arm's commit, then
 freeze it; never measure a live build directory.
 
-Runs interleave the arms (run 1 of every arm, then run 2, ...) on the 68020
-+ 8 MB Fast model (AMIGA_CPU and CPU unset), each FS-UAE on its own port.
+Runs interleave the arms (run 1 of every arm, then run 2, ...) on the cycle-exact
+68030 (AMIGA_CPU=68030, the a1200-030 preset; never the 68020 preset, owner
+2026-12-03), each FS-UAE on its own port.
 Results go to SESSION/<arm>/<kind>-<n>/ and SESSION/<kind>-summary.json;
 an existing run directory is never overwritten. The first command records
 the measurement tools' fingerprints in SESSION/tools.json; every later run
@@ -30,6 +32,10 @@ frames  amiga/perf_frames.gdb: frames 4-11 field intervals, median ms,
 flyby   amiga/perf_flyby.gdb: frames 0-11 fields, five 100-field captures,
         profile_tree report and JSON, profile_report of each capture.
 meter   tools/cost_meter.py on the arm's host ELF and gen.
+turn    amiga/perf_turn.gdb on the production image with amiga/perf_turn.keys: into
+        the first level, two 500-field windows, `d` held for 490 of each; per window the fields,
+        frames shown, the 3D view's copies (UW.EXE+0145D), I/O windows and files
+        opened. The figure is the copies per window.
 Claims: speed-plan §3-4 (ranges must not overlap for a frame-rate claim).
 """
 import argparse
@@ -50,6 +56,7 @@ SHARE = Path.home() / ".local/share/amiga"
 TOOLS = ("m68k-amiga-elf-gdb", "m68k-amiga-elf-objdump", "m68k-amiga-elf-ld")
 FILES = (SHARE / "env.sh", SHARE / "fsuae_common.sh", AMIGA / "debug.sh",
          AMIGA / "bench_frames.gdb", AMIGA / "perf_frames.gdb", AMIGA / "perf_flyby.gdb",
+         AMIGA / "perf_turn.gdb", AMIGA / "perf_turn.keys",
          ROOT / "tools/profile_report.py", ROOT / "tools/profile_tree.py",
          ROOT / "tools/cost_meter.py", ROOT / "tools/cost_model.json")
 
@@ -113,7 +120,8 @@ def fsuae(session, arm, d, fixture, replace, args="", image="amiga"):
             sys.exit(f"{fixture}: output path {old} not found")
         text = text.replace(old, f"{rel}/{new}")
     (d / "fixture.gdb").write_text(text)
-    env = {k: v for k, v in os.environ.items() if k not in ("AMIGA_CPU", "CPU")}
+    env = {k: v for k, v in os.environ.items() if k not in ("AMIGA_CPU", "AMIGA_SETUP", "CPU")}
+    env["AMIGA_CPU"] = "68030"
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
@@ -216,6 +224,28 @@ def flyby(a):
     return out
 
 
+def turn(a):
+    keys = (AMIGA / "perf_turn.keys").read_text().strip()
+    out = {Path(arm).name: [] for arm in a.arms}
+    for n in range(1, a.runs + 1):
+        for arm in a.arms:
+            d = run_dir(a.session, arm, "turn", n)
+            log = fsuae(a.session, arm, d, AMIGA / "perf_turn.gdb", {}, f"KEYS={keys}")
+            shots = [dict(zip(("fields", "shown", "copies", "io", "opens"), map(int, m))) for m in
+                     re.findall(r"^TURN_SHOT \d+ fields (\d+) shown (\d+) copies (\d+) io (\d+) opens (\d+)$",
+                                log, re.M)]
+            if "TURN_STOP" in log:
+                sys.exit(f"{d}: the runtime stopped (run.log)")
+            if len(shots) != 3:
+                sys.exit(f"{d}: {len(shots)} of 3 marks reached (run.log)")
+            windows = [{k: b[k] - s[k] for k in s} for s, b in zip(shots, shots[1:])]
+            row = dict(run=n, windows=windows, copies=[w["copies"] for w in windows])
+            out[Path(arm).name].append(row)
+            print(Path(arm).name, row, flush=True)
+    return {k: dict(runs=v, **{f"window{i + 1}": spread([r["copies"][i] for r in v]) for i in range(2)})
+            for k, v in out.items()}
+
+
 def meter(a):
     out = {Path(arm).name: [] for arm in a.arms}
     for n in range(1, a.runs + 1):
@@ -235,7 +265,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="kind", required=True)
     sub.add_parser("freeze").add_argument("arm")
-    for kind, runs in (("bench", 3), ("frames", 3), ("flyby", 1), ("meter", 3)):
+    for kind, runs in (("bench", 3), ("frames", 3), ("flyby", 1), ("meter", 3), ("turn", 3)):
         p = sub.add_parser(kind)
         p.add_argument("session", type=Path)
         p.add_argument("arms", nargs="+")
@@ -255,7 +285,7 @@ def main():
         need = [Path(arm) / p for p in ("gen", "uw.elf", "amiga/Uw.elf", "amiga/Uw.exe")]
         if not all(p.exists() for p in need):
             sys.exit(f"{arm}: not a frozen arm (ab_runs.py freeze)")
-    result = dict(bench=bench, frames=frames, flyby=flyby, meter=meter)[a.kind](a)
+    result = dict(bench=bench, frames=frames, flyby=flyby, meter=meter, turn=turn)[a.kind](a)
     summary = a.session / f"{a.kind}-summary.json"
     n = 2
     while summary.exists():

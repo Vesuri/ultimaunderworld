@@ -159,7 +159,7 @@ t-sab-image-proof:
 	$(call RUN,sabotage-image-proof,python3 tests/test_image_proof.py)
 
 # --- The translator, its tests and the builds (Wing Commander 2 bd4f356, docs/upstream.md) ---
-.PHONY: gen gen-check lint test test-sabotage host amiga smoke size test-amiga-speech amiga-play
+.PHONY: gen gen-check lint test test-sabotage host amiga smoke size test-amiga-speech amiga-play perf-freeze perf-turn
 
 PYTHON ?= python3
 gen:
@@ -338,6 +338,17 @@ amiga-play: amiga
 # the narration, every DSP block played, its samples in Chip, the speaker on.
 test-amiga-speech: amiga
 	@$(ENV) $(NICE) $(PYTHON) tests/amiga_speech.py
+
+# The turning bench (docs/open-work.md, Speed; tools/ab_runs.py turn): freeze the built tree
+# as an arm (ARM=tmp/s13/arms/NAME, a new directory), then run the arms interleaved on the
+# cycle-exact 68030, RUNS each (SESSION=tmp/s13/NAME, ARMS="arm1 arm2").
+RUNS ?= 2
+perf-freeze: amiga host
+	@test -n "$(ARM)" || { echo "ARM=directory to freeze into"; exit 1; }
+	@$(PYTHON) tools/ab_runs.py freeze "$(ARM)"
+perf-turn:
+	@test -n "$(SESSION)" -a -n "$(ARMS)" || { echo "SESSION=directory ARMS=\"arm...\""; exit 1; }
+	@$(ENV) $(NICE) $(PYTHON) tools/ab_runs.py turn "$(SESSION)" $(ARMS) --runs $(RUNS)
 
 # AdLib FM on Paula (S11c), from WC2's Makefile (bd4f356): the re-hoster
 # (src/platform/amiga/fm_paula.c) on the OPL logs of the references recorded with
