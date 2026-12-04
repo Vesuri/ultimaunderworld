@@ -1571,12 +1571,17 @@ class Program:
         they now fall into the next run."""
         u = self.units[mod]
         pos = {o: k for k, o in enumerate(run)}
-        offs = self.offsets.setdefault(mod, sorted(u.insns))
+        # UW: computed once per module (a setdefault default is evaluated on every call)
+        if mod not in self.offsets:
+            self.offsets[mod] = sorted(u.insns)
+        offs = self.offsets[mod]
         nxt = bisect.bisect_right(offs, run[-1])
         place = {}
         if u.insns[run[-1]].op in TERMINAL and nxt < len(offs):
             pos[offs[nxt]] = len(run)   # the next run starts at the target
-            lasts = self.run_last.setdefault(mod, {r[0]: r[-1] for r in self.runs(mod)})
+            if mod not in self.run_last:
+                self.run_last[mod] = {r[0]: r[-1] for r in self.runs(mod)}
+            lasts = self.run_last[mod]
             place[len(run)] = label(mod, lasts[offs[nxt]])
         starts = starts + [len(lines)]
         cuts, end = [], 0
