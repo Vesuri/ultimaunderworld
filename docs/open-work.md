@@ -305,7 +305,7 @@ checks are green for the current inputs.
      68030 model (MEASURED there; a hit not measured, since no window starts a block
      twice). To price first: the conversion's share of the introduction's narration.
 
-- **Iteration speed** (owner, 2026-12-04): host lockstep resume from a milestone's own save (X-Wing's `tests/host_resume.py`, being adapted); the lockstep's time limit in emulated instructions instead of wall-clock seconds (an 1800 s limit fails a passing run under load: m03–m07 on 2026-12-04, MEASURED); `irq.prove`, now 171 of 233 profiled seconds of `make gen` (MEASURED, cProfile), its state joins and back edges spread with no single hotspot.
+- **Iteration speed** (owner, 2026-12-04): host lockstep resume from a milestone's own save (X-Wing's `tests/host_resume.py`, being adapted); the lockstep's time limit in emulated instructions instead of wall-clock seconds (an 1800 s limit fails a passing run under load: m03–m07 on 2026-12-04, MEASURED); `irq.prove` (171 of 233 profiled seconds of `make gen`, MEASURED) is AmigaXDev's, in the shared translator tree with a cache of the proof keyed by its inputs, taken at the migration.
 - **A red check** (MEASURED, 2026-11-30): `blocks` (all eight shards: ordinary blocks with
   VGA-window segments stopping at the `rt_ega_*` stubs where the x86 side runs on, the
   UW.EXE+00AF8 and +00E6D cases, and +2101E's `rt_vdrv_return` protocol; the cell walks'
