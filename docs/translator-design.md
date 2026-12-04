@@ -202,10 +202,11 @@ diffs directly); relocated words in instructions are emitted as
   direct near call in `annotations/push-calls.csv` pushes a continuation its
   callee consumes (`pop cx; add cx,3; jmp cx`, or a drop): push and jump, no
   native frame, no return site;
-  a POP in `annotations/frame-pops.csv` (UW) discards the innermost call's
-  return IP (the clipper's empty-polygon exit, `pop ax; pop ax; ret`): it drops
-  that call's native frame too (`addq.l #4,a7`), so the next `ret` returns from
-  a caller further out and is checked at that caller's return site; every
+  a POP or `add sp,imm` in `annotations/frame-pops.csv` (UW) discards the
+  innermost call's return IP (the clipper's empty-polygon exit, `pop ax; pop ax;
+  ret`; the texture loader's give-up, `add sp,4` and a jump to the next token): it
+  drops that call's native frame too (`addq.l #4,a7`), so the next `ret` returns
+  from a caller further out and is checked at that caller's return site; every
   `ret` it reaches may continue at any return site;
   calls through the dispatcher return from any `ret` a table row reaches
   (far calls: a far row, R14e).

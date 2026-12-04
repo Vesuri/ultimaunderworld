@@ -62,9 +62,22 @@ checks are green for the current inputs.
      (0090:5B26, the renderer's `call bp`; MEASURED: the reference's edges +0470E ->
      +06426 in m10, m11 and m27). Fixed by `annotations/frame-pops.csv` (each pop drops its
      call's native frame); its three blocks equal the x86 oracle (`m68k_blocks.py --only`).
-     The Amiga play runs on the 68060 (turning, walking, Look and Use on the start
-     corridor's walls and door) never entered the clipper, so the stop is not reproduced
-     live: the owner's door retried on the alpha is the check;
+     The owner's door retried (2026-12-04, 68060 production image) plays with no stop.
+     Walking on stopped with "return site reached with IP/CS 4acc 0b10" (caught under gdb,
+     `rt_stop` with R_0B938's native return under it): the token interpreter's texture
+     loader (+0EA2A) gives up by `add sp,4` and a jump to the next token, returning into
+     the interpreter's call [bx+2738h] at +0B938 (DERIVED). `frame-pops.csv` names it and,
+     from a stack-depth sweep of every routine entry (`tmp/s13/probe/frame_depth.py`, not
+     tracked), the two clip tests' and the second clipper's `pop ax; ret` exits; the owner's
+     walk retried is the check. Left from that sweep: the INT 0 recovery routines'
+     `add sp,6` (06E7:03F8, 06E7:28EB, code-vars row 4D5h) drop an exception frame and
+     are not looked at. A static sweep of the table-indexed indirect sites (not tracked)
+     finds targets with no dispatch row: 116 of the token table's 148 entries (488D:2738,
+     88 distinct handlers, 51 traced) and 79 in the clipping and text tables (3ACD:44A4,
+     4988, 49C2, 4C22, cs 06E7:6960, es 2732), each a loud stop if reached; the sweep's
+     tables need a table-address column in `tables.csv` before they can seed the
+     translation (DERIVED, the image and the m01-m42 snapshots). The same sweep reads the
+     root's data at 5C0Fh, not `tools/indirect_review.py`'s DGROUP 1976h (unchecked);
   2. the release ([release](release.md), [whdload](whdload.md)): the owner's run of the alpha
      on the A1200; under WHDLoad a runtime stop does not return (MEASURED: the stop of a
      refused `SAVE0`, the program never back in the slave, every task waiting in the core

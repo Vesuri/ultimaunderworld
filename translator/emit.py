@@ -487,9 +487,13 @@ class Program:
         self.frame_pops = {(r["module"], int(r["offset"], 16)) for r in image.rows("frame-pops.csv")}
         for mod, off in self.frame_pops:
             i = self.units[mod].insns.get(off) if mod in self.units else None
-            if i is None or i.op != "pop" or getattr(i.operands[0], "name", None) not in \
-                    ("ax", "bx", "cx", "dx", "si", "di", "bp"):
-                raise LowerError(f"frame-pops.csv: {mod}+{off:05X} is no pop of a general register")
+            pop = i is not None and i.op == "pop" and getattr(i.operands[0], "name", None) in \
+                ("ax", "bx", "cx", "dx", "si", "di", "bp")
+            add = i is not None and i.op == "add" and getattr(i.operands[0], "name", None) == "sp" \
+                and getattr(i.operands[1], "value", 0) >= 2
+            if not (pop or add):
+                raise LowerError(f"frame-pops.csv: {mod}+{off:05X} is no pop of a general register "
+                                 "or add sp,imm (imm at least 2)")
         self.succ: dict[tuple[str, int], list] = {}
         self.fall: dict[tuple[str, int], tuple[str, int] | None] = {}
         self.ret_sites: set[tuple[str, int]] = set()

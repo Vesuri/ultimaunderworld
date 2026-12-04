@@ -581,6 +581,11 @@ class Lowering:
         ega = self.ega_operand() if self.c.ega else None
         if ega is not None:
             self.ega_pre(ega)
+        if self.c.frame_pop and op == "add":
+            # UW: add sp,imm discarding the innermost call's return IP (frame-pops.csv):
+            # its native frame goes with it, as op_pop's
+            self.e("addq.l #4,a7")
+            self.stats["frame pop"] += 1
         fn()
         if ega is not None:
             self.ega_post(ega)
