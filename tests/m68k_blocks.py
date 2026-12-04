@@ -953,12 +953,18 @@ def main(argv=None, on_batch=None) -> int:
     rng = random.Random(args.seed)
     picks = rng.sample(allb, min(args.blocks or len(allb), len(allb)))
     if args.only:
-        mo, of = args.only.split("+")
-        picks = [b for b in allb if b[0] == mo and b[1][0] == int(of, 16)]
-        lines, _ = p.module_text(mo)
-        first = emit.label(mo, picks[0][1][0])
-        k = lines.index(next(x for x in lines if x.startswith(first + ":")))
-        print("\n".join(lines[k:k + 400]).split(emit.label(mo, picks[0][1][-1]) + ":")[0][-6000:])
+        # UW: a comma-separated list; each MODULE+offset picks the executed blocks holding
+        # it (tools/affected.py passes changed labels), printed when it is the only one
+        want = {(mo, int(of, 16)) for mo, of in (x.split("+") for x in args.only.split(","))}
+        picks = [b for b in allb if any((b[0], o) in want for o in b[1])]
+        if not picks:
+            raise SystemExit(f"--only: no executed block holds {args.only}")
+        if len(want) == 1:
+            mo, run0 = picks[0]
+            lines, _ = p.module_text(mo)
+            head = emit.label(mo, run0[0])
+            k = lines.index(next(x for x in lines if x.startswith(head + ":")))
+            print("\n".join(lines[k:k + 400]).split(emit.label(mo, run0[-1]) + ":")[0][-6000:])
     h = X.Harness(args.seed)
     upper_rng = random.Random(5)
     m = D.M68k(h.bg, STUB_AT, {p.hle[n][1] for n in p.compute_rows})
@@ -1492,7 +1498,7 @@ def main(argv=None, on_batch=None) -> int:
                              bad + failures)) if on_batch else None)
         count["walks"] += n
         bad += wbad
-    if first:
+    if not args.only and first:
         n, failures = guest_entries(p)
         count["guest entries"] += n
         bad += failures
@@ -1503,14 +1509,15 @@ def main(argv=None, on_batch=None) -> int:
     # X-Wing has no compute rows until annotations/hle.csv has them, P8.)
     if on_batch:
         on_batch(sum(v for k, v in count.items() if k != 'return checks'), bad)
-    if first:
+    if not args.only and first:
         n, failures = flag_helper_entries()
         count["flag helper predecessors"] += n
         bad += failures
     # every executed indirect call or jump through a register that can enter a
     # self-modified region, with the register in each region (walk entry)
-    if not args.only:
-        for mod, run in part(allb):
+    scope = picks if args.only else part(allb)
+    if scope:
+        for mod, run in scope:
             i = p.units[mod].insns[run[-1]]
             if i.op in ("call", "jmp") and isinstance(i.operands[0], Reg):
                 for lo, hi, _walk in p.ctx(mod, run[-1], Counter()).smc_targets:
@@ -1520,9 +1527,9 @@ def main(argv=None, on_batch=None) -> int:
                         block_cases(mod, run, 2, force)
     # every executed block at a poll point with an interrupt posted (R2)
     polls = Counter()
-    if not args.only:
+    if scope:
         before = Counter(count)
-        for mod, run in part(allb):
+        for mod, run in scope:
             if (mod, run[0]) in p.loop_heads:
                 for posted in ("taken", "watch"):
                     block_cases(mod, run, 1, posted=posted)
