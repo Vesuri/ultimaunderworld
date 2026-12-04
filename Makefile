@@ -181,7 +181,7 @@ UNIT_TESTS = test_align test_align_convergence test_amiga_input test_block_bound
 	test_m68k_assembly test_next_branch test_oracle_boundary test_oracle_exception_writes \
 	test_reglive test_rep_lowering test_rep_replay test_replay_chords test_replay_events \
 	test_replay_run_isolation test_smc_flow test_sync_set test_irq_footprint test_vga_rows \
-	test_irq_ring test_display_palette test_sb_play
+	test_irq_ring test_display_palette test_sb_play test_affected
 # The differential corpora: "forms" and "blocks" come from the game's code (S8: UW.EXE and
 # both drivers in scope); "space" and "boundary" are synthetic.
 X86_SHARDS = forms.0/8 forms.1/8 forms.2/8 forms.3/8 forms.4/8 forms.5/8 forms.6/8 forms.7/8 \
@@ -294,10 +294,23 @@ HOST_PLANTS_m05-level1 = irq-stale,present-cell,vga-inline,vga-run,view-copy
 HOST_PLANTS_m07-save = write
 t-host-%:
 	$(call RUN,host-$*,$(PYTHON) tests/host_run.py --milestone $*)
+	@$(PYTHON) tools/affected.py record $*
 t-sab-host-%:
 	$(call RUN,sabotage-host-$*,$(PYTHON) tests/host_run.py --milestone $* --sabotage --plants $(HOST_PLANTS_$*))
 test-host: host
 	@$(MAKE) -s -k -j$(JOBS) $(HOST_MILESTONES:%=t-host-%) t-sab-host-m01-title t-sab-host-m05-level1 t-sab-host-m07-save
+# Change-scoped verification (tools/affected.py): the host milestones whose reference ran a
+# guest label whose generated text changed since that milestone last passed (or whose other
+# inputs changed), and the block differential on the changed labels the corpus executed.
+# (build/gen current by its inputs digests; the regeneration check is gen-check's)
+affected:
+	@$(NICE) $(PYTHON) -m translator.check gen
+	@$(NICE) $(PYTHON) tools/affected.py plan
+test-affected: host
+	@goals=$$($(PYTHON) tools/affected.py plan --make) || exit 1; \
+	if [ -n "$$goals" ]; then $(MAKE) -s -k -j$(JOBS) $$goals; else echo "affected: nothing to run"; fi
+t-blocks-affected:
+	$(call RUN,blocks-affected,$(PYTHON) tests/m68k_blocks.py --only $$(cat tmp/checks/affected/blocks.txt))
 
 # The host image: the generated program and the runtime for Unicorn 68020 (tests/host_run.py).
 AMIGA_TOOLCHAIN ?= $(HOME)/.local/opt

@@ -93,7 +93,9 @@ From Wing Commander 2 `bd4f356` (and SWOTL before it), unchanged:
 - Verify the least that settles a change, as fast as it can be settled: checks stop at
   their first failure (host lockstep stops at the first difference and on a stall); a
   translator change whose generated bodies are unchanged (the sorted `; body` lines) runs
-  no lockstep; plants run when the check they test changes, at the shortest milestone
+  no lockstep, and one whose bodies changed runs `make test-affected` (`tools/affected.py`:
+  the milestones whose reference ran a changed label, the block differential on the
+  changed labels the corpus ran); plants run when the check they test changes, at the shortest milestone
   where they fire; a poll-point change finds every row in one `--stale-polls` pass, then
   re-records once; every milestone runs only at a phase gate.
 - `make status` first: a green check for unchanged declared inputs stands (`tools/checks.py`,
