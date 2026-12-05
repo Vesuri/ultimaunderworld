@@ -129,12 +129,12 @@ def host_image(labels):
     for p in objects:
         link.update(p.name.encode()); link.update(p.read_bytes())
     elf = out / f'uw-{link.hexdigest()[:12]}.elf'
-    if elf.exists():
+    if elf.exists() and elf.with_suffix('.map').exists():   # the map: host_resume.Image
         return elf
     out.mkdir(parents=True, exist_ok=True)
     with (out / 'build.lock').open('w') as lock:    # parallel host runs build it once
         fcntl.flock(lock, fcntl.LOCK_EX)
-        if not elf.exists():
+        if not (elf.exists() and elf.with_suffix('.map').exists()):
             _build(out, elf, labels, objects)
     return elf
 
@@ -160,8 +160,9 @@ def _build(out, elf, labels, objects):
     subprocess.run([vasm, '-quiet', '-m68020', '-Felf', '-o', str(out / 'rep.o'),
                     str(out / 'rep.s')], check=True)
     toolchain = Path(os.environ.get('AMIGA_TOOLCHAIN') or Path.home() / '.local/opt')
-    for old in out.glob('uw-*.elf'):
+    for old in list(out.glob('uw-*.elf')) + list(out.glob('uw-*.map')):
         old.unlink()
     subprocess.run([str(toolchain / 'bin/m68k-amiga-elf-ld'), '-Ttext=0x10000', '-e', '_start',
+                    f'-Map={elf.with_suffix(".map")}',
                     '-o', str(elf), *(str(p) for p in objects), str(out / 'program.o'),
                     str(out / 'rep.o')], check=True)

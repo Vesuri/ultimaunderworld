@@ -354,6 +354,43 @@ caller's DS where the I2 analysis cannot see it; host runs check, I3) and `irq-s
   `make test-amiga`: the same at m1b-logo on the A1200 model (FS-UAE,
   `amiga/milestone.gdb.in`), plus the shown screen (bitplanes, colour
   table) decoded against the reference framebuffer and DAC.
+- Resume (X-Wing's, `tests/host_resume.py`; `make test-host` passes `--resume`,
+  `HOST_RESUME=` runs from boot; `t-resume-plants`, `t-sab-resume`): a milestone's
+  host lockstep from a save at the step where its own keys begin (after its `after`
+  chain's; m02-menu after its first Escape; m01-title none), so the code its own keys
+  reach has not run before the save. A boot run with `--save` or `--resume` makes it
+  there in main code with no service, interrupt handler, key intercept, REP slice or
+  runtime stop in progress, and keeps it (`tmp/resume/`) only once that run passes its
+  milestone. A save holds the guest RAM, state block and EMS store; the runtime heap's
+  allocations (the VGA planes, an open directory search's names); the runtime's fields, which are the image's data
+  symbols by name (a local one by its file; X-Wing writes a record per module
+  instead, `src/runtime/snapshot.c`): a field whose name or size differs refuses the
+  resume, reviewed pointers and caches stay the new image's (`KEPT`), and an
+  unreviewed 32-bit field holding an image address refuses the save (`COUNTERS` lists
+  the reviewed numbers); the generated code's registers; the open guest calls, each
+  68k return address read as its return site (`cmp #ip,d7` or `#cs:ip`, the guest
+  label after it, its mismatch stop); the harness's cursors and checks (services,
+  interrupts, VGA, PIT and DSP status reads, Sound Blaster blocks, OPL writes, REP
+  slices, keys, files and positions, the heap, dead-stack and machine-read sets,
+  memwatch.c's counters, the I3 monitor's accumulated checks, its layout recomputed);
+  the service log's masked-register count before the save; and the fingerprints of
+  what ran before it, recorded by a C block hook (`tests/host_cov.c`): each guest
+  label region's assembly text, the program header and the dispatch rows per CS:IP,
+  each runtime input section's bytes and relocations by name (host objects are built
+  one section per function and object, linked with a map) and the harness source
+  that decides guest-visible behaviour or the saved state's form. `--resume` boots
+  the current image to its guest entry, restores the save when nothing that ran
+  before it changed, returns each open call through a stub that repeats its site's
+  compare and jumps to its label in this image, and enters at the point's label; the
+  lockstep and the milestone checks then run as from boot, the service log compared
+  from the save's event on (the events before it were compared by the run that
+  saved), every summary count a total from the entry. Any refusal runs from boot and
+  saves anew. `--resume-plants` changes, on the save, a label and a runtime section
+  that ran, a dispatch row, the harness and a runtime field's size (each refused) and
+  a label and a section that did not (each may resume); `--resume-plant guest|ems`
+  resumes with a byte of UW.EXE's code flipped (the milestone's RAM compare) or the
+  handles' EMS mappings left out (`ems.c` `page_of`), and `t-sab-resume` requires the
+  resumed run to fail.
 - Amiga replay (`make test-amiga-replay`, also in `make gates`): separate
   diagnostic images for m2-choose-side, m5-player-flight, c9-mouse-menu,
   c66-flight-calibration and c85-joystick-calibration.

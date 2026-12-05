@@ -43,6 +43,8 @@ help:
 	@echo 'make test-sabotage  the plants of the differentials and the smokes'
 	@echo 'make host           the host image for Unicorn 68020: build/host/uw.elf'
 	@echo 'make test-host      gate 5: host lockstep m01-m05 against the host references, and its plants'
+	@echo '                   (each from its save when nothing before it changed; HOST_RESUME= from boot)'
+	@echo 'make t-resume-plants, t-sab-resume  the resume'"'"'s refusals and its planted saves'
 	@echo 'make amiga          the Amiga image amiga/out/Uw.exe; make smoke boots and quits it'
 	@echo 'make amiga-play     play it in an FS-UAE window (AMIGA_CPU=68040)'
 	@echo 'make test-amiga-speech  the introduction'"'"'s speech on Paula, 68030 preset'
@@ -159,7 +161,7 @@ t-sab-image-proof:
 	$(call RUN,sabotage-image-proof,python3 tests/test_image_proof.py)
 
 # --- The translator, its tests and the builds (Wing Commander 2 bd4f356, docs/upstream.md) ---
-.PHONY: gen gen-check lint test test-sabotage host amiga smoke size test-amiga-speech amiga-play perf-freeze perf-turn
+.PHONY: gen gen-check lint test test-sabotage host amiga smoke size test-amiga-speech amiga-play perf-freeze perf-turn t-resume-plants t-sab-resume
 
 PYTHON ?= python3
 gen:
@@ -292,9 +294,28 @@ HOST_MILESTONES = m01-title m02-menu m03-chargen m04-character m05-level1 m06-op
 HOST_PLANTS_m01-title = irq-save,dead-rmw,irq-footprint,irq-sync,irq-bounds,irq-far,present-rect
 HOST_PLANTS_m05-level1 = irq-stale,present-cell,vga-inline,vga-run,view-copy
 HOST_PLANTS_m07-save = write
+# Each milestone resumes from its save (tests/host_resume.py, docs/translator-design.md
+# Resume: at the step its own keys begin, tmp/resume) when nothing that ran before the
+# save changed, else runs from boot and saves anew; HOST_RESUME= runs every one from boot.
+HOST_RESUME ?= --resume
 t-host-%:
-	$(call RUN,host-$*,$(PYTHON) tests/host_run.py --milestone $*)
+	$(call RUN,host-$*,$(PYTHON) tests/host_run.py --milestone $* $(HOST_RESUME))
 	@$(PYTHON) tools/affected.py record $*
+# The resume's controls: changes to what ran before a save are refused and others are
+# not (on the save, no host run); a resume with a guest byte flipped or the EMS mappings
+# left out fails (a planted run need not reach the milestone: PLANT_TIMEOUT seconds).
+RESUME_MILESTONE = m03-chargen
+PLANT_TIMEOUT    = 900
+t-resume-plants: t-host-$(RESUME_MILESTONE)
+	$(call RUN,resume-plants,$(PYTHON) tests/host_run.py --milestone $(RESUME_MILESTONE) --resume-plants)
+t-sab-resume: t-host-$(RESUME_MILESTONE)
+	@mkdir -p tmp/test; for p in guest ems; do \
+		log=tmp/test/sabotage-resume-$$p.log; \
+		if $(ENV) $(NICE) $(PYTHON) tests/host_run.py --milestone $(RESUME_MILESTONE) --resume-plant $$p \
+			--timeout $(PLANT_TIMEOUT) > $$log 2>&1; then echo "FAIL  plant $$p not caught ($$log)"; exit 1; \
+		elif grep -q "^resume: at " $$log && grep -q "^host run to .*: FAIL" $$log; then \
+			echo "ok    plant $$p caught: $$(grep -v '^resume:' $$log | grep -m1 -E 'differ|not reached|stopped early|service')"; \
+		else echo "FAIL  plant $$p: not resumed or no failure ($$log)"; tail -n 5 $$log; exit 1; fi; done
 t-sab-host-%:
 	$(call RUN,sabotage-host-$*,$(PYTHON) tests/host_run.py --milestone $* --sabotage --plants $(HOST_PLANTS_$*))
 test-host: host
@@ -317,8 +338,12 @@ AMIGA_TOOLCHAIN ?= $(HOME)/.local/opt
 VASM     ?= $(HOME)/.local/vasmm68k_mot
 CROSS    = $(AMIGA_TOOLCHAIN)/bin/m68k-amiga-elf-
 VASMELF  = $(VASM) -quiet -m68020 -Felf -x -nowarn=62
+# One section per function and object: the resume's fingerprints (tests/host_resume.py)
+# compare what ran before a save by input section (the link map's). The C objects depend on this file,
+# so a flag change rebuilds them.
 RT_CFLAGS = -m68020 -O2 -ffreestanding -nostdlib -fomit-frame-pointer \
-	-fno-tree-loop-distribute-patterns -Wall -Wextra -Werror -Isrc/runtime -DUW_SYNC
+	-fno-tree-loop-distribute-patterns -Wall -Wextra -Werror -Isrc/runtime -DUW_SYNC \
+	-ffunction-sections -fdata-sections
 RUNTIME_C = $(wildcard src/runtime/*.c)
 RUNTIME_S = $(wildcard src/runtime/compute_*.s)
 HOST_OBJ = build/host/host_s.o build/host/host.o build/host/rt_entry.o \
@@ -338,14 +363,14 @@ build/host/compute_%.o: src/runtime/compute_%.s build/gen/equates.i
 build/host/host_s.o: src/platform/host/host.s
 	@mkdir -p $(dir $@)
 	$(VASMELF) -o $@ $<
-build/host/host.o: src/platform/host/host.c src/runtime/runtime.h src/runtime/platform.h
+build/host/host.o: src/platform/host/host.c src/runtime/runtime.h src/runtime/platform.h Makefile
 	@mkdir -p $(dir $@)
 	$(CROSS)gcc $(RT_CFLAGS) -c -o $@ $<
-build/host/%.o: src/runtime/%.c src/runtime/runtime.h src/runtime/platform.h
+build/host/%.o: src/runtime/%.c src/runtime/runtime.h src/runtime/platform.h Makefile
 	@mkdir -p $(dir $@)
 	$(CROSS)gcc $(RT_CFLAGS) -c -o $@ $<
 build/host/uw.elf: $(HOST_OBJ)
-	$(CROSS)ld -Ttext=0x10000 -e _start -o $@ $(HOST_OBJ)
+	$(CROSS)ld -Ttext=0x10000 -e _start -Map=$(@:.elf=.map) -o $@ $(HOST_OBJ)
 
 host: gen-check build/host/uw.elf
 

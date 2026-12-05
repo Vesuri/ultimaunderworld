@@ -45,10 +45,12 @@ Exit 1 on any difference, a runtime stop or the time limit.
 from __future__ import annotations
 
 import argparse
+import copy
 import ctypes
 import json
 import gzip
 import csv
+import pickle
 import struct
 import sys
 import threading
@@ -60,6 +62,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tools"))
 import uc as U  # noqa: E402
+import host_resume  # noqa: E402
 import rep_replay  # noqa: E402
 import irq_monitor  # noqa: E402
 import reference  # noqa: E402
@@ -76,6 +79,10 @@ GUEST_BYTES = 0x110000
 TOP = BLOCK + GUEST_BYTES - 1   # rt_guest: guest linear L at TOP - L (reversed)
 STATE = TOP + 1           # state block (translator/lower.py STATE_EQU)
 G_IRQ = TOP + 9
+# a resume's save (tests/host_resume.py): guest RAM, state block and EMS store
+# (runtime.h RT_GUEST_BYTES, RT_STATE_BYTES, RT_EMS_PAGES of 16 KiB)
+BLOCK_BYTES = GUEST_BYTES + 16 + 0xBC * 0x4000
+PLANT_GUEST = 0x00200   # --resume-plant guest: UW.EXE+00200, code no generated code reads
 # Key names of the reference key script (tracer KeyByName): scan << 8 | ASCII
 # as the BIOS INT 09h handler stores them.
 KEYS = {"enter": 0x1C0D, "esc": 0x011B, "space": 0x3920, "tab": 0x0F09, "backspace": 0x0E08,
@@ -466,6 +473,12 @@ class Host:
         self.frame_writer = functions["push_frame"]
         e = self.e = U.Engine(U.ARCH_M68K, U.MODE_BIG_ENDIAN, U.CPU_M68K_M68020)
         e.map(0, MEM)
+        self.elf = elf or ELF
+        self.cov = None             # --save: the block hook's library (Host.record)
+        self.resume = None          # a save to resume from (check)
+        self.saved = None           # the save this run made (Host.save_now)
+        self.save_why = None        # why no save was made at the point
+        self.resumed = False
         for vaddr, data, memsz in segs:
             e.write(vaddr, data + bytes(memsz - len(data)))
         self.entry = entry
@@ -822,10 +835,13 @@ class Host:
             self.dead_flags = g["ss"] * 16 + ((g["sp"] - 2) & 0xFFFF)
 
         self.dead_flags = None
+        # guest addresses hooked here: a save point must not share one (Host.run)
+        self.hooked = set()
         for r in image.rows("flags.csv"):
             lab = emit.label(r["module"], int(r["save"], 16))
             for a in {self.syms[x] for x in (lab, lab + "_bp") if x in self.syms}:  # R6 copy
                 e.hook_range(U.HOOK_CODE, dead_pushf, a, a)
+                self.hooked.add(a)
 
         machine = self.machine
 
@@ -845,6 +861,9 @@ class Host:
             if self.watching:
                 return
             self.watching = True
+            # rt_run_guest: movem.l d2-d7/a2-a6 and jsr rt_dispatch_far: the guest
+            # entry's native stack holds that return address (host_resume.open_calls)
+            self.entry_a7 = self.r("a7") - 48
             # The reference shell's launch with arguments (milestones.csv launch,
             # `WC2 Origin -k`): machine.c's PSP has none, so its command tail
             # and FCBs 1 and 2 are written here before the first guest instruction
@@ -1283,6 +1302,242 @@ class Host:
             self.e.write(self.syms["rt_key_tail"], bytes([(tail + 1) & 0xFF]))
             self.key_sent += 1
 
+    # -- resume (tests/host_resume.py) ---------------------------------------------
+    def record(self) -> None:
+        """--save: every translated block run, once (tests/host_cov.c), from the start."""
+        self.cov = host_resume.coverage()
+        seen = ctypes.c_uint8.in_dll(self.cov, "cov_seen")
+        ctypes.memset(ctypes.addressof(seen), 0, 1 << 23)
+        for n in ("cov_n", "cov_lost"):
+            ctypes.c_uint32.in_dll(self.cov, n).value = 0
+        ctypes.c_uint64.in_dll(self.cov, "cov_base").value = 0x10000
+        ctypes.c_uint8.in_dll(self.cov, "cov_on").value = 1
+        self.e.hook_range(8, self.cov.cov_block, 0x10000, host_resume.text_end(self.elf))   # UC_HOOK_BLOCK
+
+    def field_bytes(self, key: str) -> bytes:
+        a, n = self.fields[key]
+        return self.mem(a, n)
+
+    def unsaveable(self) -> str | None:
+        """Why the state here cannot be saved (None: it can)."""
+        if self.pending or self.in_service:
+            return "a service is in progress"
+        if getattr(self.irq, "in_handler", False) or self.groups or self.irq_stack or self.posted_at is not None:
+            return "an interrupt handler runs"
+        if self.hooking:
+            return "the keyboard intercept runs"
+        if self.rep is not None and self.rep.active:
+            return "a REP slice is replayed"
+        if self.cov is None:
+            return "no coverage recorded"
+        if self.watch.stray_pc >= 0 or self.early or self.irq_lost:
+            return "a problem is pending"
+        if any(self.field_bytes(n) != bytes(len(self.field_bytes(n))) for n in (
+                "machine.c:irq_stop_what", "rt_irq0_running", "rt_irq_mask", "rt_irq_interrupting",
+                "rt_key_hook_running")):
+            return "a runtime stop is pending or a handler runs (machine.c)"
+        return None
+
+    def files_state(self) -> dict:
+        out = {}
+        for handle, f in self.files.items():
+            if isinstance(f, MemFile):
+                name = next((n for n, d in self.written.items() if d is f.data), None)
+                out[handle] = ("mem", name, None if name else bytes(f.data), f.pos, f.modified,
+                               f.dos_stamp)
+            else:
+                out[handle] = ("disk", str(Path(f.name).relative_to(self.root)), f.tell())
+        return out
+
+    def harness_state(self) -> dict:
+        w, m = self.watch, self.irq
+        return {
+            "services": len(self.services), "masked": set(self.masked), "dead_flags": self.dead_flags,
+            "machine_reads": dict(self.machine_reads),
+            "watch": dict(seen=tuple(w.seen), passed=tuple(w.passed), dead_lin=w.dead_lin,
+                          dead_size=w.dead_size, dead_at=w.dead_at),
+            "keys": (list(self.key_queue), self.key_sent, self.key_posted, self.hook_runs,
+                     dict(self.key_hooks), self.zf_planted),
+            "presents": self.presents, "shown": None if self.shown is None else bytes(self.shown),
+            "display_miss": self.display_miss,
+            "mouse": (self.mouse_dx, self.mouse_dy, self.mouse_buttons),
+            "retrace": (self.retrace_i, self.retrace_used, self.retrace_bad, len(self.retrace)),
+            "pit": (self.pit_i, self.pit_used, self.pit_latches, self.pit_prev, len(self.pit)),
+            "dsp": ({port: (v[1], v[2], len(v[0])) for port, v in self.dsp.items()}, self.dsp_reads),
+            "sb": (list(self.blocks), self.halts),
+            "opl": (list(self.opl), list(self.opl_ports)),
+            "files": self.files_state(), "next_file": self.next_file,
+            "written": {k: bytes(v) for k, v in self.written.items()},
+            "file_stamps": dict(self.file_stamps), "deleted": set(self.deleted),
+            "made_dirs": set(self.made_dirs),
+            "heap": (dict(self.allocations), list(self.free_spans)),
+            "log": list(self.log), "console": self.console,
+            "monitor": {k: getattr(m, k) for k in MONITOR_STATE if hasattr(m, k)},
+            "run": dict(step=self.step, hits=self.hits,
+                        release=None if self.release is None else dict(vars(self.release)),
+                        releases=list(self.releases), repeats=list(self.repeats),
+                        irq_i=self.irq_i, irqs=len(self.irqs), visit_n=self.visit_n,
+                        visits=dict(self.visits), makes=self.makes,
+                        rep=None if self.rep is None else self.rep.index),
+        }
+
+    def save_now(self, step: int, pc: int, want: list) -> None:
+        """At the resume point: everything a resume needs (tests/host_resume.py); kept
+        in self.saved, written once the run passes its milestone (check)."""
+        names = [n for n, a in self.syms.items() if a == pc and host_resume.GUEST_LABEL.match(n)]
+        lib = self.cov
+        ctypes.c_uint8.in_dll(lib, "cov_on").value = 0     # the save's own code did not run before it
+        try:
+            regs = {r: self.r(r) for r in host_resume.REG_NAMES}
+            if not names:
+                raise ValueError(f"stopped at {pc:x}, not at a guest label")
+            ret = self.u32(self.entry_a7)
+            if not self.syms["rt_run_guest"] <= ret < self.syms["rt_run_guest"] + 0x40:
+                raise ValueError(f"guest entry's return address {ret:x} not in rt_run_guest")
+            image_ = host_resume.Image(self.elf, self.syms)
+            calls = host_resume.open_calls(self, regs["a7"], self.entry_a7, image_.generated)
+            span = host_resume.image_span(self.elf)
+            fields = {}
+            for key, (a, n) in self.fields.items():
+                if key in host_resume.KEPT:
+                    continue
+                data = self.mem(a, n)
+                bad = host_resume.image_words(key, data, a, span)
+                if bad:
+                    raise ValueError(f"runtime field {key} holds an image address at +{bad[0]:x} "
+                                     f"({int.from_bytes(data[bad[0]:bad[0] + 4], 'big'):x}; "
+                                     "host_resume.KEPT or COUNTERS once reviewed)")
+                fields[key] = data
+            ran = image_.executed(host_resume.blocks(lib))
+            applied: list = []
+            n = len(self.services)
+            prefix = compare_services(list(self.services)[:n], want[:n], applied=applied)
+            if prefix:
+                raise ValueError(f"the service log before the save differs: {prefix[0]}")
+            self.saved = {
+                "format": host_resume.FORMAT, "label": names[0], "step": step, "regs": regs,
+                "calls": calls, "memory": self.mem(BLOCK, BLOCK_BYTES),
+                "heap": {a: self.mem(a, k) for a, k in self.allocations.items()},
+                "fields": fields, "applied": len(applied),
+                "harness": copy.deepcopy(self.harness_state()),   # as here, not at the end
+                "fingerprints": host_resume.fingerprints(image_, ran, harness_hash()),
+            }
+            print(f"resume: saved at {names[0]} (step {step}) after {n} service events: "
+                  f"{len(calls)} open guest calls, {len(fields)} runtime fields, "
+                  f"{sum(k[0] == 'gen' for k in ran)} guest labels and "
+                  f"{sum(k[0] == 'rt' for k in ran)} runtime sections ran before it")
+        except (ValueError, RuntimeError, KeyError) as error:
+            self.save_why = str(error)
+            print(f"resume: no save at step {step}: {error}")
+        ctypes.c_uint8.in_dll(lib, "cov_on").value = 1
+
+    def resume_now(self) -> int:
+        """At the guest entry of this image: the save's state; returns its label here."""
+        s = self.resume
+        entry = self.r("a7")
+        ret = self.u32(entry)
+        if not self.syms["rt_run_guest"] <= ret < self.syms["rt_run_guest"] + 0x40:
+            raise SystemExit(f"resume: rt_dispatch_far first called from {ret:x}, not rt_run_guest")
+        memory = bytearray(s["memory"])
+        if s.get("plant") == "guest":   # one guest byte of UW.EXE's code, which no code reads
+            at = TOP - (0x8240 + PLANT_GUEST) - BLOCK
+            memory[at] ^= 0x01
+            print(f"resume: plant guest: byte {0x8240 + PLANT_GUEST:05X} flipped")
+        self.e.write(BLOCK, bytes(memory))
+        for a, data in s["heap"].items():
+            self.e.write(a, data)
+        fields = dict(s["fields"])
+        if s.get("plant") == "ems":     # the handles' EMS mappings left out: every page at store page 0
+            fields["ems.c:page_of"] = bytes(len(fields["ems.c:page_of"]))
+            print("resume: plant ems: ems.c page_of zeroed")
+        for key, data in fields.items():
+            a, n = self.fields[key]
+            assert n == len(data), key
+            self.e.write(a, data)
+        self.load_harness(s["harness"])
+        # the open guest calls, each returning to its return site's compare in this image
+        top = entry - 4 * len(s["calls"])
+        for k, call in enumerate(s["calls"]):
+            self.e.write(top + 4 * k, struct.pack(">I", host_resume.resumed_return(self, call)))
+        for r, v in s["regs"].items():
+            self.e.reg_write(U.M68K[r], v)
+        self.e.reg_write(U.M68K["a7"], top)
+        self.resumed = True
+        print(f"resume: at {s['label']} (step {s['step']}) after {len(self.services)} service "
+              f"events, {len(s['calls'])} open guest calls")
+        return self.syms[s["label"]]
+
+    def load_harness(self, st: dict) -> None:
+        self.services.base = st["services"]
+        self.masked = set(st["masked"])
+        self.dead_flags = st["dead_flags"]
+        self.machine_reads = dict(st["machine_reads"])
+        w = self.watch
+        for k, v in st["watch"].items():
+            if isinstance(v, tuple):
+                getattr(w, k)[:] = v
+            else:
+                setattr(w, k, v)
+        queue, self.key_sent, self.key_posted, self.hook_runs, hooks, self.zf_planted = st["keys"]
+        self.key_queue, self.key_hooks = list(queue), Counter(hooks)
+        self.presents, self.display_miss = st["presents"], st["display_miss"]
+        self.shown = None if st["shown"] is None else bytearray(st["shown"])
+        self.mouse_dx, self.mouse_dy, self.mouse_buttons = st["mouse"]
+        self.retrace_i, self.retrace_used, self.retrace_bad, count = st["retrace"]
+        if count != len(self.retrace):
+            raise SystemExit("resume: the reference's VGA status reads differ from the save's")
+        self.pit_i, self.pit_used, self.pit_latches, self.pit_prev, count = st["pit"]
+        if count != len(self.pit):
+            raise SystemExit("resume: the reference's PIT reads differ from the save's")
+        dsp, self.dsp_reads = st["dsp"]
+        if {port: n for port, (_, _, n) in dsp.items()} != {port: len(v[0]) for port, v in self.dsp.items()}:
+            raise SystemExit("resume: the reference's DSP status reads differ from the save's")
+        for port, (i, used, _) in dsp.items():
+            self.dsp[port][1:] = [i, used]
+        blocks, self.halts = st["sb"]
+        self.blocks = list(blocks)
+        opl, ports = st["opl"]
+        self.opl, self.opl_ports = list(opl), list(ports)
+        self.written = {k: bytearray(v) for k, v in st["written"].items()}
+        self.file_stamps, self.deleted = dict(st["file_stamps"]), set(st["deleted"])
+        self.made_dirs = set(st["made_dirs"])
+        self.files = {}
+        for handle, f in st["files"].items():
+            if f[0] == "mem":
+                _, name, data, pos, modified, stamp = f
+                mf = MemFile(self.written[name] if name else bytearray(data))
+                mf.pos, mf.modified, mf.dos_stamp = pos, modified, stamp
+                self.files[handle] = mf
+            else:
+                d = (self.root / f[1]).open("rb")
+                d.seek(f[2])
+                self.files[handle] = d
+        self.next_file = st["next_file"]
+        allocations, spans = st["heap"]
+        self.allocations, self.free_spans = dict(allocations), list(spans)
+        self.log, self.console = list(st["log"]), st["console"]
+        m = self.irq
+        for k, v in st["monitor"].items():
+            setattr(m, k, copy.deepcopy(v))
+        if st["monitor"].get("loadseg") is not None:
+            # the layout as at the save: the fixed classes' mask, then the buffer bytes the
+            # handlers read (irq_monitor.Monitor.handler_access marks them BUFFER)
+            m.layout()
+            for a in m.buffer_reads:
+                m.mask[a] |= irq_monitor.BUFFER
+        r = st["run"]
+        if r["irqs"] != len(self.irqs):
+            raise SystemExit("resume: the reference's interrupts differ from the save's")
+        self.step, self.hits = r["step"], r["hits"]
+        self.release = None
+        if r["release"] is not None:
+            self.release = KeyRelease(0)
+            vars(self.release).update(r["release"])
+        self.releases, self.repeats = list(r["releases"]), list(r["repeats"])
+        self.irq_i, self.visit_n, self.visits, self.makes = r["irq_i"], r["visit_n"], dict(r["visits"]), r["makes"]
+        if self.rep is not None:
+            self.rep.index = r["rep"]
+
     def run(self, script: dict | None, timeout: int) -> None:
         """Run to the script's last snapshot trigger (None: until a stop).
         Hardware interrupts replay the reference's (script["irqs"]): posted at
@@ -1290,20 +1545,60 @@ class Host:
         key release eligibility uses recorded trigger visits when available."""
         steps = [(t, k) for t, k in script["keys"]] + [(t, None) for t in script["snapshots"]] \
             if script else []
-        releases = list(script["releases"]) if script else []
-        repeats = list(script.get("repeats", [])) if script else []
+        self.releases = list(script["releases"]) if script else []
+        self.repeats = list(script.get("repeats", [])) if script else []
         self.irqs = list(script["irqs"]) if script else []
         idle = script.get("idle", {}) if script else {}
         self.step, self.hits, self.release = 0, 0, None
         self.irq_i, self.visit_n, self.visits, self.groups = 0, None, {}, {}
         self.irq_lost: str | None = None
-        makes = 0
+        self.makes = 0
         rep = script.get("rep") if script else None
+        self.rep = rep
+        save = script.get("save") if script else None     # --save: the step it saves at
         rep_labels = set(rep.labels) if rep else set()
         # an instruction's label and its guarded copy's (R6) are one guest instruction
         at = {lab: {self.syms[x] for x in (lab, lab + "_bp") if x in self.syms}
               for lab in {t[0] for t, _ in steps} | {lab for _, lab, _, _ in self.irqs} | rep_labels}
         canon = {a: lab for lab, addrs in at.items() for a in addrs}
+
+        # --save at the resume point (tests/host_resume.py point()): the first execution
+        # of the step's trigger label once the steps before it are done, hooked before
+        # every other hook of the address: stopping there skips them, and they run once
+        # when the run goes on from the label
+        self.save_due = False
+        if save is not None:
+            save_at = at[steps[save][0][0]]
+            if save_at & self.hooked:
+                raise SystemExit(f"save point {steps[save][0][0]} shares an address hooked at start-up")
+
+            @U.CODE_CB
+            def save_hit(h, addr, size, user):
+                if self.saved is not None or self.save_why is not None or self.step != save:
+                    return
+                self.save_why = self.unsaveable()
+                if self.save_why:
+                    print(f"resume: no save at step {save}: {self.save_why}")
+                    return
+                self.save_due = True
+                self.e.stop()
+
+            for a in save_at:
+                self.e.hook_range(U.HOOK_CODE, save_hit, a, a)
+
+        # --resume: the image boots to its guest entry (rt_run_guest's call of
+        # rt_dispatch_far), where the save's state replaces the boot's
+        self.resume_due = False
+        resume_hook = None
+        if self.resume is not None:
+            @U.CODE_CB
+            def resume_hit(h, addr, size, user):
+                if not self.resume_due and not self.resumed:
+                    self.resume_due = True
+                    self.e.stop()
+
+            a = self.syms["rt_dispatch_far"]
+            resume_hook = self.e.hook_range(U.HOOK_CODE, resume_hit, a, a)
 
         @U.CODE_CB
         def hit(h, addr, size, user):
@@ -1331,8 +1626,8 @@ class Host:
                 else:
                     self.mouse_buttons = amount
             elif key is not None:
-                self.press(key, repeats.pop(0) if repeats else 0)
-                self.release = KeyRelease(releases.pop(0))
+                self.press(key, self.repeats.pop(0) if self.repeats else 0)
+                self.release = KeyRelease(self.releases.pop(0))
             elif self.step == len(steps):
                 self.stopped_at = lab
                 self.halted = True
@@ -1379,7 +1674,6 @@ class Host:
             for the BIOS's handlers (instant) the whole group. One the guest
             handles, the reference took the next of its group only after the IRET
             back to the same poll point (rt_irq_back at this stack depth)."""
-            nonlocal makes
             key = self.irqs[self.irq_i][:3]
             self.posted_at = (key[1], len(self.services), a7)     # for done()
             if self.hooking and not self.irq_lost:
@@ -1397,8 +1691,8 @@ class Host:
                     self.key_posted += 1
                     if self.key_posted > self.key_sent and not self.irq_lost:
                         self.irq_lost = f"reference irq #{self.irq_i} (IRQ 1) with no scripted scan byte"
-                    makes += 1
-                    vector = 9 if makes % 2 else 0x89  # make, then the key's break
+                    self.makes += 1
+                    vector = 9 if self.makes % 2 else 0x89  # make, then the key's break
                 self.post(vector)
                 self.irq_i += 1
                 if guest:
@@ -1526,8 +1820,23 @@ class Host:
 
         guard = threading.Thread(target=watchdog, daemon=True)
         guard.start()
+        deadline = time.monotonic() + timeout
+        begin = self.entry
         try:
-            err = self.e.start(self.entry, 0xFFFFFFFF, timeout_us=timeout * 1_000_000)
+            while True:
+                left = max(1, int((deadline - time.monotonic()) * 1_000_000))
+                err = self.e.start(begin, 0xFFFFFFFF, timeout_us=left)
+                if not err and self.save_due:       # at the resume point: save, go on there
+                    self.save_due = False
+                    begin = self.r("pc")
+                    self.save_now(save, begin, self.services.want)
+                    continue
+                if not err and self.resume_due:     # at the guest entry: the save's state
+                    self.resume_due = False
+                    self.e.unhook(resume_hook)
+                    begin = self.resume_now()
+                    continue
+                break
         finally:
             done.set()
             guard.join()
@@ -1787,15 +2096,18 @@ class ServiceCheck:
         return None
 
 
-def compare_services(got, want, masks: dict | None = None, applied: list | None = None) -> list[str]:
-    """The service log against the reference's (ServiceCheck), and its length."""
+def compare_services(got, want, masks: dict | None = None, applied: list | None = None,
+                     base: int = 0) -> list[str]:
+    """The service log against the reference's (ServiceCheck), and its length.
+    base: the events before `got` (a resumed run's, compared by the run that saved)."""
     check = ServiceCheck(masks, applied)
-    for k, (g, w) in enumerate(zip(got, want)):
+    for k, (g, w) in enumerate(zip(got, want[base:]), base):
         bad = check.add(k, g, w)
         if bad:
             return [bad]
-    if len(got) != len(want):
-        return [f"service count {len(got)} vs reference {len(want)}"]
+    n = base + list.__len__(got)    # got's own events (a ServiceLog's len counts its base)
+    if n != len(want):
+        return [f"service count {n} vs reference {len(want)}"]
     return []
 
 
@@ -1810,6 +2122,10 @@ class ServiceLog(list):
         self.host, self.want = host, want
         self.check = ServiceCheck() if want is not None else None
         self.bad: str | None = None
+        self.base = 0       # a resumed run: the events before its save (len counts them)
+
+    def __len__(self) -> int:
+        return self.base + super().__len__()
 
     def append(self, item) -> None:
         super().append(item)
@@ -1993,8 +2309,39 @@ def main(argv=None) -> int:
     ap.add_argument("--plants", help="with --sabotage: only these (comma-separated)")
     ap.add_argument("--table", type=Path, default=TABLE,
                     help="the milestone table (tools/reference.py --table; a diagnostic one in tmp/)")
+    ap.add_argument("--save", action="store_true",
+                    help="save at the milestone's resume point, kept once the run passes "
+                         "(tests/host_resume.py)")
+    ap.add_argument("--resume", action="store_true",
+                    help="from the milestone's save when nothing that ran before it changed, "
+                         "else from boot, saving")
+    ap.add_argument("--resume-plant", choices=("guest", "ems"),
+                    help="resume with a guest byte flipped or the EMS mappings left out (must fail)")
+    ap.add_argument("--resume-plants", action="store_true",
+                    help="the save's refusals: changes to what ran before it refused, others not "
+                         "(no host run)")
     args = ap.parse_args(argv)
     TABLE = args.table.resolve()
+    if args.resume_plants:
+        trace = host_reference(args.milestone)
+        saved, why = load_save(args.milestone, trace)
+        if saved is None:
+            raise SystemExit(f"resume plants: {why}")
+        elf = rep_replay.host_image(rep_replay.Replay(rep_replay.read(trace, required=True)).labels)
+        syms = elf_load(elf, {})[2]
+        missed = host_resume.plants(saved["fingerprints"], lambda: host_resume.Image(elf, syms),
+                                    harness_hash())
+        fields_ = host_resume.fields(elf)
+        base = host_resume.field_refusals(saved["fields"], fields_)
+        print(f"resume plant {'runtime fields':24}: {'; '.join(base) or 'may resume'}")
+        grown = dict(fields_)
+        name = next(k for k in sorted(saved["fields"]) if k not in host_resume.KEPT)
+        grown[name] = (grown[name][0], grown[name][1] + 2)
+        why = host_resume.field_refusals(saved["fields"], grown)
+        print(f"resume plant {'field size ' + name:24.24}: {'; '.join(why) or 'may resume'}")
+        missed += (["unchanged fields refused"] if base else []) + ([] if why else [f"field size {name}"])
+        print("resume plants: " + ("not as expected: " + ", ".join(missed) if missed else "all as expected"))
+        return 1 if missed else 0
     if args.label:
         print(milestone_script(args.milestone)["snapshots"][-1][0])
         return 0
@@ -2023,7 +2370,8 @@ def main(argv=None) -> int:
         print("not caught: " + ", ".join(missed) if missed else "all sabotages caught")
         return 1 if missed else 0
     problems = check(args.milestone, args.timeout, args.amiga, None, stall=args.stall,
-                     stale_polls=args.stale_polls, collect_sync=args.collect_sync)
+                     stale_polls=args.stale_polls, collect_sync=args.collect_sync,
+                     save=args.save, resume=args.resume, plant=args.resume_plant)
     for p in problems:
         print(p)
     print(f"host run to {args.milestone}: {'ok' if not problems else 'FAIL'}")
@@ -2212,9 +2560,49 @@ def written_files(h: "Host", milestone: str, trace: Path) -> list[str]:
     return problems
 
 
+# The I3 monitor's state a save carries (irq_monitor.Monitor: what its checks accumulate;
+# its layout is recomputed from the footprint at the resume, Host.load_harness)
+MONITOR_STATE = ("loadseg", "in_handler", "k", "tick", "entries", "found", "masked", "services",
+                 "runtime_reads", "frame_reads", "frame_service", "buffer_reads", "buffer_span",
+                 "buffer_writes", "checked_bounds", "stale_reads", "far_loads", "needed",
+                 "pending_place", "problems", "failed")
+
+
+def harness_hash() -> str:
+    return host_resume.harness_hash(sys.modules[__name__], rep_replay)
+
+
+def save_path(milestone: str) -> Path:
+    return host_resume.SAVES / f"{milestone}.pkl.gz"
+
+
+def own_keys(milestone: str) -> int:
+    """The keys of the milestone's own row (milestone_script: its `after` chain's first)."""
+    row = {r["name"]: r for r in csv.DictReader(TABLE.open())}[milestone]
+    keys = len(milestone_script(milestone)["keys"])
+    return keys - len(milestone_script(row["after"])["keys"]) if row["after"] else keys
+
+
+def load_save(milestone: str, trace: Path) -> tuple[dict | None, str]:
+    """The milestone's save and why it may not be used ("" when it may, as far as
+    the save itself tells; check() asks the image's fingerprints too)."""
+    path = save_path(milestone)
+    if not path.exists():
+        return None, f"no save ({path.relative_to(REPO)})"
+    with gzip.open(path, "rb") as f:
+        s = pickle.load(f)
+    row = {r["name"]: r for r in csv.DictReader(TABLE.open())}[milestone]
+    if s.get("format") != host_resume.FORMAT:
+        return None, "the save's format is another"
+    if s.get("reference") != trace.name or s.get("row") != row:
+        return None, "the save was made against another reference run or milestone row"
+    return s, ""
+
+
 def check(milestone: str, timeout: int, amiga: Path | None, sabotage: str | None,
           trace: Path | None = None, elf: Path | None = None, stall: int = 300,
-          stale_polls: bool = False, collect_sync: bool = False) -> list[str]:
+          stale_polls: bool = False, collect_sync: bool = False, save: bool = False,
+          resume: bool = False, plant: str | None = None) -> list[str]:
     script = milestone_script(milestone)
     frame = script["frame"]
     trace = trace or host_reference(milestone)
@@ -2253,9 +2641,39 @@ def check(milestone: str, timeout: int, amiga: Path | None, sabotage: str | None
     want = reference_services(trace)
     h.services = ServiceLog(h, want)
     h.stall = 20 if sabotage == "stall" else stall
+    # resume (tests/host_resume.py): from the milestone's save when nothing that ran
+    # before it changed, else from boot, saving at its point
+    h.fields = host_resume.fields(h.elf)
+    step = host_resume.point(script, own_keys(milestone))
+    plain = not (sabotage or stale or collect_sync)
+    saved = None
+    if (resume or plant) and plain and step is not None:
+        saved, why = load_save(milestone, trace)
+        if saved is not None:
+            refused = host_resume.refusals(saved["fingerprints"], host_resume.Image(h.elf, h.syms),
+                                           harness_hash()) + \
+                host_resume.field_refusals(saved["fields"], h.fields)
+            for call in saved["calls"] if not refused else ():
+                try:
+                    host_resume.resumed_return(h, call)
+                except ValueError as error:
+                    refused.append(f"open call: {error}")
+                    break
+            if refused:
+                saved, why = None, "; ".join(refused)
+        if saved is None:
+            if plant:
+                raise SystemExit(f"resume plant {plant}: no save to plant into: {why}")
+            print(f"resume: from boot: {why}")
+        else:
+            saved["plant"] = plant
+            h.resume = saved
+    if h.resume is None and (save or resume) and plain and step is not None:
+        script["save"] = step
+        h.record()
     t0 = time.monotonic()
     h.run(script, timeout)
-    print(f"host run: {time.monotonic() - t0:.0f} s")
+    print(f"host run: {time.monotonic() - t0:.0f} s{' (resumed)' if h.resumed else ''}")
     w = h.watch
     print(f"memory watch: {w.seen[0]} reads, {w.seen[1]} writes; {w.passed[0]} and {w.passed[1]} "
           f"passed to the Python hooks")
@@ -2317,9 +2735,10 @@ def check(milestone: str, timeout: int, amiga: Path | None, sabotage: str | None
                         f"{', ' + h.log[-1] if h.log else ''})")
     applied: list = []
     problems += compare_services(h.services, want if h.stopped_at == label else want[:len(h.services)],
-                                 applied=applied)
+                                 applied=applied, base=h.services.base)
+    masked_before = h.resume["applied"] if h.resumed else 0
     print(f"services: {len(h.services)} run, {len(want)} in the reference; "
-          f"{len(applied)} register differences masked (annotations/undefined-flags.csv)")
+          f"{masked_before + len(applied)} register differences masked (annotations/undefined-flags.csv)")
     if h.stopped_at == label:
         problems += written_files(h, milestone, trace)
     if h.stopped_at == label:
@@ -2340,6 +2759,21 @@ def check(milestone: str, timeout: int, amiga: Path | None, sabotage: str | None
                                                   for k in range(4) if (amiga / f"ems-page{k}.bin").exists()}),
                                       (amiga / "dac.bin").read_bytes() if frame else None,
                                       ref_regs, ref, snap, h, amiga_irq(amiga))
+    if h.saved is not None:     # the save counts only once its run has passed
+        if problems:
+            print("resume: save dropped (the run failed)")
+        else:
+            h.saved["reference"] = trace.name
+            h.saved["row"] = {r["name"]: r for r in csv.DictReader(TABLE.open())}[milestone]
+            path = save_path(milestone)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = path.with_suffix(f".{time.time_ns()}.tmp")
+            with gzip.open(tmp, "wb", compresslevel=3) as f:
+                pickle.dump(h.saved, f, protocol=pickle.HIGHEST_PROTOCOL)
+            tmp.rename(path)
+            print(f"resume: save kept ({path.relative_to(REPO)}, {path.stat().st_size} bytes)")
+    elif script.get("save") is not None and h.save_why:
+        print(f"resume: no save: {h.save_why}")
     return problems
 
 

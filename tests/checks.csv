@@ -112,6 +112,8 @@ host-m09-turn,2,@hostlock ref/dosbox/runs/host-*-m09-turn/trace/* ref/saves/m07-
 sab-host-m01-title,2,@hostlock ref/dosbox/runs/host-*-m01-title/trace/*,,
 sab-host-m05-level1,2,@hostlock ref/dosbox/runs/host-*-m05-level1/trace/*,,
 sab-host-m07-save,2,@hostlock ref/dosbox/runs/host-*-m07-save/trace/* ref/dosbox/runs/host-*-m07-save/c/UW/SAVE1/*,,
+resume-plants,2,@hostlock ref/dosbox/runs/host-*-m03-chargen/trace/*,,
+sab-resume,2,@hostlock ref/dosbox/runs/host-*-m03-chargen/trace/*,,
 unit-test_irq_footprint,1,tests/test_irq_footprint.py tests/irq_monitor.py @translator,,
 sab-irq,1,tests/test_irq_footprint.py tests/irq_monitor.py @translator,,
 sab-vga-rows,1,tests/test_vga_rows.py src/runtime/vga.c,,
