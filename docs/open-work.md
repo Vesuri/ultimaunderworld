@@ -78,6 +78,19 @@ checks are green for the current inputs.
      tables need a table-address column in `tables.csv` before they can seed the
      translation (DERIVED, the image and the m01-m42 snapshots). The same sweep reads the
      root's data at 5C0Fh, not `tools/indirect_review.py`'s DGROUP 1976h (unchecked);
+     the owner's live play (2026-12-05, Amiga image at `aa99c65`, `amiga/run.sh`) found two
+     more. Tab in the 3D view stopped with "dispatch: no translated entry at CS:IP 23e8
+     0e5b": UW.EXE+1CA9B (1BC4:0E5B, a `push bp` entry, translated but in no dispatch row),
+     reached through an indirect transfer no reference run took to it (DERIVED from the
+     load segment 0824h); a reference milestone pressing Tab in the view brings the target
+     into its site's rows (the site from that run's trace; possibly one of the sweep's
+     unrowed table entries above). Saving over an existing save answers "saving failed" in
+     the game, with no stop: m07 saves only to an empty slot, so the original's services
+     for an overwrite are not in the reference set; a reference milestone saving twice to
+     one slot shows which (INT 21h 39h on the existing directory, 3Ch over an existing
+     file, 41h, 43h) and what DOS answers, against `dos.c` (`make_dir` fails 5 on an
+     existing path, `create_file` fails 5 when `plat_create`'s `MODE_NEWFILE` open fails,
+     as it does on AmigaDOS while another handle holds the file; INFERRED, not reproduced);
   2. the release ([release](release.md), [whdload](whdload.md)): the owner's run of the alpha
      on the A1200; under WHDLoad a runtime stop does not return (MEASURED: the stop of a
      refused `SAVE0`, the program never back in the slave, every task waiting in the core
