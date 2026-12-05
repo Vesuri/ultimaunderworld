@@ -218,8 +218,9 @@ checks are green for the current inputs.
      the runtime's own, with no guest IRET frame built. About 1.5–2% (DERIVED).
   5. The translator tables and the short REP strings (items 1 and 6 below) over the
      generated code outside the fillers: WC2 measured −0.4% to −1.2% each there.
-  6. The fillers' natives tuned (their span loops 11.3% before they were whole), each against
-     its oracle test, after a new 68030 profile.
+  6. The fillers' natives rewritten as native code ("Natives that are transliterations"
+     below; their span loops 11.3% before they were whole), each against its oracle test,
+     after a new 68030 profile.
   7. Small items: the palette for changed entries only (item 5), the speech conversion
      (item 7), FM (1.1%).
 
@@ -320,6 +321,22 @@ checks are green for the current inputs.
   free-page counts differ (A4h against BCh: S9a raised `RT_EMS_PAGES` for UW's reference
   machine, the oracle still runs WC2's `memsize=4`; MEASURED 2026-12-04). The oracle's
   memory as UW's reference, then a `checks.csv` row and the Makefile's unit list.
+- **Natives that are transliterations** (the native-code rule, AGENTS.md; audit
+  2026-12-05, read from the source): `tex_fill`, `table_fill` and `shade_pass`
+  (`src/runtime/compute_*.s`) replicate the 8086 code. In the span loops the texture
+  coordinates stay 16-bit register pairs (BP:AX and DX in `tex_fill`, BP:DX in
+  `table_fill`, ADD then ADDX per texel) with DH and BL extracted a byte at a time, not
+  one 32-bit accumulator each. Per scanline the filler variables and edge sums are read
+  and written in guest RAM (word ADD/ADDX pairs), the steps go into the patched operands
+  and come back from them, and each CMP builds PF and AF though only the last one's flags
+  are read. `shade_pass` keeps each record in a stack frame of word temporaries and runs
+  its loops on BH:BL and DH:DL halves. `view_copy` conforms: a long copy with the byte
+  order turned at the guest-RAM boundary. Each was measured faster as a whole (the span
+  natives +2%, the fillers whole +7%, `view_copy` +25%; above), but the span loops were
+  never profiled against the generated code they replace (the meter's A/B was unusable),
+  and they are still 11.3% of the profile. Rewrite each as native code: working set in
+  registers, guest state written once at its exit. Keep its oracle test and plants, then
+  profile it against its parent on the turning bench (speed plan step 6).
 
 - **The route past m36** (owner decision: the reference set stops at m36 for now). The
   player loses hit points at every stage from m25 (34 at m24, 4 at m35) and meets a ranged

@@ -85,6 +85,17 @@ From Wing Commander 2 `bd4f356` (and SWOTL before it), unchanged:
   by guest address (`make lint`). A native replacement of a guest routine needs the
   owner's per-routine authorization and an `annotations/hle.csv` row with its reason and
   oracle.
+- A native routine is native 68k code (owner, AmigaXDev `1705608`, new-port-playbook §7
+  "x86 translated or recovered"). One that replicates 8086-isms is a transliteration:
+  working values squeezed through 16-bit registers or spilled to memory temporaries,
+  register-pair or segment:offset arithmetic, working data in the guest's byte order,
+  flags computed for no reader, string loops copied step by step. Hold the working set in
+  data and address registers at its natural width and native byte order, and convert at
+  the guest-RAM boundary only. The same holds for a routine recovered by hand into C or
+  assembly.
+- "It did not get faster, and we do not know why" is not a result. Profile a native
+  against the code it replaces on the same workload, name where the cycles go, then fix
+  it or record the measured cause.
 - Phase gates (`docs/phases.md`; the steps in `docs/port-plan.md`) are hard: no work of a
   phase is committed before the previous gate passes. A milestone counts only if its
   pixels come from generated code.
