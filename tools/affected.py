@@ -151,16 +151,17 @@ def plan() -> dict:
             out["run"][m] = "no baseline"
             continue
         base = json.loads(p.read_text())
-        rest = rest_digests(m)
-        diff = sorted(k for k in set(rest) | set(base["rest"]) if rest.get(k) != base["rest"].get(k))
-        if diff:
-            out["run"][m] = "changed: " + " ".join(diff[:6]) + (" ..." if len(diff) > 6 else "")
-            continue
+        # the labels first: their block differential runs whatever else changed
         if base["bodies"] not in base_cache:
             base_cache[base["bodies"]] = json.loads(gzip.decompress((STORE / base["bodies"]).read_bytes()))
         old = base_cache[base["bodies"]]
         changed = sorted(k for k in set(now) | set(old) if now.get(k) != old.get(k))
         changed_any.update(changed)
+        rest = rest_digests(m)
+        diff = sorted(k for k in set(rest) | set(base["rest"]) if rest.get(k) != base["rest"].get(k))
+        if diff:
+            out["run"][m] = "changed: " + " ".join(diff[:6]) + (" ..." if len(diff) > 6 else "")
+            continue
         ex = executed_in(host_trace(m))
         hit = [k for k in changed if ran(ex, k)]
         if hit:

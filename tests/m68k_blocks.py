@@ -959,6 +959,7 @@ def main(argv=None, on_batch=None) -> int:
         picks = [b for b in allb if any((b[0], o) in want for o in b[1])]
         if not picks:
             raise SystemExit(f"--only: no executed block holds {args.only}")
+        picks = part(picks)     # --shard K/N: this shard's share of them
         if len(want) == 1:
             mo, run0 = picks[0]
             lines, _ = p.module_text(mo)

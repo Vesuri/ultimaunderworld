@@ -8,7 +8,8 @@ in a scratch directory (make t-unit-test_affected).
   3. plant: a changed auxiliary label (same offset, R_xxxxx_suffix) counts as its label;
   4. control: a changed label no reference executed selects no milestone and is listed
      as unexecuted;
-  5. plant: a change outside the labels (the rest) runs the milestone whatever ran;
+  5. plant: a change outside the labels (the rest) runs the milestone whatever ran; with a
+     changed label too, that label still gets the block differential;
   6. plant: a milestone without a baseline runs;
   7. the label split reads the real build/gen when present: every module has labels.
 """
@@ -87,6 +88,11 @@ def main() -> int:
         rest["src/runtime/a.c"] = "2"
         p = A.plan()
         check("plant: changed rest runs every milestone", list(p["run"]) == ["m01", "m02"])
+        uw.write_text(base.replace("\tsubq.w #2,d4", "\tsubq.w #4,d4"))
+        p = A.plan()
+        check("plant: changed label and rest: every milestone, and the label's blocks",
+              list(p["run"]) == ["m01", "m02"] and p["blocks"] == ["UW.EXE+00011"])
+        uw.write_text(base)
         rest["src/runtime/a.c"] = "1"
 
         (store / "host-m01.json").unlink()
