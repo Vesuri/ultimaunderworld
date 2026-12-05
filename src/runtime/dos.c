@@ -207,11 +207,28 @@ static void path_of(uint32_t a, char *out, int size)
         }
     }
     int start = n;
+    /* DOS keeps 8.3 names: a component's name past 8 characters and its extension
+     * past 3 are dropped (the critter page loader opens CRIT\CRnnPAGE.Nnn$, which
+     * DOS opens as CRIT\CRnnPAGE.Nnn) */
+    int name = 0, ext = -1;
     for (uint8_t c; (c = rd8(a)) != 0 && n < size - 1; ++a) {
         if (c == '.' && (n == start || out[n - 1] == '/')) {
             rt_stop("path component . or ..", rd8(a + 1), 0);
         }
-        out[n++] = c == '\\' ? '/' : (c >= 'a' && c <= 'z') ? (char)(c - 32) : (char)c;
+        if (c == '\\' || c == '/') {
+            name = 0, ext = -1;
+            out[n++] = '/';
+            continue;
+        }
+        if (c == '.' && ext < 0) {
+            ext = 0;
+            out[n++] = '.';
+            continue;
+        }
+        if (ext >= 0 ? ext++ >= 3 : name++ >= 8) {
+            continue;
+        }
+        out[n++] = (c >= 'a' && c <= 'z') ? (char)(c - 32) : (char)c;
     }
     out[n] = 0;
 }
