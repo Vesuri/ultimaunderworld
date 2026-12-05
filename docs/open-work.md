@@ -153,6 +153,16 @@ checks are green for the current inputs.
   calls a frame, not a wait loop); on the turning bench against `ce7ba6f` 230–232 and
   231–232 frames against 228 and 229–230, about +1.2% (MEASURED 2026-12-05, ranges
   disjoint; DERIVED beforehand 1.5–2%).
+  The donors' translator tables and short REP strings are not taken: priced on m09's
+  meter (`tools/cost_meter.py`, 114.5M model cycles, the generated code and walk 36.3M of
+  them, 2026-12-06): R6's BP regions 49 components with a gain, 150,208 executed bytes
+  (about 0.05%, DERIVED from WC2's −0.65% for 6.05M bytes); R27's cold ranges 27 sites of
+  7,719 worth 168,283 cycles (0.15%, the tool's estimate; `outline_sites.py` needs the
+  meter's own image and stops at R32-fused sites, which WC2 `f0bcd9c` skips); PUSHF 18
+  executions (430 cycles; the proved pairs buy nothing here); R30 refused by
+  `putseg_repeat` under the EMS write bits (WC2 −0.06% to −0.09% there); REP MOVS and STOS
+  through the element body at CX ≤ 3 (WC2 `20179c2`) +14,537 cycles, +0.013% (MEASURED:
+  UW's REP counts are long). Each is under the turning bench's one frame (0.43%).
   The census (`tools/cost_meter.py m09-turn`, the lockstep check metered, then
   `tools/overhead_census.py`; DERIVED: the model's weights are still WC2's, S9f): m09's
   500 polls of the 3D view, 6.78M guest instructions, 122.1M model cycles; of the
@@ -180,7 +190,7 @@ checks are green for the current inputs.
   +00E45 4.2%, divisions and operand writes, the spans short); the row copy's cell walk
   +014EC 9.3% with `rt_vga_rows` 1.8% (its copy since gone, above); the retrace wait's port reads about 9%
   (`rt_port_in`, `port_in`, `rt_vga_in`, `plat_vga_status`; kept faithful, owner
-  2026-12-02); the EMS copies 5.9% (`copy`, item 2); `derive` 3.4%. The 3D view's copy to
+  2026-12-02); the EMS copies 5.9% (`copy`, item 1); `derive` 3.4%. The 3D view's copy to
   the shown page is a native too (`view_copy`, the row loop +01496..+014D8 of UW.EXE+0145D;
   the row declares its map-mask port, [native compute](native-compute.md#port-writes);
   `make t-view-copy`: equal to the original x86 with the oracle's VGA model on 6 recorded
@@ -237,20 +247,15 @@ checks are green for the current inputs.
   parent (the turning bench, `make perf-turn`, [perf method](perf-method.md): 3D frames in
   two 500-field turning windows, interleaved pairs, ranges disjoint) with its own oracle
   checks, and kept only if it wins:
-  3. The translator tables and the short REP strings (items 1 and 6 below) over the
-     generated code outside the fillers: WC2 measured −0.4% to −1.2% each there.
-  4. The fillers' natives rewritten as native code ("Natives that are transliterations"
+  3. The fillers' natives rewritten as native code ("Natives that are transliterations"
      below; their span loops 11.3% before they were whole), each against its oracle test,
      after a new 68030 profile.
-  5. Small items: the palette for changed entries only (item 5), the speech conversion
-     (item 7), FM (1.1%).
+  4. Small items: the palette for changed entries only (item 4), the speech conversion
+     (item 5), FM (1.1%).
 
   From the donors' newer work ([upstream](upstream.md#the-donors-after-their-pins-read-2026-12-01)),
   each priced on UW's own profile before it is taken:
-  1. the per-game translator tables UW has empty (R6 BP regions, R27 cold ranges, R30
-     segment loads, proved PUSHF/POPF pairs; WC2 −0.6% to −1.2% each there, MEASURED
-     there), with WC2's branch sizing from the sync image that R6's copies need;
-  2. the EMS page copies (75 MB to m09, two 16 KiB copies per INT 67h map, 2,530 maps;
+  1. the EMS page copies (75 MB to m09, two 16 KiB copies per INT 67h map, 2,530 maps;
      `copy` and `rt_ems_segments` 1.7% of the 68040 turning profile): WC2's copy-free
      EMS (E1–E6 from X-Wing `5f720a2`, D17 there) guards DS accesses in listed code, and
      UW reads the frame through DS in the scaler's texel loop (UW.EXE+01134's `xlat`,
@@ -265,9 +270,9 @@ checks are green for the current inputs.
      the rest 3.7 MB. A native of +3A47E's copy reading the store page would remove at
      most about a sixth of them (DERIVED: 1.6-3% of the 68030 time); the whole 9.5% needs
      the copy-free model;
-  3. the changed-block present and c2p (WC2 D19): an owner decision; little for the 3D view,
+  2. the changed-block present and c2p (WC2 D19): an owner decision; little for the 3D view,
      more for panels, menus and still frames.
-  4. The 3D view reaches the c2p through one chunky copy: the game's own view buffer
+  3. The 3D view reaches the c2p through one chunky copy: the game's own view buffer
      (segment 48D9h, row y at SS:[95Eh + 2y], stride 174; both fillers store there through
      ES, the shading pass rewrites it through DS = SS:[95Ah], MEASURED 2026-12-02) to VGA
      memory by the `view_copy` native, which keeps the planes as the original leaves them
@@ -284,19 +289,14 @@ checks are green for the current inputs.
      with the copy and c5_bm, 12.37 ms with the copy and the unmodified 030 kernel, and
      11.47 ms with `c2p_vga_030`. Comanche's planar c2p (`3fdc048`) does not apply: UW's
      planes are already chunky.
-  5. The 3DAh reads are the palette setter's retrace wait: UW.EXE+1EC9B polls bit 3 at
+  4. The 3DAh reads are the palette setter's retrace wait: UW.EXE+1EC9B polls bit 3 at
      +1ECA3 until the vertical retrace, then writes DAC entries (3C8h/3C9h; m09's
      reference: 2,975,401 reads there, 359 of them in the retrace, MEASURED), pacing
      rather than work; on the Amiga the status follows the beam (`plat_vga_status`). The
      palette rebuilt at presents follows those DAC writes: whether they change entries
      each frame (cycling) or rewrite unchanged ones, and X-Wing's copper palette rebuilt
      for changed entries only (`palette_copper.c`, committed there in `54e312b`).
-  6. Short REP strings through the element body (Wing Commander 2 `20179c2`, from X-Wing
-     `b44568b`): a REP MOVS or STOS with CX at most `REP_SHORT` (3) branches to the
-     element body instead of paying the fast path's fixed cost; −0.42% and −0.59% model
-     cycles at WC2's m4 and m5f (MEASURED there). UW's `lower.string_fast` has no such
-     branch. To price from UW's own counts first (`tools/host_census.py m09-turn --strops`).
-  7. Speech blocks converted a long at a time into a Chip cache (X-Wing `29a94dc`): UW's
+  5. Speech blocks converted a long at a time into a Chip cache (X-Wing `29a94dc`): UW's
      `amiga_audio_sb_block` (`Audio.cpp`) converts each block a byte at a time into one of
      two Chip buffers. There, a 24,519-byte block went from 17.8 ms to 6.7 ms on the
      68030 model (MEASURED there; a hit not measured, since no window starts a block
@@ -334,7 +334,7 @@ checks are green for the current inputs.
   never profiled against the generated code they replace (the meter's A/B was unusable),
   and they are still 11.3% of the profile. Rewrite each as native code: working set in
   registers, guest state written once at its exit. Keep its oracle test and plants, then
-  profile it against its parent on the turning bench (speed plan step 4).
+  profile it against its parent on the turning bench (speed plan step 3).
 
 - **The route past m36** (owner decision: the reference set stops at m36 for now). The
   player loses hit points at every stage from m25 (34 at m24, 4 at m35) and meets a ranged

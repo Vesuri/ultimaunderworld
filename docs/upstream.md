@@ -259,8 +259,8 @@ taken:
 |---|---|---|---|
 | WC2 | `0c14ffa`, `50c3efc` | changed-block present and c2p: only 32-pixel blocks that differ from what was converted (D19 there) | Speed; an owner decision |
 | WC2, X-Wing | `5c53baf`–`3e11d08` (E1–E6), `5f720a2`, `4c50051`, `b9ebd7b` | copy-free EMS: listed code guards its DS accesses, interrupts leave the frame pages as found, the guard in asm from a table with a one-entry cache (D17 there) | not taken for now: UW reads the frame through DS in the scaler's texel loop (UW.EXE+01134's `xlat`, 1,237,094 frame reads to m09, MEASURED), where a guard per access would likely cost more than the copies (INFERRED, not priced); UW has no ES guard left to speed up |
-| WC2 | `9ce0b68`, `f0bcd9c`, `9501635`, `9d9255c`, `ca08de7` | the per-game tables UW has empty: R6 BP regions, R27 outlined cold ranges, R30 segment loads, proved PUSHF/POPF pairs | Speed |
-| WC2 | `6497051`, `f5bdac2` | unsized branches take the sync image's sizes (vasm ran out of passes with R6's copies); `gen.pad` widens out-of-range branches | with R6 |
+| WC2 | `9ce0b68`, `f0bcd9c`, `9501635`, `9d9255c`, `ca08de7` | the per-game tables UW has empty: R6 BP regions, R27 outlined cold ranges, R30 segment loads, proved PUSHF/POPF pairs | not taken: priced on m09 (2026-12-06; R6 about 0.05%, R27 0.15%, PUSHF 18 executions, R30 refused under the EMS write bits; Speed) |
+| WC2 | `6497051`, `f5bdac2` | unsized branches take the sync image's sizes (vasm ran out of passes with R6's copies); `gen.pad` widens out-of-range branches | not taken, with R6 |
 | X-Wing | `32a6fa8` | `tools/overhead_census.py`: the generated code's cycles by emitted shape | Speed, the 68040 profile |
 | WC2 | `c7e5848` | the profile charges the DS guard's and divide check's resumes inside their instruction | with copy-free EMS (UW emits no divide-check stubs) |
 | X-Wing | `fd67728`, `eca6ec0`, `28c2e4c` | video stores through DS and SS unchecked outside listed code; ES checks behind the EMS guard (owner decisions there) | not taken: UW has no ES guard to put them behind, and its video checks are 0.2% of the generated cycles (DERIVED, m09) |
@@ -273,7 +273,7 @@ taken:
 | WC2 | `d7904b6`, X-Wing `506a018` | the EMS guard's inline hit; the ES guard's cache hit | measured dead ends there |
 | WC2, X-Wing | `3d6f0dc`, `baea334`, `d4c6f34` | speech on Paula, a block from the EMS frame | taken (S11e) |
 | WC2 | `ed84ff7`, `8d76536`, `26a9d95`, `6f7d43e` | FM effects captured, prerendered at sound init and played (D13 there) | S11d, an owner decision |
-| X-Wing | `54e312b` (`palette_copper.c`, `test_palette_copper.py`) | the copper palette rebuilt for changed entries only (there: the palette 3.4% to 0.54%, MEASURED there); the C2P runs with a chunky modulo | Speed items 4 and 5 |
+| X-Wing | `54e312b` (`palette_copper.c`, `test_palette_copper.py`) | the copper palette rebuilt for changed entries only (there: the palette 3.4% to 0.54%, MEASURED there); the C2P runs with a chunky modulo | Speed items 3 and 4 |
 
 ## The donors after their pins (read 2026-12-02)
 
@@ -281,17 +281,17 @@ X-Wing after `845f18a` to `37b2b71` (28 commits), Wing Commander 2 after `c852b5
 `873977c` (18) and Comanche to `3fdc048` (73, read for the first time; its 386
 translator and runtime are its own, so only its methods and platform fixes carry over).
 Uncommitted work in the donors is not read. Queued in [open work](open-work.md) (donor
-fixes, Speed items 4, 6 and 7, the red check, S10):
+fixes, Speed items 3 and 5, the red check, S10):
 
 | Donor | Commit | What | Here |
 |---|---|---|---|
 | X-Wing | `022ec55` | the I/O window presents the pending DAC and rows before Exec takes the vectors | taken (Local changes) |
 | X-Wing | `bc68576` | IRQ 7 counts the block ends owed, not one flag | taken (Local changes) |
 | X-Wing | `d563ed0` | the WHDLoad test's MMU setups on the native FS-UAE (AmigaXDev `c93726b` retired `FSUAE_MMU`) | taken (Local changes) |
-| X-Wing, WC2 | `9d3b303`, `8331aad` | the c2p reads the guest's VGA window (`c2p_vga_030.s`), its bench committed; WC2 masks the pointer into VGA memory for the conversion | Speed item 4 |
-| Comanche | `3fdc048`, `0e09e88`, `662aaf1` | a planar c2p slower there; the planes to chunky by longs; unchanged rows not converted | not taken: UW's planes are chunky already and it presents the changed groups only; `3fdc048` noted under Speed item 4 |
-| WC2 | `20179c2` | short REP MOVS and STOS through the element body | Speed item 6 |
-| X-Wing | `29a94dc`, `c79b14a` | speech blocks in a Chip cache, converted a long at a time | Speed item 7 |
+| X-Wing, WC2 | `9d3b303`, `8331aad` | the c2p reads the guest's VGA window (`c2p_vga_030.s`), its bench committed; WC2 masks the pointer into VGA memory for the conversion | Speed item 3 |
+| Comanche | `3fdc048`, `0e09e88`, `662aaf1` | a planar c2p slower there; the planes to chunky by longs; unchanged rows not converted | not taken: UW's planes are chunky already and it presents the changed groups only; `3fdc048` noted under Speed item 3 |
+| WC2 | `20179c2` | short REP MOVS and STOS through the element body | not taken: on m09 +0.013% model cycles (MEASURED 2026-12-06; Speed) |
+| X-Wing | `29a94dc`, `c79b14a` | speech blocks in a Chip cache, converted a long at a time | Speed item 5 |
 | Comanche | `1e1ed36` | the smoke passes on a shown frame equal to the reference's | the red check |
 | X-Wing | `badc082` | the host resume keeps the Sound Blaster replay's state in the save | S10, with the resume checks |
 | X-Wing | `3fdcdc7` | the replay image builds under the Sound Blaster driver; its replay records no DSP reads | not needed: UW's replay answers DSP status reads from the reference (`replay_dsp_status`) |
