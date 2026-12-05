@@ -264,7 +264,24 @@ diffs directly); relocated words in instructions are emitted as
     (`putseg`; its window may meet the frame E0000h-EFFFFh), a service's return and
     an interrupt's (`rt_ems_segments`) copy in the pages the three windows meet, and
     a map copies in at once a page one of them addresses;
-  - the runtime's accessors copy in (`runtime.h` `rt_frame`: DOS reads into the frame).
+  - the runtime's accessors copy in (`runtime.h` `rt_frame`: DOS reads into the frame);
+  - UW: a map writes a live page back only if it may have been written since its
+    copy-in (`ems.c` `rt_ems_dirty`). Generated stores are not seen, so a page counts
+    as written while a segment register with its write bit (`rt_ems_w`: DS 1, SS 2,
+    ES 4) meets it. Each load's bit is static (`emit.seg_liveness`, backward over the
+    program: a store through the register before its next load sets it) and reaches
+    the runtime by the load's entry (`rt_ems_ds_w` or `_r`). A load in
+    `annotations/ems-deferred.csv` takes its bit without its routine's returns (the
+    union of every caller's set it for all: +06F38 loads the segment its caller passed),
+    and the return sites it reaches where a store may follow re-check the register
+    (`cmp.w #$d001,G_DS(a6)`, `rt_ems_ds_w`; 980 sites, none with flags in the CCR).
+    The runtime's stores report themselves (`rt_ems_wrote`), a service that changes a
+    register sets its bit, a guest handler's return restores the bits of the values it
+    restores (`rt_ems_back`), and the span fillers' table loads are read only
+    (`rt_ems_seg_read`). The sync image checks each skipped write-back: the frame page
+    equals its store page, else a loud stop; the host plants `ems-written`, `ems-load`
+    and `ems-wrote` (m01-title) and the lowering plants on the load entries and the
+    re-check are its controls.
   WC2 guarded every ES access instead (`cmp.w #$d001,G_ES(a6)`, out of line to
   `rt_ems_es`, which ran an access on its store page without a copy), because WC2
   reaches the frame through ES. UW reaches it through DS: over m09's lockstep run

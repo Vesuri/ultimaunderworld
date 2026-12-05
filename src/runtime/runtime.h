@@ -51,16 +51,26 @@ static inline uint32_t lin(uint16_t seg, uint16_t off) { return ((uint32_t)seg <
  * cell caches. smc_lo..smc_hi: the generated program's bounds, linear. */
 extern const uint32_t smc_lo, smc_hi;
 void smc_expose(void);
-static inline void rt_wrote(uint32_t a, uint32_t n)
+static inline void rt_wrote_code(uint32_t a, uint32_t n)
 {
     if (n && a <= smc_hi && a + n - 1 >= smc_lo) {
         smc_expose();
+    }
+}
+/* UW: a runtime store into the EMS frame marks its pages written (ems.c). */
+void rt_ems_wrote(uint32_t a, uint32_t n);
+static inline void rt_wrote(uint32_t a, uint32_t n)
+{
+    rt_wrote_code(a, n);
+    if (n && a <= 0xeffffu && a + n > 0xe0000u) {
+        rt_ems_wrote(a, n);
     }
 }
 /* EMS frame pages are copied in on first access (ems.c): every runtime access
  * that meets the frame reports itself first. */
 void rt_ems_touch(uint32_t a, uint32_t n);
 void rt_ems_segments(void);
+void rt_ems_service(uint16_t ds, uint16_t ss, uint16_t es);
 void rt_ems_sync(void);
 extern uint16_t rt_ems_mapped[4];
 extern uint8_t rt_ems_live[4];

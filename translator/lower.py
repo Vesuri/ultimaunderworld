@@ -43,6 +43,8 @@ HALF = {"al": ("ax", 0), "cl": ("cx", 0), "dl": ("dx", 0), "bl": ("bx", 0),
 MIRROR = frozenset({"sp", "bp"})   # held as offset ^ 7FFFh (D1)
 SEGBASE = {"es": "a1", "ss": "a2", "ds": "a3"}
 SEGSLOT = {"es": "G_ES", "ss": "G_SS", "ds": "G_DS"}
+# EMS model: a segment register's write bit (rt_ems_w, ems.c), in state-block order
+SEGBIT = {"ds": 1, "ss": 2, "es": 4}
 SZ = {8: "b", 16: "w"}
 CCR_BIT = {"CF": 1, "OF": 2, "ZF": 4, "SF": 8}
 CC68 = {"o": "vs", "no": "vc", "b": "cs", "ae": "cc", "e": "eq", "ne": "ne", "be": "ls",
@@ -136,6 +138,10 @@ class Ctx:
     vram: bool = False                        # graphics driver: stores to A000h mark rows (D9)
     ega: bool = False                         # UW: a video memory site (vga-sites.csv): ES/DS operands may be VGA memory
     ems: bool = False                         # EMS model: ES, DS and SS loads checked
+    ems_w: int = 7                            # UW: SEGBIT of the registers a store may go through
+                                              # before their next load (emit.seg_liveness)
+    ems_recheck: int = 0                      # UW: SEGBIT re-checked at this return site: a load
+                                              # whose bit left out its routine's returns reaches it
     driver_call: bool = False                 # D9: PLINK thunk jump or far call into the graphics driver
     ret_mismatch: str = "rt_ret_mismatch"     # a return check's mismatch branch (emit.py: local)
     far_ret_mismatch: str = "rt_ret_far_mismatch"
@@ -391,17 +397,39 @@ class Lowering:
             self.stats["segment check (cell cache)"] += 1
         if self.c.ems:
             # EMS model: segment accesses are not guarded, so a load whose
-            # window may meet the frame has its pages copied in (rt_ems_seg)
+            # window may meet the frame has its pages copied in; UW: the entry
+            # says whether a store may go through the register before its next
+            # load (rt_ems_ds_w) or none can (rt_ems_ds_r), so the frame pages
+            # it meets are written back at a map only when written (ems.c)
             k = sum(1 for x in self.cold if x.startswith(f"{self.c.label}_es"))
             cold, back = f"{self.c.label}_es{k}", f"{self.c.label}_et{k}"
             self.e(f"cmp.w #$d001,{src}")
             self.e(f"bcc {cold}")
             self.at(back)
-            self.cold += [f"{cold}:", "\tjsr rt_ems_seg", f"\tbra {back}"]
+            entry = f"rt_ems_{s}_{'w' if self.c.ems_w & SEGBIT[s] else 'r'}"
+            self.cold += [f"{cold}:", f"\tjsr {entry}", f"\tbra {back}"]
             self.stats["EMS segment check"] += 1
         self.e(f"lsl.l #4,{src}")
         self.e(f"lea -$7fff(a6),{SEGBASE[s]}")
         self.e(f"suba.l {src},{SEGBASE[s]}")
+
+    def ems_recheck(self) -> None:
+        """UW (emit.seg_liveness): at a return site, each register in ems_recheck
+        that meets the frame (D001h or above) gets its write bit, as its load's
+        rt_ems_ds_w gives it (the load's own bit left its routine's returns out).
+        A return site is a leader: no flag in the CCR (else a loud error)."""
+        if self.c.ccr_in or self.c.x_in:
+            raise LowerError(f"{self.c.label}: EMS return-site re-check with flags in the CCR")
+        for s in ("ds", "ss", "es"):
+            if not self.c.ems_recheck & SEGBIT[s]:
+                continue
+            k = sum(1 for x in self.cold if x.startswith(f"{self.c.label}_ec"))
+            cold, back = f"{self.c.label}_ec{k}", f"{self.c.label}_ed{k}"
+            self.e(f"cmp.w #$d001,{SEGSLOT[s]}(a6)")
+            self.e(f"bcc {cold}")
+            self.at(back)
+            self.cold += [f"{cold}:", f"\tjsr rt_ems_{s}_w", f"\tbra {back}"]
+            self.stats["EMS return-site check"] += 1
 
     def putseg_repeat(self, s: str, src: str, clean: bool, value: str | None = None) -> None:
         """R30 (annotations/seg-repeat.csv): a load of the value the segment holds
@@ -409,6 +437,9 @@ class Lowering:
         compare first; the store, the cell-cache check and the base go out of
         line. `value`: a guest register holding the new value, copied into `src`
         there."""
+        if self.c.ems:
+            # the equal branch skips the load: a write bit would stay the last load's
+            raise LowerError(f"{self.c.label}: seg-repeat.csv with the EMS model's write bits")
         k = sum(1 for x in self.cold if x.startswith(f"{self.c.label}_gx"))
         cold, back = f"{self.c.label}_gx{k}", f"{self.c.label}_gr{k}"
         self.e(f"cmp.w {SEGSLOT[s]}(a6),{value or src}")
@@ -575,6 +606,8 @@ class Lowering:
             self.check_reloc({i.size - 2})
         elif op not in ("mov", "push", "callf", "jmpf"):
             self.check_reloc(set())
+        if self.c.ems_recheck:
+            self.ems_recheck()
         if self.c.vram and op not in STRING_OPS:
             for m in mem_dests(i):
                 self.vram_mark(m)

@@ -18,7 +18,17 @@
  * the other): the game's only map site slides a 4-page window, which aliases
  * one page only until the next call. Handles take store pages as DOSBox-X's
  * MEM_AllocatePages does, so after a release a handle's pages can be split
- * across free runs; a release leaves the frame mapped (tests/test_ems.py). */
+ * across free runs; a release leaves the frame mapped (tests/test_ems.py).
+ *
+ * UW (S13): a map writes a live page back only if it was written since it was
+ * copied in (rt_ems_dirty). The runtime's stores report themselves (rt_wrote,
+ * runtime.h); generated stores are not seen, so a page counts as written while
+ * a segment register whose write bit is set (rt_ems_w, SEGBIT: DS 1, SS 2, ES 4)
+ * meets it. A load sets the bit when a store may go through the register before
+ * its next load (translator/emit.py seg_liveness; rt_ems_ds_w, rt_ems_ds_r);
+ * a service that changes a register sets it; a guest handler's return restores
+ * the bits of the values it restores (rt_ems_back). The sync image checks each
+ * write-back it skips: the frame page must equal its store page. */
 #if RT_EMS_PAGES > 256
 #error "store page numbers are bytes"
 #endif
@@ -30,6 +40,9 @@ uint16_t rt_ems_mapped[EMS_PHYS];     /* store page + 1, 0: none */
 uint8_t rt_ems_live[EMS_PHYS];        /* the frame page holds the mapped page's bytes */
 #define mapped rt_ems_mapped
 #define live rt_ems_live
+uint8_t rt_ems_w = 7;                 /* SEGBIT: a store may go through it (all, until a load says) */
+uint8_t rt_ems_dirty[EMS_PHYS];       /* the live frame page may differ from its store */
+#define dirty rt_ems_dirty
 /* AH=47h/48h: a handle's saved frame mappings (DOSBox-X EMM_SavePageMap) */
 static uint16_t saved_map[EMS_HANDLES][EMS_PHYS];
 static uint8_t saved[EMS_HANDLES];
@@ -109,21 +122,58 @@ static uint8_t map(uint8_t phys, uint16_t page, uint16_t handle)
     return map_slot(phys, page == 0xffff ? 0 : page_of[handle][page] + 1);
 }
 
+static int addresses(uint16_t seg, uint8_t phys)
+{
+    uint32_t first = lin(EMS_FRAME, 0) + phys * RT_EMS_PAGE;
+    return lin(seg, 0) <= first + RT_EMS_PAGE - 1 && first <= lin(seg, 0xffff);
+}
+
+/* Generated stores may reach frame page k: a register with its write bit meets
+ * it. Separate and not inlined: host_run.py's sabotage "ems-written" answers 0. */
+static int __attribute__((noinline)) written(uint8_t k)
+{
+    return ((rt_ems_w & 1) && addresses(G_DS, k)) || ((rt_ems_w & 2) && addresses(G_SS, k)) ||
+           ((rt_ems_w & 4) && addresses(G_ES, k));
+}
+
+/* Every live page a register with its write bit meets counts as written. */
+static void mark(void)
+{
+    for (uint8_t k = 0; k < EMS_PHYS; ++k) {
+        if (live[k] && written(k)) {
+            dirty[k] = 1;
+        }
+    }
+}
+
 /* The frame page shows its mapped page's bytes from now on. */
 static void expose(uint8_t phys)
 {
     if (live[phys] || !mapped[phys]) {
         return;
     }
-    rt_wrote(lin(EMS_FRAME, 0) + phys * RT_EMS_PAGE, RT_EMS_PAGE);
+    rt_wrote_code(lin(EMS_FRAME, 0) + phys * RT_EMS_PAGE, RT_EMS_PAGE);
     copy(frame_page(phys), store(mapped[phys]));
     live[phys] = 1;
+    dirty[phys] = (uint8_t)written(phys);
 }
 
-static int addresses(uint16_t seg, uint8_t phys)
+/* Frame page k's bytes into its slot's store, if they may differ from it. */
+static void write_back(uint8_t k, uint16_t slot)
 {
-    uint32_t first = lin(EMS_FRAME, 0) + phys * RT_EMS_PAGE;
-    return lin(seg, 0) <= first + RT_EMS_PAGE - 1 && first <= lin(seg, 0xffff);
+    if (dirty[k]) {
+        copy(store(slot), frame_page(k));
+        dirty[k] = 0;
+        return;
+    }
+#ifdef UW_SYNC
+    const uint8_t *f = frame_page(k), *t = store(slot);
+    for (uint32_t n = 0; n < RT_EMS_PAGE; ++n) {
+        if (f[n] != t[n]) {
+            rt_stop("EMS write-back skipped for a written page", k, RT_EMS_PAGE - 1 - n);
+        }
+    }
+#endif
 }
 
 /* Frame page phys shows store slot (0: unmapped). */
@@ -147,17 +197,18 @@ static uint8_t map_slot(uint8_t phys, uint16_t slot)
             expose(phys);
         }
         if (live[phys]) {
-            copy(store(mapped[phys]), frame_page(phys));
+            write_back(phys, mapped[phys]);
         }
         mapped[phys] = 0;
     }
     live[phys] = 0;
+    dirty[phys] = 0;
     if (!slot) {
         return 0;
     }
     for (int k = 0; k < EMS_PHYS; ++k) {
         if (mapped[k] == slot && live[k]) {
-            copy(store(slot), frame_page(k));   /* an alias's writes reach the new mapping */
+            write_back((uint8_t)k, slot);   /* an alias's writes reach the new mapping */
         }
     }
     mapped[phys] = slot;
@@ -167,6 +218,7 @@ static uint8_t map_slot(uint8_t phys, uint16_t slot)
             expose((uint8_t)k);
         }
     }
+    mark();
     return 0;
 }
 
@@ -184,8 +236,19 @@ void rt_ems_touch(uint32_t a, uint32_t n)
     }
 }
 
+/* The runtime stored into guest a..a+n-1, which meets the frame (rt_wrote). */
+void rt_ems_wrote(uint32_t a, uint32_t n)
+{
+    uint32_t first = lin(EMS_FRAME, 0), last = first + EMS_PHYS * RT_EMS_PAGE - 1;
+    uint32_t lo = a < first ? first : a, hi = a + n - 1 > last ? last : a + n - 1;
+    for (uint32_t p = (lo - first) / RT_EMS_PAGE; p <= (hi - first) / RT_EMS_PAGE; ++p) {
+        dirty[p] = 1;
+    }
+}
+
 /* ES, DS or SS may address the frame (a load of D001h or above, a service, an
- * interrupt's return): their pages are live while they do. */
+ * interrupt's return): their pages are live while they do, and written while a
+ * register with its write bit meets them. */
 void rt_ems_segments(void)
 {
     for (uint8_t k = 0; k < EMS_PHYS; ++k) {
@@ -193,6 +256,55 @@ void rt_ems_segments(void)
             expose(k);
         }
     }
+    mark();
+}
+
+/* A native's load (rt_entry.s rt_ems_seg, the compute rows): it may store
+ * through the register it set, so every register counts as written here. */
+void rt_ems_native(void)
+{
+    uint8_t w = rt_ems_w;
+    rt_ems_w = 7;
+    rt_ems_segments();
+    rt_ems_w = w;
+}
+
+/* A native's load of DS for reads only (rt_entry.s rt_ems_seg_read, the span
+ * fillers' table): DS's bit clear for it, the bits unchanged. A native row's
+ * body ends no bit (emit.py seg_liveness), so the outer DS keeps its own. */
+void rt_ems_native_read(void)
+{
+    uint8_t w = rt_ems_w;
+    rt_ems_w &= (uint8_t)~1;
+    rt_ems_segments();
+    rt_ems_w = w;
+}
+
+/* A service may have changed ES, DS or SS (the values before it): a changed
+ * register's bit is set, then its pages are live (rt_ems_segments). */
+void rt_ems_service(uint16_t ds, uint16_t ss, uint16_t es)
+{
+    rt_ems_w |= (uint8_t)((G_DS != ds) | (G_SS != ss) << 1 | (G_ES != es) << 2);
+    rt_ems_segments();
+}
+
+/* Back from a guest handler or far call (rt_entry.s deliver_guest, deliver_int):
+ * a register holding the value it held before keeps the bit it had then (the
+ * code after the interrupt or call is covered by its load's bit); a changed one,
+ * or any when the return went elsewhere (`elsewhere`), is set. */
+struct ems_saved {
+    uint8_t w, pad;
+    uint16_t es, ds, ss;
+};
+
+void rt_ems_back(const struct ems_saved *s, uint32_t elsewhere)
+{
+    uint8_t w = rt_ems_w;
+    w = (uint8_t)((w & ~1) | (G_DS == s->ds && !elsewhere ? s->w & 1 : 1));
+    w = (uint8_t)((w & ~2) | (G_SS == s->ss && !elsewhere ? s->w & 2 : 2));
+    w = (uint8_t)((w & ~4) | (G_ES == s->es && !elsewhere ? s->w & 4 : 4));
+    rt_ems_w = w;
+    mark();
 }
 
 /* Every frame page shows its mapped page (a capture). */

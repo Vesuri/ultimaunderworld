@@ -31,7 +31,7 @@
 ; limit (the generated load's check); ES in the EMS frame (D001h or above); ES's 64 KiB meeting the variables, the patched
 ; operands or SS:[7D4h]; and at its first scanline what it does not handle: a divide
 ; error (a difference of 8000h over CX FFFFh) or a span past ES's 64 KiB end. With the
-; texture at D001h or above, rt_ems_seg runs once for it, as the generated load's check
+; texture at D001h or above, rt_ems_seg_read runs once for it, as the generated load's check
 ; does, before its first byte is read.
 ;
 ; In the sync image (UW_SYNC) one scanline a call, then the loop head's resume: the row keeps
@@ -45,7 +45,7 @@
 	include	"equates.i"
 
 	xdef	rt_hle_tex_fill
-	xref	rt_ems_seg,smc_seg_limit
+	xref	rt_ems_seg_read,smc_seg_limit
 
 	section	.text,code
 
@@ -74,7 +74,7 @@ F_CS	equ	0			; CS's byte IP at F_CS - IP
 F_TEX	equ	4			; the texture's base
 F_TSEG	equ	8
 F_DONE	equ	10			; a scanline stored
-F_EMS	equ	11			; rt_ems_seg run
+F_EMS	equ	11			; rt_ems_seg_read run
 F_SIZE	equ	12
 
 ; the six edge sums: [lo] += CS:lo_ip; [hi] += CS:hi_ip + carry (a0 CS's base)
@@ -245,7 +245,7 @@ tf_go1:	st	(F_DONE,sp)
 	st	(F_EMS,sp)
 	move.w	G_DS(a6),-(sp)
 	move.w	(F_TSEG+2,sp),G_DS(a6)
-	jsr	rt_ems_seg		; the texture's frame pages, as its load copies them in
+	jsr	rt_ems_seg_read		; the texture's frame pages, as its load copies them in (read only)
 	move.w	(sp)+,G_DS(a6)
 .ems:	movea.l	(F_CS,sp),a0
 	movem.l	d4/a2-a3,-(sp)

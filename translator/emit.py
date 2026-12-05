@@ -38,10 +38,10 @@ import re
 from collections import Counter
 from pathlib import Path
 
-from . import cfg, compute, image, region, smc
+from . import cfg, compute, image, region, sem, smc
 from .decode import Far, Imm, Mem, Rel, RtImm, decode
 from .flags import ALL, plan, transfer
-from .lower import GREG, LOADSEG, MIRROR, Ctx, LowerError, hx
+from .lower import GREG, LOADSEG, MIRROR, SEGBIT, Ctx, LowerError, hx
 
 M = image.M
 TAG = {"UW.EXE": "R", "SBFM.ADV": "SB", "SBDIG.ADV": "SD"}
@@ -53,7 +53,8 @@ RET, UNKNOWN, SMC = "ret", "unknown", "smc"
 TERMINAL = {"jmp", "jmpf", "ret", "retf", "iret", "hlt"}
 RUNTIME = ("rt_int", "rt_irq", "rt_fault", "rt_halt", "rt_trap", "rt_in8", "rt_in16", "rt_out8", "rt_out16",
            "rt_ret_mismatch", "rt_ret_far_mismatch", "rt_dispatch_near", "rt_dispatch_far", "rt_stop_unknown",
-           "rt_vram_mark", "rt_vdrv_depth", "rt_vdrv_return", "rt_irq_pending", "rt_ems_seg",
+           "rt_vram_mark", "rt_vdrv_depth", "rt_vdrv_return", "rt_irq_pending",
+           "rt_ems_ds_r", "rt_ems_ds_w", "rt_ems_es_r", "rt_ems_es_w", "rt_ems_ss_r", "rt_ems_ss_w",
            "rt_irq_hold", "rt_ega_read8", "rt_ega_read16", "rt_ega_write8", "rt_ega_write16", "rt_ega_string",
            "rt_vga_plane1", "rt_vga_blocks", "rt_vga_dirty")
 # G3 native replacements (annotations/hle.csv): runtime service rt_hle_<service>
@@ -721,6 +722,7 @@ class Program:
                 self.compute_resumes[n] = [*row.returns, *row.loops]
         self.loop_heads = set(self.sync)
         self.liveness()
+        self.seg_liveness()
         self.leaders = self.find_leaders()
         for mod, off in self.diagnostic_hooks:
             if mod not in self.units or off not in self.units[mod].insns:
@@ -1056,6 +1058,130 @@ class Program:
                     self.live_in[n] = new
                     changed = True
 
+    def seg_liveness(self) -> None:
+        """UW (S13, EMS write-backs): the segment registers (SEGBIT) a store may go
+        through before their next load, after each instruction (seg_w). Backward
+        over the program: a store through a register (sem.lift's store ops) makes
+        it live, a load of it (a put) ends it. A return continues at its return
+        sites, an unknown transfer at every entry, a cell walk or a guarded form
+        with every register live. IRET ends it: it returns into the runtime,
+        which restores the bits with the interrupted values (rt_entry.s
+        deliver_guest). Nothing in a native row's body ends it: a native keeps
+        the outer registers across the loads it stands for. The lowering passes
+        each load's bit to the runtime (lower.py putseg, rt_ems_ds_w/_r).
+        A load in annotations/ems-deferred.csv takes its bit without its
+        routine's returns (the pass without the RET edges): what runs after a
+        return is the caller's, and the union of every caller's would set it for
+        all (+06F38's `mov ds,dx; ret` loads the segment its caller passed; some
+        callers store through a DGROUP DS after it). Each return site such a load
+        reaches before its next load re-checks the register there when a store
+        may follow before a return, and passes it on to the next return's sites
+        when the register is live only through them (seg_recheck: lower.py ems_recheck, rt_ems_ds_w when it
+        meets the frame). Only the rows: every load deferred puts the compare on
+        12087 return sites."""
+        every = 7
+        effect = {}
+        for n in self.succ:
+            i = self.node_insn(n)
+            try:
+                ops = sem.lift(i)
+            except Exception:               # nothing known: every store, no load
+                effect[n] = (every, 0)
+                continue
+            got, stores, puts = {}, 0, 0
+            for o in ops:
+                if o.op == "get" and o.args[0] in SEGBIT:
+                    got[o.dst] = SEGBIT[o.args[0]]
+                elif o.op == "get" and o.args[0] == "cs":
+                    got[o.dst] = 0          # translated code, never the frame
+                elif o.op == "store":
+                    stores |= got.get(o.args[0], every)
+                elif o.op == "put" and o.args[0] in SEGBIT:
+                    puts |= SEGBIT[o.args[0]]
+            effect[n] = (stores, puts)
+        body = set()
+        for row in self.compute_bodies.values():
+            body |= row.body
+        entries = [e for e in self.dispatch if e in self.succ] + \
+            [(M.ROOT, o.code + e) for o in self.ovls for e in o.entries if (M.ROOT, o.code + e) in self.succ]
+        nodes = sorted(self.succ, key=lambda n: (n[0], -n[1]))
+
+        def solve(rets: bool) -> tuple[dict, dict]:
+            live_in, seg_w = dict.fromkeys(nodes, 0), {}
+            changed = True
+            while changed:
+                changed = False
+                unknown = 0
+                for e in entries:
+                    unknown |= live_in[e]
+                for n in nodes:
+                    out = 0
+                    for s in self.succ[n]:
+                        if s == RET:
+                            if rets:
+                                for r in self.ret_of[n]:
+                                    out |= live_in.get(r, every)
+                        elif s == UNKNOWN:
+                            out |= unknown
+                        elif s == SMC:
+                            out = every
+                        else:
+                            out |= live_in[s]
+                    if n in self.hle:
+                        out |= live_in[self.hle[n][0]]
+                    for r in self.compute_resumes.get(n, ()):
+                        out |= live_in[r]
+                    stores, puts = effect[n]
+                    new = stores | (out if n in body else out & ~puts)
+                    if n in self.guard_nodes:
+                        new = every
+                    seg_w[n] = out | stores
+                    if new != live_in[n]:
+                        live_in[n] = new
+                        changed = True
+            return live_in, seg_w
+
+        deferred = {(r["module"], int(r["offset"], 16)) for r in image.rows("ems-deferred.csv")}
+        for n in deferred:
+            if n not in self.succ or not effect[n][1]:
+                raise LowerError(f"ems-deferred.csv: {n[0]}+{n[1]:05X} is no segment load")
+        live_full, full = solve(True)
+        live_local, local = solve(False)
+        self.seg_w = dict(full)
+        for n in deferred:
+            self.seg_w[n] = local[n]
+        # forward from each load whose bit the returns alone set: the return
+        # sites it reaches, before its next load, where the register is live
+        self.seg_recheck: dict = {}
+        for b in SEGBIT.values():
+            todo = [n for n in deferred if effect[n][1] & b and n not in body
+                    and full[n] & b and not local[n] & b]
+            seen = set()
+            while todo:
+                n = todo.pop()
+                nxt = [*self.compute_resumes.get(n, ())]
+                if n in self.hle:
+                    nxt.append(self.hle[n][0])
+                for s in self.succ[n]:
+                    if s == RET:
+                        for r in self.ret_of[n]:
+                            # a store before the next return: re-checked there; live
+                            # only through further returns: on to their sites
+                            if r not in self.succ or live_local[r] & b:
+                                self.seg_recheck[r] = self.seg_recheck.get(r, 0) | b
+                            elif live_full[r] & b:
+                                nxt.append(r)
+                    elif s == UNKNOWN:
+                        nxt += entries
+                    elif s != SMC:
+                        nxt.append(s)
+                for x in nxt:
+                    # a load of the register ends it (its own stores are in the pass)
+                    if x not in seen and x in self.succ:
+                        seen.add(x)
+                        if not (effect[x][1] & b and x not in body):
+                            todo.append(x)
+
     def components(self, enabled: bool) -> None:
         """R6: the BP-stable components chosen by profile (annotations/bp-regions.csv)
         get a guarded copy; their entries and the instructions after a call or
@@ -1368,6 +1494,8 @@ class Program:
                    code_regions=() if slot else self.code_regions(cs), seg_limit=self.smc_limit,
                    seg_repeat=label(mod, off) in self.seg_repeat,
                    program=True, vram=mod in VRAM_MODULES, ems=True, ega=(mod, off) in self.vga_sites,
+                   ems_w=self.seg_w.get((mod, off), 7),
+                   ems_recheck=self.seg_recheck.get((mod, off), 0),
                    far_return=i.op == "call" and (mod, off) in self.far_calls,
                    jump_return=(mod, off) in self.jump_returns,
                    push_call=(mod, off) in self.push_calls,

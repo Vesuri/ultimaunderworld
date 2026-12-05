@@ -12,7 +12,7 @@ entry boundary (compute_oracle.run operands: the generated code reads them each 
 their written set still compared. The native in the 68k harness; compute_oracle.compare
 over all RAM, every register, the live flags (all six: the end's RETF and the edge calls) and the code
 write-address set. A declined case must leave every register, flag and byte untouched
-(d7 = 0) and call no runtime; a handled one must call rt_ems_seg exactly when the texture
+(d7 = 0) and call no runtime; a handled one must call rt_ems_seg_read exactly when the texture
 is at D001h or above and a span was drawn.
 
 Entries: the recorded ones (tools/native_entries.py texfill UW.EXE+00b7e 1,57,1000
@@ -29,7 +29,7 @@ Every case runs on both images' forms (annotations/hle.csv sync head; owner, 202
 production, assembled without UW_SYNC, runs the loop whole and must reach the original's
 resume (the head only where a case declines a later scanline); the sync image's form
 (UW_SYNC) must stop at the first of the original's resumes and the head after one scanline.
-A span drawn (rt_ems_seg's condition) is a write of the original's into the view buffer.
+A span drawn (rt_ems_seg_read's condition) is a write of the original's into the view buffer.
 
 --sabotage: plants in the native's source, each caught (--plant TEXT: only those whose
 name holds it).
@@ -98,7 +98,8 @@ PLANTS = (
     ('the end one late', '\taddq.w\t#1,d1\t\t\t; INC CX\n\tbgt.s\t.span', '\taddq.w\t#1,d1\n\tbge.s\t.span'),
     ('BX not 0', '\tmoveq\t#0,d3\t\t\t; BX\n', ''),
     ('BP not [7C1h]', '\tmove.w\t($7ffe-$07c1,a3),d5\n', '\tmove.w\t($7ffe-$07bf,a3),d5\n'),
-    ('the texture not exposed', "\tjsr\trt_ems_seg\t\t; the texture's frame pages, as its load copies them in\n", ''),
+    ('the texture not exposed', "\tjsr\trt_ems_seg_read\t\t; the texture's frame pages, as its load copies them in (read only)\n", ''),
+    ('the texture exposed as written', "\tjsr\trt_ems_seg_read\t", "\tjsr\trt_ems_seg\t"),
     ('the mask ignored', '\tand.w\td4,d7\n', ''),
     ('the carry dropped', '\taddx.w\td6,d0\t\t\t; AX += step + carry', '\tadd.w\td6,d0'),
     ('Y not stepped', '\tsubq.w\t#1,($7ffe-Y,a3)\t\t; DEC [7CFh]\n', ''),
@@ -190,7 +191,8 @@ def case(binary, c, code, operands):
     tseg = ram[tex] | ram[tex + 1] << 8
     es = regs['es'] * 16    # a span drawn: the original wrote the view buffer (ES) before the resume
     drew = any(es <= w < es + 0x10000 for w in expected['writes'])
-    assert len(ems) == (1 if tseg >= 0xd001 and drew else 0), (label, 'rt_ems_seg calls', ems)
+    assert len(ems) == (1 if tseg >= 0xd001 and drew else 0), (label, 'rt_ems_seg_read calls', ems)
+    assert all(e[0] == 'rt_ems_seg_read' for e in ems), (label, 'the read-only exposure', ems)
     got.update(cs=at[0], ip=at[1])
     actual = dict(registers=got, flags=word, writes=writes, ram=after)
     errors = O.compare(expected, actual, LIVE, code)

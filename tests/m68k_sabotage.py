@@ -676,6 +676,8 @@ SABOTAGE = [
     ("jb/jae swapped", sub(r"\bbcs\b", "bcc"), "forms,boundary"),
     ("EMS ES load unchecked", es_load_unchecked, "boundary"),
     ("EMS segment load check misses D001h", sub(r"^\tcmp\.w #\$d001,(d[0-7])$", r"\tcmp.w #$d002,\1"), "boundary"),
+    ("EMS load entry without its write bit", sub(r"^\tjsr rt_ems_(ds|es|ss)_w$", r"\tjsr rt_ems_\1_r"), "boundary"),
+    ("EMS return-site re-check misses D001h", sub(r"^\tcmp\.w #\$d001,(G_[DSE]S)\(a6\)$", r"\tcmp.w #$d002,\1(a6)"), "boundary"),
     ("TOP off by one", top_off_by_one, "boundary"),
     ("word at its byte address", word_at_byte_address, "boundary"),
     ("adc/rcl ignore CF", drop_after("move.b G_FL+1(a6),d7", "lsr.b #1,d7"), "boundary"),
@@ -835,6 +837,10 @@ SABOTAGE = [
     ("far table dispatches any target", "far table open", "program"),
     ("push cs; call returns as near", "far return near", "program"),
 ]
+# SABOTAGE_ONLY: a comma list of name substrings, the plants a change tests (module
+# level: the spawned workers index the same list)
+if os.environ.get("SABOTAGE_ONLY"):
+    SABOTAGE = [p for p in SABOTAGE if any(w in p[0] for w in os.environ["SABOTAGE_ONLY"].split(","))]
 
 
 class CaughtBatch(Exception):

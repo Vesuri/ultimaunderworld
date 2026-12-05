@@ -291,7 +291,7 @@ t-sab-compute-contract:
 # parallel; the monitor and dead-stack plants at the shortest milestone where each fires.
 HOST_MILESTONES = m01-title m02-menu m03-chargen m04-character m05-level1 m06-options m07-save \
 	m08-load m09-turn
-HOST_PLANTS_m01-title = irq-save,dead-rmw,irq-footprint,irq-sync,irq-bounds,irq-far,present-rect
+HOST_PLANTS_m01-title = irq-save,dead-rmw,irq-footprint,irq-sync,irq-bounds,irq-far,present-rect,ems-written,ems-load,ems-wrote
 HOST_PLANTS_m05-level1 = irq-stale,present-cell,vga-inline,vga-run,view-copy
 HOST_PLANTS_m07-save = write
 # Each milestone resumes from its save (tests/host_resume.py, docs/translator-design.md

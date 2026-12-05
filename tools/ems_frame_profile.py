@@ -19,6 +19,10 @@ overlaps. A second policy ("access", lazy2) copies a page in only on the first
 access to it after a map (generated code or the runtime), writing live pages
 back on remap.
 
+The model's write-backs (frame page to store) are split by whether any write
+other than the model's own copy reached that frame page since it was last
+copied in ("clean": the copy changed nothing in the store).
+
 usage: tools/ems_frame_profile.py [--milestone m1b] [--top 25]
 """
 import argparse
@@ -33,6 +37,7 @@ import host_run as H  # noqa: E402
 
 FRAME, FRAME_END = 0xE0000, 0xF0000
 PAGE = 0x4000
+MEM_WRITE = 17                          # unicorn's uc_mem_type UC_MEM_WRITE
 
 
 def main() -> None:
@@ -42,7 +47,8 @@ def main() -> None:
     args = ap.parse_args()
 
     stats = dict(gen=Counter(), rt=Counter(), seg=Counter(), page=Counter(),
-                 label=Counter(), rt_label=Counter(), straddle=Counter(), model=Counter())
+                 label=Counter(), rt_label=Counter(), straddle=Counter(), model=Counter(),
+                 writeback=Counter(), writer=Counter(), marker=Counter())
     sim, sim2 = Counter(), Counter()
     original_run = H.Host.run
 
@@ -62,6 +68,10 @@ def main() -> None:
             name = where(pc)
             lin = H.TOP - addr - size + 1           # lowest guest byte touched
             generated = name.startswith(tags)
+            if access == MEM_WRITE and name != "copy":
+                for p in range(max(first_page(lin), 0), min(first_page(lin + size - 1), 3) + 1):
+                    dirty[p] = True
+                stats["writer"][name] += size
             kind = "gen" if generated else "rt"
             stats[kind]["accesses"] += 1
             stats[kind]["bytes"] += size
@@ -84,9 +94,13 @@ def main() -> None:
                 stats["rt_label"][name] += 1
             return True
 
+        def first_page(lin):
+            return (lin - FRAME) // PAGE
+
         self.e.hook_range(H.U.HOOK_MEM_READ | H.U.HOOK_MEM_WRITE, hook, lo, hi)
 
         segs = {"ds": 0, "ss": 0, "es": 0}
+        dirty, read_from = [False] * 4, [None]
         live, mapped, saved = [False] * 4, [None] * 4, {}
         live2 = [False] * 4
 
@@ -159,8 +173,12 @@ def main() -> None:
         # the EMS model's own copies (ems.c), by the entry that caused them
         cause = ["?"]
         entries = {self.syms[n]: n for n in ("rt_ems_es", "rt_ems_seg", "rt_int67", "rt_int_c",
-                                             "rt_irq0_leave", "rt_ems_touch", "rt_ems_sync")
+                                             "rt_irq0_leave", "rt_ems_touch", "rt_ems_sync",
+                                             "rt_ems_ds_r", "rt_ems_ds_w", "rt_ems_es_r",
+                                             "rt_ems_es_w", "rt_ems_ss_r", "rt_ems_ss_w",
+                                             "rt_ems_back", "rt_ems_service", "rt_ems_wrote")
                    if n in self.syms}
+        site = ["?"]
 
         @H.U.CODE_CB
         def entry(h, addr, size, user):
@@ -169,6 +187,11 @@ def main() -> None:
                                                      "rt_irq0_leave", "rt_ems_sync"):
                 return None         # inside one of those
             cause[0] = n
+            if n.startswith("rt_ems_") and n[-2:] in ("_r", "_w"):   # the generated load's site
+                ret = int.from_bytes(self.mem(self.r("a7"), 4), "big")
+                site[0] = f"{n} {where(ret)}"
+            elif n != "rt_ems_touch":
+                site[0] = n
             return None
 
         for a in entries:
@@ -180,7 +203,32 @@ def main() -> None:
             if where(self.r("pc")) == "copy":
                 into = "store" if store_lo <= addr <= store_hi else "frame"
                 stats["model"][f"{cause[0]} -> {into}"] += size
+                if into == "frame":                 # a copy-in: the frame page is the store's
+                    dirty[first_page(H.TOP - addr - size + 1)] = False
+                elif read_from[0] is not None:      # a write-back from the page last read
+                    clean = "dirty" if dirty[read_from[0]] else "clean"
+                    stats["writeback"][f"{cause[0]} {clean}"] += size
             return True
+
+        @H.U.MEM_CB
+        def copy_read(h, access, addr, size, value, user):
+            if where(self.r("pc")) == "copy":
+                read_from[0] = first_page(H.TOP - addr - size + 1)
+            return True
+
+        self.e.hook_range(H.U.HOOK_MEM_READ, copy_read, lo, hi)
+
+        if "rt_ems_dirty" in self.syms:
+            d = self.syms["rt_ems_dirty"]
+
+            @H.U.MEM_CB
+            def marked(h, access, addr, size, value, user):
+                k = addr - d
+                if value & 0xFF and 0 <= k < 4 and not self.mem(addr, 1)[0]:
+                    stats["marker"][site[0]] += 1
+                return True
+
+            self.e.hook_range(H.U.HOOK_MEM_WRITE, marked, d, d + 3)
 
         self.e.hook_range(H.U.HOOK_MEM_WRITE, copied, lo, store_hi)
 
@@ -207,6 +255,13 @@ def main() -> None:
           "bytes", sum(v for k, v in sim.items() if k != "maps"))
     print("access policy (simulated):", dict(sim2), "bytes", sum(sim2.values()))
     print("EMS model copies (bytes written, by cause):", dict(stats["model"]))
+    print("EMS model write-backs (bytes, by cause and whether the page was written):",
+          dict(stats["writeback"]))
+    print("pages marked written (clean to written), by the entry that marked them:")
+    for k, n in stats["marker"].most_common(args.top):
+        print(f"  {n:10d}  {k}")
+    print("frame writes other than the model's copies (bytes, by routine):",
+          dict(stats["writer"].most_common(args.top)))
     print("generated accesses by the segment that addresses the frame:")
     for k, n in stats["seg"].most_common(args.top):
         print(f"  {n:10d}  {k}")

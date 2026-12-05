@@ -1,0 +1,2 @@
+module,offset,reason
+UW.EXE,0x06F38,"mov ds,dx; ret at the end of the nibble expander +06ED3 (called from +06EAC and its siblings): DS leaves with the segment its caller passed in AX, a frame segment for some callers, while others (+0EF84, +31625, +0AAEA) store through a DGROUP DS after the return; the union set its write bit, marking 1636 frame pages written to m09 that nothing wrote (MEASURED, tools/ems_frame_profile.py, 2026-12-04: 27.3 MB of 28.9 MB written back clean)"

@@ -11,6 +11,27 @@ G_SS	equ	3
 G_DS	equ	1
 G_DF	equ	12
 
+; UW: the EMS write bits around guest code the runtime runs (ems.c
+; rt_ems_back): DS and SS, ES and the bits pushed before, 8 bytes; after it
+; the bits of the registers it left as they were come back (EMS_BACK 1: the
+; return went elsewhere, every bit set). Every register kept.
+EMS_SAVE	macro
+	move.l	1(a6),-(a7)		; DS, SS
+	move.w	5(a6),-(a7)		; ES
+	move.b	rt_ems_w,-(a7)
+	endm
+EMS_BACK	macro			; \1: 0, or 1 when the return went elsewhere
+	movem.l	d0-d1/a0-a1,-(a7)
+	addq.b	#1,rt_irq_mask
+	pea	\1
+	pea	20(a7)			; the 8 bytes past the 16 of d0-d1/a0-a1 and the 4 above
+	jsr	rt_ems_back
+	addq.l	#8,a7
+	subq.b	#1,rt_irq_mask
+	movem.l	(a7)+,d0-d1/a0-a1
+	lea	8(a7),a7
+	endm
+
 	xdef	rt_int
 	xdef	rt_irq
 	xdef	rt_irq_back
@@ -47,7 +68,8 @@ G_DF	equ	12
 	xref	rt_ega_string_c
 	xref	rt_vga_fast,rt_vga_fast_planes,rt_vga_planes,rt_vga_dirty,rt_vga_blocks
 	xdef	rt_vram_mark
-	xdef	rt_ems_seg
+	xdef	rt_ems_seg,rt_ems_seg_read
+	xdef	rt_ems_ds_r,rt_ems_ds_w,rt_ems_ss_r,rt_ems_ss_w,rt_ems_es_r,rt_ems_es_w
 	xdef	rt_vdrv_return
 
 	xref	rt_r
@@ -75,7 +97,7 @@ G_DF	equ	12
 	xref	rt_ret_mismatch_c
 	xref	rt_stop_unknown_c
 	xref	rt_vram_rows
-	xref	rt_ems_segments
+	xref	rt_ems_segments,rt_ems_native,rt_ems_native_read,rt_ems_back,rt_ems_w
 	xref	rt_vram_top
 	xref	rt_vram_bottom
 	xref	rt_vdrv_depth
@@ -169,13 +191,19 @@ rt_exit:	; back to generated code (tests/host_run.py: service returns)
 	rts
 deliver_int:	; a software interrupt's guest handler: its IRET may return elsewhere
 	move.l	d7,-(a7)		; (VROOMM's INT 3Fh re-runs the stub entry, or
-	moveq	#0,d6			; enters the overlay at a redirected return,
-	move.w	rt_deliver_cs,d6	; docs/vroomm.md): then re-dispatched there
+	EMS_SAVE			; enters the overlay at a redirected return,
+	moveq	#0,d6			; docs/vroomm.md): then re-dispatched there
+	move.w	rt_deliver_cs,d6
 	moveq	#0,d7
 	move.w	rt_deliver_ip,d7
 	movea.l	rt_deliver_code,a0
 	jsr	(a0)
-	cmp.l	(a7)+,d7
+	cmp.l	8(a7),d7
+	beq.s	.back
+	EMS_BACK 1
+	bra.s	.cmp
+.back:	EMS_BACK 0
+.cmp:	cmp.l	(a7)+,d7
 	beq	rt_exit_guest
 	addq.l	#4,a7			; the generated caller's return: the INT is done
 	ifd UW_REPLAY
@@ -184,12 +212,14 @@ deliver_int:	; a software interrupt's guest handler: its IRET may return elsewhe
 	bra	rt_ret_far_mismatch
 deliver_guest:	; d7 = CS << 16 | IP of the pushed frame; the handler's IRET pops it
 	move.l	d7,-(a7)
+	EMS_SAVE
 	moveq	#0,d6
 	move.w	rt_deliver_cs,d6
 	moveq	#0,d7
 	move.w	rt_deliver_ip,d7
 	movea.l	rt_deliver_code,a0	; rt_lookup's far entry (deliver)
 	jsr	(a0)
+	EMS_BACK 0
 	cmp.l	(a7),d7
 	bne	rt_ret_far_stop		; a hardware interrupt comes back where it struck
 	addq.l	#4,a7
@@ -344,6 +374,7 @@ irq_interrupt_back:
 rt_irq_abort:
 	movea.l	irq_interrupt_sp,a7
 	movea.l	rt_guest,a6
+	st	rt_ems_w		; the handler's EMS_BACK skipped: every register written
 	bra	irq_restore
 
 ; The BIOS INT 08h handler, reached by a guest handler chaining to the vector
@@ -591,15 +622,51 @@ port_out:
 	rts
 
 ; EMS model (ems.c, lower.py putseg): after an ES, DS or SS load of D001h or
-; above, the frame pages its window meets are copied in. Every register kept;
-; the callers keep the CCR.
-rt_ems_seg:
+; above, the frame pages its window meets are copied in. UW: the entry sets the
+; register's write bit (rt_ems_w, SEGBIT) when a store may go through it before
+; its next load (_w), clears it when none can (_r). Every register kept; the
+; callers keep the CCR.
+rt_ems_ds_w:
+	bset	#0,rt_ems_w
+	bra.s	ems_load
+rt_ems_ds_r:
+	bclr	#0,rt_ems_w
+	bra.s	ems_load
+rt_ems_ss_w:
+	bset	#1,rt_ems_w
+	bra.s	ems_load
+rt_ems_ss_r:
+	bclr	#1,rt_ems_w
+	bra.s	ems_load
+rt_ems_es_w:
+	bset	#2,rt_ems_w
+	bra.s	ems_load
+rt_ems_es_r:
+	bclr	#2,rt_ems_w
+ems_load:
 	movem.l	d0-d1/a0-a1,-(a7)
 	addq.b	#1,rt_irq_mask
 	jsr	rt_ems_segments
 	subq.b	#1,rt_irq_mask
 	movem.l	(a7)+,d0-d1/a0-a1
 	rts
+; A native compute row's load (src/runtime/compute_*.s): every register
+; counts as written (ems.c rt_ems_native), the bits unchanged; _read: DS
+; set only for reads (the span fillers' table, rt_ems_native_read).
+rt_ems_seg:
+	movem.l	d0-d1/a0-a1,-(a7)
+	addq.b	#1,rt_irq_mask
+	jsr	rt_ems_native
+	bra.s	ems_native
+rt_ems_seg_read:
+	movem.l	d0-d1/a0-a1,-(a7)
+	addq.b	#1,rt_irq_mask
+	jsr	rt_ems_native_read
+ems_native:
+	subq.b	#1,rt_irq_mask
+	movem.l	(a7)+,d0-d1/a0-a1
+	rts
+
 
 ; Indirect transfer outside the compiled compare chain: d6 CS, d7 IP. Jumps to
 ; the translated entry (a jsr caller's return address stays on a7).

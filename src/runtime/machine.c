@@ -399,6 +399,7 @@ uint32_t rt_int_c(uint32_t d6, uint32_t ip)
     if (rt_bench) {
         bench_service();
     }
+    uint16_t ds = G_DS, ss = G_SS, es = G_ES;
     switch (vector) {
     case 0x02:
         /* The keyboard handler's INT 02h with Shift held (m42-arrows): the vector is
@@ -414,7 +415,7 @@ uint32_t rt_int_c(uint32_t d6, uint32_t ip)
     case 0x67: rt_int67(); break;
     default: rt_unsupported("interrupt", vector, cs, (uint16_t)ip);
     }
-    rt_ems_segments();      /* a service may have left ES, DS or SS at the frame */
+    rt_ems_service(ds, ss, es);     /* a service may have left ES, DS or SS at the frame */
     return 0;
 }
 

@@ -59,7 +59,8 @@ STUB = 0x300000
 STACK = 0x380000
 PENDING = STATE + 0x800     # rt_irq_pending
 STUBS = ("T_JUMP", "T_CALL", "T_JUMPF", "T_CALLF", "T_INT", "T_FAULT", "T_HALT", "T_END",
-         "rt_in8", "rt_in16", "rt_out8", "rt_out16", "T_RET", "T_TRAP", "rt_ems_seg")
+         "rt_in8", "rt_in16", "rt_out8", "rt_out16", "T_RET", "T_TRAP", "rt_ems_seg", "rt_ems_seg_read",
+         *(f"rt_ems_{r}_{k}" for r in ("ds", "es", "ss") for k in ("r", "w")))
 STUB_AT = {n: STUB + 4 * k for k, n in enumerate(STUBS)}
 REGS = ("ax", "bx", "cx", "dx", "sp", "bp", "si", "di")
 MIRROR = {"sp": 0x7FFF, "bp": 0x7FFF}   # held as offset ^ 7FFFh
@@ -69,6 +70,7 @@ BATCH = 1500
 CS_SLOT = 0x9FF00   # WC2: the dynamic-CS cases' slot (a stub's word 10h), below A0000h
 # EMS model (lower.py putseg): the edges of the segment load check's D001h compare
 EMS_EDGES = (0xD000, 0xD001, 0xDFFF, 0xE000, 0xEFFF, 0xF000, 0xFFFF)
+RECHECK_EDGES = (0xD000, 0xD001, 0xDFFF)   # both sides of D001h; any offset stays below the ROM at F0000h
 REPLAY: Path | None = None   # set by m68k_sabotage
 
 
@@ -89,14 +91,15 @@ def ccr_image(flags: dict) -> int:
     return flags["CF"] | flags["OF"] << 1 | flags["ZF"] << 2 | flags["SF"] << 3
 
 
-def lower_case(insns, cs: int, tag: str, end_ip: int, **extra) -> tuple[list[str], Counter]:
+def lower_case(insns, cs: int, tag: str, end_ip: int, first: dict | None = None,
+               **extra) -> tuple[list[str], Counter]:
     """Test-mode 68k text for a straight-line run of decoded instructions
-    (`extra`: Ctx fields every instruction gets)."""
+    (`extra`: Ctx fields every instruction gets; `first`: the first one's too)."""
     lives = F.seq_lives(insns)
     stats = Counter()
 
     def ctx_for(k):
-        return Ctx(cs=hx(cs), label=f"{tag}_{k}", **extra)
+        return Ctx(cs=hx(cs), label=f"{tag}_{k}", **extra, **((first or {}) if k == 0 else {}))
 
     lines, cold = [f"{tag}:"], []
     for k, lw in enumerate(F.plan(insns, lives, set(), ctx_for)):
@@ -142,18 +145,35 @@ def ems_case(i) -> bool:
 
 
 def ems_diffs(i, regs: dict, out: dict, calls: list, stop) -> list[str]:
-    """The EMS model's runtime calls: rt_ems_seg after an ES, DS or SS load iff the
-    value loaded is D001h or above; no other EMS call (accesses are not guarded)."""
+    """The EMS model's runtime calls: after an ES, DS or SS load iff the value loaded
+    is D001h or above, that register's entry with its write bit (rt_ems_ds_w: the
+    test Ctx sets every bit, lower.py ems_w); no other EMS call (accesses are not
+    guarded)."""
     diffs = []
-    seg_calls = [c for c in calls if c[0] == "rt_ems_seg"]
-    if len(seg_calls) != len(calls):
-        diffs.append(f"EMS runtime calls other than rt_ems_seg: {calls}")
     loaded = [s for s in ("es", "ds", "ss") if (i.op == "lds" and s == "ds") or (i.op == "les" and s == "es") or
               (loads_segment(i) and getattr(i.operands[0], "name", None) == s)]
+    entries = {f"rt_ems_{s}_w" for s in loaded}
+    seg_calls = [c for c in calls if c[0] in entries]
+    if len(seg_calls) != len(calls):
+        diffs.append(f"EMS runtime calls other than {sorted(entries)}: {calls}")
     for s in loaded:
         want = out[s] >= 0xD001 and stop not in ("T_FAULT", "T_INT")
         if want != bool(seg_calls):
             diffs.append(f"rt_ems_seg {'missing' if want else 'called'} at {s}={out[s]:04x}")
+    return diffs
+
+
+def recheck_diffs(regs: dict, calls: list, stop) -> list[str]:
+    """The return-site re-check (lower.py ems_recheck): the run's first instruction
+    calls rt_ems_<s>_w for each of DS, SS and ES at D001h or above at its start, and
+    every EMS call is a _w entry (the test Ctx sets every write bit)."""
+    names = [c[0] for c in calls]
+    diffs = [f"EMS call {c} not a _w entry" for c in names if not c.endswith("_w")]
+    if stop in ("T_FAULT", "T_INT"):
+        return diffs
+    for s in ("ds", "ss", "es"):
+        if regs[s] >= 0xD001 and f"rt_ems_{s}_w" not in names:
+            diffs.append(f"return-site re-check missing at {s}={regs[s]:04x}")
     return diffs
 
 
@@ -228,7 +248,7 @@ class M68k:
                 d6 = self.r("d6")
                 self.e.reg_write(U.M68K["d6"], d6 & ~(0xFF if w == 8 else 0xFFFF) | v)
                 self.e.reg_write(U.M68K["pc"], addr + 2)
-            elif n == "rt_ems_seg":
+            elif n.startswith("rt_ems_"):
                 st = self.e.read(STATE, 16)
                 self.ems_calls.append((n, self.r("d6"), self.r("d7"), int.from_bytes(st[4:6], "big")))
                 self.e.reg_write(U.M68K["pc"], addr + 2)
@@ -459,6 +479,9 @@ class Harness(X.Harness):
                                          regs, flags, insns[-1].op))
         if n == 1 and ems_case(insns[0]):
             self.ems_variant(code, label, n, insns, case, overrides)
+        self.recheck_seen = getattr(self, "recheck_seen", 0) + 1
+        if self.recheck_seen % 8 == 1:     # one run in eight
+            self.recheck_variant(code, label, n, insns, case)
         if len(self.pending) >= BATCH:
             self.flush()
 
@@ -492,6 +515,32 @@ class Harness(X.Harness):
         self.lowered.update(st)
         self.lowered["ems case"] += 1
         self.pending.append((label + " ems", code, case2, undef, (err, out, fl, unruns(mem), ints, outs),
+                             text, regs2, flags, insns[-1].op))
+
+    def recheck_variant(self, code, label, n, insns, case) -> None:
+        """UW (emit.seg_liveness): the run lowered with its first instruction a
+        return site re-checking DS, SS and ES (Ctx.ems_recheck), the segments set
+        to the check's edges, cycling; compare() checks the semantics and
+        recheck_diffs the runtime calls."""
+        regs, flags, flagsx, ip, patches = case
+        k = self.lowered["recheck case"]
+        regs2 = dict(regs, **{s: RECHECK_EDGES[(k + j) % len(RECHECK_EDGES)] for j, s in enumerate(("ds", "ss", "es"))})
+        code_at = regs2["cs"] * 16 + ip
+        patches2 = [p for p in patches if p[0] != regs["cs"] * 16 + ip] + [(code_at, code)]
+        case2 = (regs2, flags, flagsx, ip, patches2)
+        side = self.side(code, n, case2)
+        if side[0] != "ok":
+            return
+        _, undef, (err, out, fl, mem, ints, outs) = side
+        tag = f"c{len(self.pending)}"
+        try:
+            text, st = lower_case(insns, regs2["cs"], tag, insns[-1].next_ip, first={"ems_recheck": 7}, ems=True)
+        except LowerError as e:
+            self.bad.append(f"{label} ems-recheck {code.hex()}: lowering: {e}")
+            return
+        self.lowered.update(st)
+        self.lowered["recheck case"] += 1
+        self.pending.append((label + " ems-recheck", code, case2, undef, (err, out, fl, unruns(mem), ints, outs),
                              text, regs2, flags, insns[-1].op))
 
     def side(self, code: bytes, n: int, case) -> tuple:
@@ -653,6 +702,8 @@ class Harness(X.Harness):
             diffs.append("no exit (instruction limit)")
         if label.endswith(" ems"):
             diffs += ems_diffs(decode(code, case[3], 0), regs, out, info["ems"], stop)
+        elif label.endswith(" ems-recheck"):
+            diffs += recheck_diffs(regs, info["ems"], stop)
         elif info["ems"]:
             diffs.append(f"EMS runtime calls without the model: {info['ems']}")
         self.count[label] += 1

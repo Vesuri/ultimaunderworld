@@ -354,6 +354,11 @@ SABOTAGE = {
     "sb-irq": "an IRQ 7 posted with the first replayed interrupt, no DSP block playing",
     "dsp-status": "the model's 22Eh status reporting no data after the DSP reset",
     "key-hook": "rt_key_hook returns at once: the BIOS INT 09h model calls no INT 15h intercept",
+    "ems-written": "no generated store counts as reaching an EMS frame page (ems.c written answers 0): "
+                   "a map skips the write-back of a page the program wrote",
+    "ems-load": "every generated segment load clears its EMS write bit (rt_ems_ds_w, _ss_w, _es_w "
+                "as their _r): the write bits say no store follows",
+    "ems-wrote": "the runtime's stores mark no EMS frame page written (ems.c rt_ems_wrote returns at once)",
     "hook-cf": "the intercept's return read with CF clear: the BIOS model takes no key",
     "int16-zf": "the first INT 16h AH=01h that finds a key reports none (ZF set)",
     "idle": "rt_idle returns at once: DOS's console wait takes no interrupt",
@@ -366,7 +371,8 @@ SABOTAGE = {
 # interrupt, so they are left out there. hook-cf's key never reaches the BIOS
 # buffer: the first INT 16h that finds it in the reference finds none (the run
 # stops at that service's return).
-SABOTAGE_CATCH = {"vga-inline": "plane bytes differ", "vga-run": "plane bytes differ", "view-copy": "plane bytes differ", "present-cell": "shown stale", "present-rect": "shown stale", "sb-block": "SB blocks", "sb-irq": "IRQ 7 without a DSP block",
+SABOTAGE_CATCH = {"ems-written": "EMS write-back skipped", "ems-load": "EMS write-back skipped",
+                  "ems-wrote": "EMS write-back skipped", "vga-inline": "plane bytes differ", "vga-run": "plane bytes differ", "view-copy": "plane bytes differ", "present-cell": "shown stale", "present-rect": "shown stale", "sb-block": "SB blocks", "sb-irq": "IRQ 7 without a DSP block",
                   "irq-save": "saved interrupted stack", "dead-rmw": "ram 6D64F",
                   "irq-footprint": "outside the footprint", "irq-sync": "not a sync access",
                   "irq-bounds": "irq-bounds.csv", "irq-stale": "irq-stale.csv", "irq-far": "far table load",
@@ -602,6 +608,16 @@ class Host:
                 e.write(a + k + 2, bytes.fromhex("b0008002"))
         if sabotage == "key-hook":
             e.write(self.syms["rt_key_hook"], bytes.fromhex("4e75"))   # rts
+        if sabotage == "ems-written":    # moveq #0,d0; rts
+            e.write(self.syms["written"], bytes.fromhex("70004e75"))
+        if sabotage == "ems-load":       # bset #n,rt_ems_w -> bclr #n,rt_ems_w
+            for r in ("ds", "ss", "es"):
+                a = self.syms[f"rt_ems_{r}_w"]
+                if bytes(e.read(a, 2)) != bytes.fromhex("08f9"):
+                    raise RuntimeError(f"rt_ems_{r}_w: no bset at its entry")
+                e.write(a, bytes.fromhex("08b9"))
+        if sabotage == "ems-wrote":
+            e.write(self.syms["rt_ems_wrote"], bytes.fromhex("4e75"))   # rts
         if sabotage == "idle":   # moveq #0,d0; rts
             e.write(self.syms["rt_idle"], bytes.fromhex("70004e75"))
         if sabotage == "idle-stack":
