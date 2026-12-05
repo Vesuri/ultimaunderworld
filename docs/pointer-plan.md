@@ -114,7 +114,7 @@ stated before running (AGENTS.md validation scope). Evidence: `tmp/pointer/<step
   from DGROUP and VGA memory = `rt_pointer`; frame = VGA memory with the masked pixels from
   the buffer; frame + modelled sprite = VGA memory; no `F9` while shown. `test-host-all`:
   90 fixtures, 279945 presents, 7977 with the pointer shown (83 fixtures), all equal.
-- The fixtures never show the crosshair: `tests/test_pointer_model.py` calls the mask on
+- The fixtures never show the crosshair: Wing Commander 2's `tests/test_pointer_model.py` (not kept here) calls the mask on
   built states (arrow, crosshair, clipped, overwritten, two colours, off screen, no DGROUP,
   no sprites) and the visibility sequence; plants hotspot, equality, visibility caught.
 
@@ -136,7 +136,7 @@ stated before running (AGENTS.md validation scope). Evidence: `tmp/pointer/<step
   (A8F8/A9A8 = applied C37C/C37E) and not from `0C64`: the lead's prediction = guest
   position. `test-host-all`: 915298 exits, 914792 predicted (805 with motion), all equal;
   plants clamp and trunc caught on c9. No fixture reaches an upper bound or reads twice
-  before an exit: `tests/test_pointer_model.py` drives the lead on built states (rest,
+  before an exit: Wing Commander 2's `tests/test_pointer_model.py` drives the lead on built states (rest,
   read, pending, both, clamp, trunc, bounds, discard, a write open at the blank, a direct
   set) against a Python reference; plants clamp, trunc, bound, discard, serial, adopt
   caught.
