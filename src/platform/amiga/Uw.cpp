@@ -555,9 +555,10 @@ uint16_t Uw::beginDisplayUpdate()
     return back;
 }
 
-void Uw::setPalette(const uint8_t* dac)
+void Uw::setPalette(const uint8_t* dac, const uint8_t* frame)
 {
     uint16_t back = beginDisplayUpdate();
+    display->frame = frame;
     for (unsigned k = 0; k < 768; ++k) display->dac[k] = dac[k];
     display->paletteValid[0] = false;
     display->paletteValid[1] = false;
@@ -623,10 +624,10 @@ extern "C" void plat_present(const uint8_t* frame, const struct plat_rect* rects
     if (Uw::application) Uw::application->present(frame, rects, n);
 }
 
-extern "C" void plat_palette(const uint8_t* dac)
+extern "C" void plat_palette(const uint8_t* dac, const uint8_t* frame)
 {
     if (Uw::application) {
-        Uw::application->setPalette(dac);
+        Uw::application->setPalette(dac, frame);
     }
 }
 

@@ -4,10 +4,13 @@ page's (rt_vga_frame).
 
 vga.c built natively with its runtime surface stubbed, then random plane
 writes through the model's write logic under random map masks, CRTC start
-changes (multiples of 8 and not), mode sets and pointer boxes. After each
-rt_vga_rows a screen updated only inside its rectangles, from the frame with
-the pointer's box scribbled over as rt_pointer_mask does, must equal
-rt_vga_frame's conversion of the same planes outside that box. The host
+changes (multiples of 8 and not, pages at and past the planes' 64 KiB end),
+mode sets, chained memory switched on and off, and pointer boxes. After each rt_vga_rows a screen updated only
+inside its rectangles, from the image it returns (the planes, or its copy into
+the frame) with the pointer's box scribbled over and put back as
+rt_pointer_mask and rt_pointer_unmask do, must equal rt_vga_frame's conversion
+of the same planes outside that box, and most presents must read the planes
+themselves. The host
 lockstep checks the same on the game's own presents (tests/host_run.py
 check_present). --sabotage: each planted fault must fail.
 """
@@ -43,7 +46,7 @@ extern uint8_t *rt_vga_planes;
 extern volatile uint8_t rt_vga_dirty;
 extern uint8_t rt_vga_blocks[];
 struct plat_rect;
-int32_t rt_vga_rows(uint8_t *out, struct plat_rect *rects, const uint16_t box[4]);
+int32_t rt_vga_rows(uint8_t **image, uint8_t *frame, struct plat_rect *rects, const uint16_t box[4]);
 extern struct rt_vga_regs rt_vga_regs;
 void rt_vga_mode(void);
 void rt_vga_frame(uint8_t *out);
@@ -68,7 +71,8 @@ static uint8_t guest[0x110000 + 32];
 uint8_t *rt_guest = guest + 0x110000 + 16;
 void rt_stop(const char *what, uint32_t a, uint32_t b) { fprintf(stderr, "stop: %s %x %x\n", what, a, b); exit(2); }
 void rt_video_start(void) {}
-void *plat_alloc(uint32_t n) { return malloc(n); }
+/* past the end zeroed, so a row read past the planes differs from its wrap */
+void *plat_alloc(uint32_t n) { return calloc(n + 4096, 1); }
 static uint8_t frame[64000 + 32], want[64000 + 32], shown[64000];
 static struct plat_rect rects[200];
 static uint32_t seed = 14;
@@ -88,7 +92,7 @@ static void put(uint16_t off, uint8_t v)
 }
 int main(void)
 {
-    unsigned presents = 0, partial = 0, converted = 0;
+    unsigned presents = 0, partial = 0, converted = 0, direct = 0;
     uint16_t box[4] = {0, 0, 0, 0};
     rt_vga_mode();
     unchained();
@@ -97,9 +101,12 @@ int main(void)
         if (what < 2) {                 /* a mode set: the planes cleared */
             rt_vga_mode();
             unchained();
+        } else if (what < 3) {          /* chained memory and back, no mode set */
+            out16(0x3c4, 4, (rt_vga_regs.memory_mode & 8) ? 0x06 : 0x0e);
         } else if (what < 6) {          /* a page flip, aligned or not */
-            static const uint16_t starts[] = {0, 16000, 32000, 56000};   /* 56000: its rows wrap at 64 KiB */
-            uint16_t start = rnd(4) ? starts[rnd(4)] : (uint16_t)rnd(0x10000);
+            /* 49536: its last row ends at 64 KiB; 49544 and 56000: rows wrap there */
+            static const uint16_t starts[] = {0, 16000, 32000, 49536, 49544, 56000};
+            uint16_t start = rnd(4) ? starts[rnd(6)] : (uint16_t)rnd(0x10000);
             out16(0x3d4, 0x0c, start >> 8);
             out16(0x3d4, 0x0d, start & 0xff);
         } else if (what < 16) {
@@ -117,17 +124,26 @@ int main(void)
                 put(off, (uint8_t)rnd(256));
             }
         }
-        int32_t n = rt_vga_rows(frame, rects, box);
+        uint8_t *image = 0;
+        int32_t n = rt_vga_rows(&image, frame, rects, box);
         ++presents;
+        if (image != frame) {
+            if (image != rt_vga_planes + 4u * rt_vga_regs.start) {
+                fprintf(stderr, "present %u: the image neither the frame nor the page in the planes\n", presents);
+                return 1;
+            }
+            ++direct;
+        }
         partial += !(n == 1 && rects[0].x0 == 0 && rects[0].y0 == 0 && rects[0].x1 == 320 && rects[0].y1 == 200);
-        /* rt_pointer_mask: the frame's pixels in the new box changed, its box
-         * presented from the planes at the next call */
+        /* rt_pointer_mask: the image's pixels in the new box changed for the
+         * conversion, put back after it (rt_pointer_unmask); its box presented
+         * from the planes at the next call */
         uint16_t nb[4] = {0, 0, 0, 0};
         if (rnd(2)) {
             nb[0] = (uint16_t)rnd(304); nb[1] = (uint16_t)rnd(184);
             nb[2] = (uint16_t)(nb[0] + 1 + rnd(16)); nb[3] = (uint16_t)(nb[1] + 1 + rnd(16));
             for (uint16_t y = nb[1]; y < nb[3]; ++y)
-                for (uint16_t x = nb[0]; x < nb[2]; ++x) frame[y * 320 + x] ^= 0x5a;
+                for (uint16_t x = nb[0]; x < nb[2]; ++x) image[y * 320 + x] ^= 0x5a;
         }
         for (int32_t k = 0; k < n; ++k) {
             if (rects[k].x0 >= rects[k].x1 || rects[k].x1 > 320 || rects[k].y0 >= rects[k].y1 ||
@@ -136,10 +152,12 @@ int main(void)
                 return 1;
             }
             for (uint16_t y = rects[k].y0; y < rects[k].y1; ++y) {
-                memcpy(shown + y * 320 + rects[k].x0, frame + y * 320 + rects[k].x0, rects[k].x1 - rects[k].x0);
+                memcpy(shown + y * 320 + rects[k].x0, image + y * 320 + rects[k].x0, rects[k].x1 - rects[k].x0);
                 converted += rects[k].x1 - rects[k].x0;
             }
         }
+        for (uint16_t y = nb[1]; y < nb[3]; ++y)
+            for (uint16_t x = nb[0]; x < nb[2]; ++x) image[y * 320 + x] ^= 0x5a;
         rt_vga_frame(want);
         for (unsigned a = 0; a < 64000; ++a) {
             unsigned x = a % 320, y = a / 320;
@@ -156,8 +174,12 @@ int main(void)
         fprintf(stderr, "only %u of %u presents converted part of the page\n", partial, presents);
         return 1;
     }
-    printf("%u presents, %u of them partial, %u of %u pixels converted\n",
-           presents, partial, converted, presents * 64000u);
+    if (direct < presents / 2) {
+        fprintf(stderr, "only %u of %u presents read the planes\n", direct, presents);
+        return 1;
+    }
+    printf("%u presents, %u of them partial, %u from the planes, %u of %u pixels converted\n",
+           presents, partial, direct, converted, presents * 64000u);
     return 0;
 }
 '''
@@ -194,8 +216,10 @@ if __name__ == '__main__':
                 (' || g->start != rows_start', ''),
                 # the pointer's box not converted again
                 ('&& box_lo < box_hi', '&& 0'),
-                # a row's marks past 64 KiB read from the map's first block
-                ('((row >> 3) + k) & (VGA_WINDOW / 8 - 1)', '(row >> 3) + k < VGA_WINDOW / 8 ? (row >> 3) + k : 0'),
+                # a page whose last row wraps at 64 KiB read from the planes
+                ('g->start <= VGA_WINDOW - 16000u', 'g->start <= VGA_WINDOW - 15992u'),
+                # a copied page's rows converted by the marks
+                ('if (!direct || (g->start & 7)', 'if ((g->start & 7)'),
                 # the rectangle one group short of its last converted group
                 ('x1 = (uint16_t)(hi * 32);', 'x1 = (uint16_t)(hi * 32 - 32 * (hi - lo > 1));')]:
             assert old in vga, old

@@ -198,7 +198,7 @@ extern volatile uint8_t rt_vga_dirty;
 /* A byte per 8 plane offsets written since rt_vga_rows last ran (vga.c). */
 extern uint8_t rt_vga_blocks[];
 struct plat_rect;
-int32_t rt_vga_rows(uint8_t *out, struct plat_rect *rects, const uint16_t box[4]);
+int32_t rt_vga_rows(uint8_t **image, uint8_t *frame, struct plat_rect *rects, const uint16_t box[4]);
 extern struct rt_vga_regs rt_vga_regs;
 void rt_vga_mode(void);
 int rt_vga_out(uint32_t port, uint32_t value, uint32_t width);
@@ -392,7 +392,8 @@ extern struct rt_pointer rt_pointer;
 extern uint32_t rt_pointer_field;    /* rt_fields at the last present with `shown` */
 extern uint16_t rt_pointer_ds;       /* DGROUP, from the tracker's exit (HLE pointer_tracked); 0 before */
 extern uint8_t rt_pointer_sprite;    /* set by a platform that shows the pointer as sprites */
-void rt_pointer_mask(uint8_t *frame);
+void rt_pointer_mask(uint8_t *image);     /* masked in a present's image for its conversions */
+void rt_pointer_unmask(uint8_t *image);   /* ... and put back before the present returns */
 /* Lead (pointer.c): AX=0Bh's motion (input.c), the tracker's exit (HLE
  * pointer_tracked; rt_pointer_predicted: valid, x, y the lead predicted for it,
  * for tests/host_run.py), and at the vertical blank the guest position with

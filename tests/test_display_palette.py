@@ -61,7 +61,7 @@ struct Uw {
     DisplayState* display;
     uint32_t buildPalette(uint16_t);
     uint16_t beginDisplayUpdate();
-    void setPalette(const uint8_t*);
+    void setPalette(const uint8_t*, const uint8_t*);
     void finishDisplayUpdate(uint16_t);
 };
 '''
@@ -73,6 +73,7 @@ int main() {
     Uw app{&d};
     app.buildPalette(0); app.buildPalette(1); // production constructor order
     uint8_t want[768] = {};
+    static uint8_t image[2][64000 + 32];   // the frame each palette call gives
     std::mt19937 rng(17);
     unsigned flips = 0, replaced = 0, changed = 0, same = 0;
     auto check = [&](unsigned b) {
@@ -103,7 +104,9 @@ int main() {
             // Consecutive palette-only updates, every component and its
             // ignored upper bits, with/without a VBI between publications.
             for (auto& v : want) v = rng();
-            app.setPalette(want); ++changed;
+            const uint8_t* frame = image[step & 1];
+            app.setPalette(want, frame); ++changed;
+            assert(d.frame == frame);   // its conversions read the frame it was given
         } else {
             app.finishDisplayUpdate(app.beginDisplayUpdate()); ++same;
         }
@@ -149,6 +152,11 @@ if __name__ == '__main__':
         old = 'uint32_t* table = display->colours[back];'
         assert old in source
         run(source.replace(old, 'static unsigned calls = 0; if (++calls > 2) return 0;\n    ' + old), False)
+
+        # the palette's conversions reading the last present's frame, not the one given
+        old = '    display->frame = frame;\n    for (unsigned k = 0; k < 768'
+        assert old in source
+        run(source.replace(old, '    for (unsigned k = 0; k < 768', 1), False)
 
         for old in ('display->paletteValid[0] = false;',
                     'display->paletteValid[1] = false;'):

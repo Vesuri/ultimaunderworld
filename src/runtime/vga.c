@@ -420,35 +420,45 @@ void rt_vga_frame(uint8_t *out)
     }
 }
 
-/* The displayed page into `out` as rt_vga_frame converts it, only the 32-pixel
- * groups of rows written since the last call (rt_vga_blocks, then cleared) and
- * those of the box x0, y0, x1, y1 (ends exclusive; the pointer drawn into `out`
- * at the last present); every row when the marks cannot place a row. The
- * converted groups as rectangles in `rects` (200), rows with equal columns
- * merged; their count. */
-int32_t rt_vga_rows(uint8_t *out, struct plat_rect *rects, const uint16_t box[4])
+/* The displayed page for a present, as rt_vga_frame converts it: *image its
+ * pixel 0, row y at *image + 320 y. Unchained with the page's rows inside the
+ * planes' 64 KiB (no wrap), the planes themselves (plane p of offset a at 4a + p:
+ * a row is a run of 320 bytes); otherwise rt_vga_frame's conversion into `frame`.
+ * Rectangles of the groups to convert in `rects` (200), rows with equal columns
+ * merged, and their count: from the planes, only the 32-pixel groups of rows
+ * written since the last call (rt_vga_blocks, then cleared) and those of the box
+ * x0, y0, x1, y1 (ends exclusive; the pointer masked at the last present); the
+ * whole page when the marks cannot place a row or the page was copied. */
+int32_t rt_vga_rows(uint8_t **image, uint8_t *frame, struct plat_rect *rects, const uint16_t box[4])
 {
     struct rt_vga_regs *g = &rt_vga_regs;
     uint32_t *marks = (uint32_t *)rt_vga_blocks;
-    if (chained() || (g->start & 7) || !rows_valid || g->start != rows_start) {
-        rt_vga_frame(out);
+    int direct = !chained() && g->start <= VGA_WINDOW - 16000u;
+    if (direct) {
+        if (g->underline != 0x00 || g->mode_control != 0xe3) {
+            rt_stop("VGA unchained display outside byte mode (14h, 17h)", g->underline, g->mode_control);
+        }
+        *image = rt_vga_planes + 4u * g->start;
+    } else {
+        rt_vga_frame(frame);
+        *image = frame;
+    }
+    if (!direct || (g->start & 7) || !rows_valid || g->start != rows_start) {
         for (uint32_t k = 0; k < VGA_WINDOW / 32; ++k) {
             marks[k] = 0;
         }
-        rows_valid = !chained() && !(g->start & 7);
+        rows_valid = direct && !(g->start & 7);
         rows_start = g->start;
         rects[0] = (struct plat_rect){0, 0, 320, 200};
         return 1;
     }
-    const uint32_t *planes = (const uint32_t *)rt_vga_planes;
-    uint32_t *to = (uint32_t *)out;
     uint16_t box_lo = box[0] >> 5, box_hi = (uint16_t)((box[2] + 31) >> 5);
     int32_t n = 0;
-    for (uint32_t y = 0; y < 200; ++y, to += 80) {
-        uint32_t row = (uint32_t)(g->start + y * 80u) & 0xffff;
+    for (uint32_t y = 0; y < 200; ++y) {
+        uint32_t row = g->start + y * 80u;
         uint16_t lo = 10, hi = 0;
         for (uint16_t k = 0; k < 10; ++k) {
-            if (rt_vga_blocks[((row >> 3) + k) & (VGA_WINDOW / 8 - 1)]) {
+            if (rt_vga_blocks[(row >> 3) + k]) {
                 lo = lo < k ? lo : k;
                 hi = (uint16_t)(k + 1);
             }
@@ -459,9 +469,6 @@ int32_t rt_vga_rows(uint8_t *out, struct plat_rect *rects, const uint16_t box[4]
         }
         if (lo >= hi) {
             continue;
-        }
-        for (uint32_t x = lo * 8u; x < hi * 8u; ++x) {
-            to[x] = planes[(row + x) & 0xffff];
         }
         uint16_t x0 = (uint16_t)(lo * 32), x1 = (uint16_t)(hi * 32);
         if (n && rects[n - 1].y1 == y && rects[n - 1].x0 == x0 && rects[n - 1].x1 == x1) {
@@ -483,7 +490,8 @@ int32_t rt_vga_rows(uint8_t *out, struct plat_rect *rects, const uint16_t box[4]
 void rt_vga_mode(void)
 {
     if (!rt_vga_planes) {
-        rt_vga_planes = plat_alloc(4 * VGA_WINDOW);
+        /* 32 bytes past the planes: the c2p reads ahead of a run (frame's too) */
+        rt_vga_planes = plat_alloc(4 * VGA_WINDOW + 32);
         if (!rt_vga_planes) {
             rt_stop("no memory for the VGA planes", 4 * VGA_WINDOW, 0);
         }

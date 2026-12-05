@@ -34,7 +34,7 @@ public:
     void beginIO();
     void endIO();
 
-    void setPalette(const uint8_t* dac);
+    void setPalette(const uint8_t* dac, const uint8_t* frame);
     void present(const uint8_t* frame, const struct plat_rect* rects, int32_t n);
 
     // The display and I/O windows (set by the constructor); the VERTB

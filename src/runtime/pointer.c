@@ -1,9 +1,12 @@
 /* Copied from Wing Commander 2 src/runtime/pointer.c at bd4f356 (manifest/references.tsv). */
 /* Hardware-sprite pointer (docs/pointer-plan.md): while the guest's software
  * pointer is complete in VGA memory at a present, its opaque pixels are
- * replaced in the presented frame by the save buffer's (what the guest's hide
- * restores) and rt_pointer describes it for the platform's sprites; otherwise
- * the frame is VGA memory as it is. Only for a platform that shows the sprites
+ * replaced in the presented image (VGA memory itself, or the runtime's copy of
+ * the page; video.c) by the save buffer's (what the guest's hide restores) for
+ * the platform's conversions only, put back before the present returns
+ * (rt_pointer_unmask; adapted from Wing Commander 2 8331aad), and rt_pointer
+ * describes it for the platform's sprites; otherwise the image is VGA memory as
+ * it is. Only for a platform that shows the sprites
  * (rt_pointer_sprite). Guest addresses: annotations/pointer.csv, the DGROUP
  * offsets in pointer_guest (gen), DGROUP from the tracker's exit (HLE
  * pointer_tracked).
@@ -47,6 +50,10 @@ static volatile struct {
     uint8_t tracked;            /* an exit has been seen */
 } lead;
 static int16_t lead_x, lead_y;  /* rt_pointer_lead's last result */
+/* The pointer's pixels rt_pointer_mask replaced in the image, as they were. The
+ * guest runs only after rt_pointer_unmask has put every one back. */
+static uint8_t under[RT_POINTER_SIZE * RT_POINTER_SIZE];
+static uint8_t masked;
 
 static uint16_t word(uint16_t name)
 {
@@ -60,7 +67,7 @@ static int on_screen(int16_t x, int16_t y)
 
 static void adopt(int16_t x, int16_t y);
 
-void rt_pointer_mask(uint8_t *frame)
+void rt_pointer_mask(uint8_t *page)
 {
     rt_pointer.shown = 0;
     if (!rt_pointer_sprite || !rt_pointer_ds) {
@@ -103,7 +110,9 @@ void rt_pointer_mask(uint8_t *frame)
             uint8_t p = rd8(image + (uint32_t)(r * w + c));
             rt_pointer.pixels[r * RT_POINTER_SIZE + c] = p;
             if (p != POINTER_TRANSPARENT && on_screen(x0 + c, y0 + r)) {
-                frame[(y0 + r) * 320 + x0 + c] = rd8(buffer + (uint32_t)(r * w + c));
+                uint8_t *v = &page[(y0 + r) * 320 + x0 + c];
+                under[r * RT_POINTER_SIZE + c] = *v;
+                *v = rd8(buffer + (uint32_t)(r * w + c));
             }
         }
     }
@@ -120,8 +129,26 @@ void rt_pointer_mask(uint8_t *frame)
     rt_pointer.hot_x = (int8_t)word(POINTER_HOT_X);
     rt_pointer.hot_y = (int8_t)word(POINTER_HOT_Y);
     rt_pointer.shown = 1;
+    masked = 1;
     rt_pointer_field = rt_fields;
     adopt((int16_t)word(POINTER_X), (int16_t)word(POINTER_Y));
+}
+
+/* The image as rt_pointer_mask found it. */
+void rt_pointer_unmask(uint8_t *page)
+{
+    if (!masked) {
+        return;
+    }
+    masked = 0;
+    for (int16_t r = 0; r < rt_pointer.h; ++r) {
+        for (int16_t c = 0; c < rt_pointer.w; ++c) {
+            if (rt_pointer.pixels[r * RT_POINTER_SIZE + c] != POINTER_TRANSPARENT &&
+                    on_screen((int16_t)(rt_pointer.x + c), (int16_t)(rt_pointer.y + r))) {
+                page[(rt_pointer.y + r) * 320 + rt_pointer.x + c] = under[r * RT_POINTER_SIZE + c];
+            }
+        }
+    }
 }
 
 static int16_t advance(int16_t p, int16_t m, int16_t limit, uint16_t min, uint16_t end)

@@ -144,6 +144,10 @@ static volatile uint8_t busy;    /* the main thread presents or sets the video m
 static struct plat_rect rects[200];
 /* Persistent guest-order pixels, plus 32 bytes of Kalms C2P lookahead. */
 static uint32_t frame[16000 + 8];
+/* The image the last present gave the platform (rt_vga_rows): a palette change
+ * between presents converts what a bitmap still lacks from it, as before from
+ * `frame` when every present copied into it. */
+static uint8_t *last_image = (uint8_t *)frame;
 
 /* The display path's memory accesses stay inside busy (a compiler barrier on
  * each side). */
@@ -177,10 +181,6 @@ static void vram_all(void)
  * unit), rows with equal columns merged; the marks are cleared. */
 static void present(void)
 {
-    if (dac_changed) {
-        dac_changed = 0;
-        plat_palette(rt_dac);
-    }
     int32_t n = 0;
     uint16_t box[4] = {0, 0, 0, 0};
     if (rt_pointer.masked_y1) {
@@ -220,13 +220,27 @@ static void present(void)
     published = 0;
     ready = 0;
     rt_present_due = 0;
-    if (rd8(BDA_MODE) == 0x13 && rt_vga_planes) {
+    uint8_t *image = (uint8_t *)frame;
+    int vga = rd8(BDA_MODE) == 0x13 && rt_vga_planes;
+    if (vga) {
         /* UW: the displayed page's groups written since the last present and
-         * the pointer's last box, from the VGA planes (vga.c rt_vga_rows). */
+         * the pointer's last box, read from the VGA planes where the page lies
+         * in them, else from `frame` (vga.c rt_vga_rows); the pointer masked in
+         * that image for the conversions below, the palette's included (it
+         * converts the groups a bitmap still lacks), and put back before the
+         * guest runs (pointer.c). */
         rt_vga_dirty = 0;
-        n = rt_vga_rows((uint8_t *)frame, rects, box);
-        rt_pointer_mask((uint8_t *)frame);
-        plat_present((const uint8_t *)frame, rects, n);
+        n = rt_vga_rows(&image, (uint8_t *)frame, rects, box);
+        rt_pointer_mask(image);
+    }
+    if (dac_changed) {
+        dac_changed = 0;
+        plat_palette(rt_dac, image);
+    }
+    if (vga) {
+        last_image = image;
+        plat_present(image, rects, n);
+        rt_pointer_unmask(image);
     }
 }
 
@@ -419,7 +433,7 @@ void rt_int10(void)
         }
         set_mode();
         vram_all();
-        plat_palette(rt_dac);
+        plat_palette(rt_dac, last_image);
         break;
     case 0x08:  /* character and attribute at the cursor: text memory is not
                  * modelled; the reference's text screen is blank there (0720h) */
@@ -451,7 +465,7 @@ void rt_int10(void)
     case 0x10:
         if (AL(rt_r.ax) == 0x12) {
             dac_block(1);
-            plat_palette(rt_dac);
+            plat_palette(rt_dac, last_image);
         } else if (AL(rt_r.ax) == 0x17) {
             dac_block(0);
         } else if (AL(rt_r.ax) == 0x09) {   /* UW: all palette registers and overscan */

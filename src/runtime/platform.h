@@ -65,12 +65,17 @@ void plat_sb_halt(void);
  * buttons held (bit 0 left, 1 right, 2 middle). */
 uint32_t plat_mouse(int32_t *dx, int32_t *dy);
 /* Publish rectangles of the 320x200 chunky frame (pixels, ends exclusive, x0
- * and x1 multiples of 32); the rest of the frame is unchanged. The platform
- * may queue the completed image for its next safe display handoff. */
+ * and x1 multiples of 32); the rest of the frame is unchanged. frame is pixel
+ * 0, row y at frame + 320 y, long-aligned, readable 32 bytes past the last row;
+ * it is VGA memory or the runtime's copy, and moves or changes once this
+ * returns: the platform reads the rectangles' pixels, and any a bitmap still
+ * lacks, before then. The platform may queue the completed image for its next
+ * safe display handoff. */
 struct plat_rect { uint16_t x0, y0, x1, y1; };
 void plat_present(const uint8_t *frame, const struct plat_rect *rects, int32_t n);
-/* The DAC changed (256 x 6-bit R, G, B). */
-void plat_palette(const uint8_t *dac);
+/* The DAC changed (256 x 6-bit R, G, B); frame as plat_present's, for any
+ * conversion the platform makes before it returns. */
+void plat_palette(const uint8_t *dac, const uint8_t *frame);
 /* The platform's own work from the main program at a vertical blank. */
 void plat_service(void);
 /* Effect capture (runtime.h rt_sfx_*): whether to capture effect id; the

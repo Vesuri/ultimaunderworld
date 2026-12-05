@@ -89,13 +89,14 @@ extern uint8_t rt_frame_cap;
 extern volatile uint8_t rt_irq0_running, rt_irq_mask;
 struct rt_pointer { uint16_t masked_x0, masked_y0, masked_x1, masked_y1; };
 extern struct rt_pointer rt_pointer;
-void rt_pointer_mask(uint8_t *frame);
+void rt_pointer_mask(uint8_t *image);
+void rt_pointer_unmask(uint8_t *image);
 extern uint8_t *rt_vga_planes;
 extern volatile uint8_t rt_vga_dirty;
 void rt_vga_mode(void);
 void rt_vga_frame(uint8_t *frame);
 struct plat_rect;
-int32_t rt_vga_rows(uint8_t *out, struct plat_rect *rects, const uint16_t box[4]);
+int32_t rt_vga_rows(uint8_t **image, uint8_t *frame, struct plat_rect *rects, const uint16_t box[4]);
 int rt_vga_displayable(void);
 void rt_video_refresh(void);
 void rt_video_frame(void);
@@ -109,7 +110,7 @@ VIDEO_PLATFORM = r'''
 #include <stdint.h>
 struct plat_rect { uint16_t x0, y0, x1, y1; };
 void plat_present(const uint8_t *frame, const struct plat_rect *rects, int32_t n);
-void plat_palette(const uint8_t *dac);
+void plat_palette(const uint8_t *dac, const uint8_t *frame);
 void plat_service(void);
 '''
 VIDEO_HARNESS = r'''
@@ -131,7 +132,8 @@ volatile uint32_t rt_irq0_runs, rt_irq0_bios;
 uint32_t rt_pit_divisor = 65536;    /* 18 deliveries a second */
 volatile uint8_t rt_irq0_running, rt_irq_mask;
 struct rt_pointer rt_pointer;
-void rt_pointer_mask(uint8_t *frame) {}
+void rt_pointer_mask(uint8_t *image) {}
+void rt_pointer_unmask(uint8_t *image) {}
 /* The VGA model (vga.c) as chained mode 13h: the page is guest A0000h in
  * order, converted with a field point inside (the window rt_span was);
  * displayable unflipped only in the poll-free phases once frames no longer
@@ -155,10 +157,11 @@ void rt_vga_frame(uint8_t *frame)
 /* vga.c rt_vga_rows: here always the whole page (the conversion's groups are
  * the host lockstep's, tests/host_run.py check_present). */
 uint8_t rt_vga_blocks[8192];
-int32_t rt_vga_rows(uint8_t *frame, struct plat_rect *rects, const uint16_t box[4])
+int32_t rt_vga_rows(uint8_t **image, uint8_t *frame, struct plat_rect *rects, const uint16_t box[4])
 {
     (void)box;
     rt_vga_frame(frame);
+    *image = frame;
     rects[0] = (struct plat_rect){0, 0, 320, 200};
     return 1;
 }
@@ -232,7 +235,7 @@ void plat_present(const uint8_t *frame, const struct plat_rect *r, int32_t n)
     display = 0;
 }
 static unsigned palettes;           /* plat_palette calls */
-void plat_palette(const uint8_t *dac)
+void plat_palette(const uint8_t *dac, const uint8_t *frame)
 {
     ++palettes;
     assert(!display);

@@ -127,6 +127,13 @@ checks are green for the current inputs.
   1.7 MB of the 4.8 MB written), and on the turning bench against `0207be2` (68030, three
   interleaved runs) 223–225 and 224–225 frames against 217–219 and 218–219, about +2.5%
   (MEASURED 2026-12-05, ranges disjoint; DERIVED beforehand: about 4%).
+  The c2p reads the shown page from the VGA planes themselves, whose rows are already
+  320-byte chunky runs (`rt_vga_rows` hands over `planes + 4 × start` with the changed
+  groups, the copy into `frame` kept for chained memory and a page past the planes' 64 KiB
+  end; the pointer's mask written into that image and put back before the guest runs, as
+  WC2 `8331aad`): on the turning bench against `2da9931` (68030, three interleaved runs)
+  227–229 and 228–231 frames against 222–223 and 224–227, about +2.2% (MEASURED
+  2026-12-05, ranges disjoint; INFERRED beforehand from `rt_vga_rows`' 1.8%: about 2%).
   The census (`tools/cost_meter.py m09-turn`, the lockstep check metered, then
   `tools/overhead_census.py`; DERIVED: the model's weights are still WC2's, S9f): m09's
   500 polls of the 3D view, 6.78M guest instructions, 122.1M model cycles; of the
@@ -152,7 +159,7 @@ checks are green for the current inputs.
   right, MEASURED): generated code 46%, runtime and platform 44%, the c2p 10%; the natives
   10.0% together; the rest of their routines is per-span setup (+01877 6.0%, +00ADA 4.4%,
   +00E45 4.2%, divisions and operand writes, the spans short); the row copy's cell walk
-  +014EC 9.3% with `rt_vga_rows` 1.8% (item 4); the retrace wait's port reads about 9%
+  +014EC 9.3% with `rt_vga_rows` 1.8% (its copy since gone, above); the retrace wait's port reads about 9%
   (`rt_port_in`, `port_in`, `rt_vga_in`, `plat_vga_status`; kept faithful, owner
   2026-12-02); the EMS copies 5.9% (`copy`, item 2); `derive` 3.4%. The 3D view's copy to
   the shown page is a native too (`view_copy`, the row loop +01496..+014D8 of UW.EXE+0145D;
@@ -211,17 +218,15 @@ checks are green for the current inputs.
   parent (the turning bench, `make perf-turn`, [perf method](perf-method.md): 3D frames in
   two 500-field turning windows, interleaved pairs, ranges disjoint) with its own oracle
   checks, and kept only if it wins:
-  3. The present without `rt_vga_rows`' copy, the c2p reading the planes (item 4 below):
-     10.8% now; about 2% from X-Wing's bench ratios (INFERRED until UW's bench).
-  4. INT 33h and the interrupt path, 3.7%: the turn makes 3,998 INT 33h AX=0003 calls and
+  3. INT 33h and the interrupt path, 3.7%: the turn makes 3,998 INT 33h AX=0003 calls and
      1,553 INT 67h AX=44xx (the m09 reference). A direct service when the vector is still
      the runtime's own, with no guest IRET frame built. About 1.5–2% (DERIVED).
-  5. The translator tables and the short REP strings (items 1 and 6 below) over the
+  4. The translator tables and the short REP strings (items 1 and 6 below) over the
      generated code outside the fillers: WC2 measured −0.4% to −1.2% each there.
-  6. The fillers' natives rewritten as native code ("Natives that are transliterations"
+  5. The fillers' natives rewritten as native code ("Natives that are transliterations"
      below; their span loops 11.3% before they were whole), each against its oracle test,
      after a new 68030 profile.
-  7. Small items: the palette for changed entries only (item 5), the speech conversion
+  6. Small items: the palette for changed entries only (item 5), the speech conversion
      (item 7), FM (1.1%).
 
   From the donors' newer work ([upstream](upstream.md#the-donors-after-their-pins-read-2026-12-01)),
@@ -246,46 +251,23 @@ checks are green for the current inputs.
      the copy-free model;
   3. the changed-block present and c2p (WC2 D19): an owner decision; little for the 3D view,
      more for panels, menus and still frames.
-  4. The 3D view reaches the c2p through two chunky copies (owner's question, 2026-12-01;
-     DERIVED from the code): the game's own view buffer to VGA memory (UW.EXE+0145D, the
-     row copy above; the planes are interleaved, so unchained memory is already chunky in
-     `rt_vga_planes`), then at each present `rt_vga_rows` copies the changed groups into
-     `frame`, where the pointer is drawn (`rt_pointer_mask`) and `c2p1x1_8_c5_bm` reads
-     it. The conversion runs in the field task (SOFTINT, requested by each VBI, which
-     only flips to an already converted bitmap) or on the main thread when the driver
-     call returns; either way the guest's main thread is not running, so the copy is not
-     a snapshot (the guest's timer handler can preempt the field task: to be checked that
-     it never stores to video memory). The second copy is the port's: the c2p can read
-     the planes (rows contiguous unless the page wraps at 64 KiB; the c2p's 32-byte
-     lookahead) once the pointer, now drawn into `frame` so the planes the game reads
-     stay clean, has another home (sprites, or a c2p of its box). The first copy is now
-     the `view_copy` native (above), which keeps VGA memory as the original leaves it
-     (the game reads the planes back, as its pointer's save does), so skipping it is not
-     taken. The second is priced at `rt_vga_rows`' 1.8% of the 68030 profile (above).
-     Where the 3D view's pixels are written (MEASURED, 2026-12-02): both fillers store into
-     the game's view buffer, segment 48D9h in conventional memory, through ES. Row y
-     starts at the offset in SS:[95Eh + 2y], with a stride of 174 bytes, and x comes from
-     [7B7h]. The shading pass rewrites that buffer in place through DS = SS:[95Ah].
-     `view_copy` then copies it to the planes. X-Wing's `c2p_vga_030.s` (committed in
-     `9d3b303`, which Wing Commander 2's `8331aad` took unchanged) does not fit as it is: its changes to Kalms' c2p1x1_8_c5_030_2 read
-     X-Wing's reversed guest window (`-(a0)`, the byte positions complemented), and UW's
-     planes are an ascending host buffer (`rt_vga_planes`, plane p of offset a at 4a + p),
-     which Kalms' kernel reads unchanged. What carries over: X-Wing's row-run wrapper
-     (source stride 320, destination stride 40, a full-width run in one call), or the
-     chunky modulo X-Wing `54e312b` added to `c2p1x1_8_c5_bm` (committed, pinnable), so
-     a run of rows converts from the planes at `planes + 4 × ((start + 80y) & FFFFh) + x`.
-     UW's own parts: the buffer allocated 32 bytes long for the kernel's lookahead; a row
-     across the 64 KiB end converted in two parts; the groups under the game's pointer
-     converted from a small buffer with the masked pixels (`rt_pointer_mask` writes the
-     game's saved background there); `frame` kept for the host and replay. Which kernel,
-     c5_bm or c5_030_2, by X-Wing's C2P bench (`tools/c2p-bench`, `tools/c2p_bench.py`,
-     committed in `9d3b303`) on a 68030 and a 68040. On X-Wing's film workload (a1200-030,
-     MEASURED there) a frame took 14.08 ms with the copy and c5_bm, 12.37 ms with the copy
-     and the unmodified 030 kernel, and 11.47 ms with `c2p_vga_030`. Wing Commander 2's
-     `8331aad` gives the pointer another home: masked into VGA memory for the conversion,
-     then put back (`rt_pointer_unmask`), the palette following the mask. Comanche's
-     planar c2p (`3fdc048`) was 2–4% slower in flight there, its c2p paced by Chip stores
-     (MEASURED there); UW's planes are already chunky, so it does not apply here.
+  4. The 3D view reaches the c2p through one chunky copy: the game's own view buffer
+     (segment 48D9h, row y at SS:[95Eh + 2y], stride 174; both fillers store there through
+     ES, the shading pass rewrites it through DS = SS:[95Ah], MEASURED 2026-12-02) to VGA
+     memory by the `view_copy` native, which keeps the planes as the original leaves them
+     (the game reads them back, as its pointer's save does), so skipping it is not taken.
+     The c2p then reads the planes (above). The conversion runs in the field task or on
+     the main thread when the driver call returns, the guest's main thread not running
+     either way; the guest's timer handler can preempt the field task: to be checked that
+     it never touches video memory, the pointer's mask being in the planes during a
+     conversion. Left: which kernel, `c2p1x1_8_c5_bm` or Kalms' c2p1x1_8_c5_030_2
+     unmodified (UW's planes are an ascending host buffer, which it reads as it is; X-Wing's
+     `c2p_vga_030.s` reads its reversed window and does not fit), by X-Wing's C2P bench
+     (`tools/c2p-bench`, `tools/c2p_bench.py`, committed in `9d3b303`) on a 68030 and a
+     68040. On X-Wing's film workload (a1200-030, MEASURED there) a frame took 14.08 ms
+     with the copy and c5_bm, 12.37 ms with the copy and the unmodified 030 kernel, and
+     11.47 ms with `c2p_vga_030`. Comanche's planar c2p (`3fdc048`) does not apply: UW's
+     planes are already chunky.
   5. The 3DAh reads are the palette setter's retrace wait: UW.EXE+1EC9B polls bit 3 at
      +1ECA3 until the vertical retrace, then writes DAC entries (3C8h/3C9h; m09's
      reference: 2,975,401 reads there, 359 of them in the retrace, MEASURED), pacing
@@ -336,7 +318,7 @@ checks are green for the current inputs.
   never profiled against the generated code they replace (the meter's A/B was unusable),
   and they are still 11.3% of the profile. Rewrite each as native code: working set in
   registers, guest state written once at its exit. Keep its oracle test and plants, then
-  profile it against its parent on the turning bench (speed plan step 6).
+  profile it against its parent on the turning bench (speed plan step 5).
 
 - **The route past m36** (owner decision: the reference set stops at m36 for now). The
   player loses hit points at every stage from m25 (34 at m24, 4 at m35) and meets a ranged

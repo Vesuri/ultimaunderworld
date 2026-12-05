@@ -29,7 +29,7 @@ commands
     detach
     quit 0
   end
-  eval "dump binary memory ../tmp/pcprof-latest-%02d-frame.bin 0x%x 0x%x", $k, (char *)&'video.c'::frame, (char *)&'video.c'::frame+64000
+  eval "dump binary memory ../tmp/pcprof-latest-%02d-frame.bin 0x%x 0x%x", $k, (char *)'video.c'::last_image, (char *)'video.c'::last_image+64000
   eval "dump binary memory ../tmp/pcprof-latest-%02d-dac.bin 0x%x 0x%x", $k, (char *)rt_dac, (char *)rt_dac+768
   printf "PC_SHOT k=%d fields=%u samples=%lu shown=%u\n", $k, amiga_frames, amiga_pc_sample_count, amiga_display_count
   set $k = $k + 1
