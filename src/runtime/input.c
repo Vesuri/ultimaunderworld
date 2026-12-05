@@ -155,15 +155,18 @@ static void add_key(uint16_t key)
 /* Production (I8): every pending keyboard event (runtime.h), as interrupts at
  * the service's INT (CS:IP its return), while the BIOS's INT 09h takes them.
  * UW: with the program's own handler installed they wait for IRQ 1 to it
- * (machine.c rt_irq1_ready, from the platform's tick). */
-void rt_keyboard_drain(uint16_t cs, uint16_t ip)
+ * (machine.c rt_irq1_ready, from the platform's tick). Returns the events taken. */
+uint32_t rt_keyboard_drain(uint16_t cs, uint16_t ip)
 {
+    uint32_t n = 0;
     if (rt_guest_vector(0x09)) {
-        return;
+        return 0;
     }
     while (key_head != rt_key_tail) {
         rt_keyboard_irq(cs, ip);
+        ++n;
     }
+    return n;
 }
 
 static void bios_key(uint8_t scan);

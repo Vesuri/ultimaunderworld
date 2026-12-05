@@ -292,6 +292,14 @@ void rt_set_flags_word(uint16_t f)
 static uint16_t push_frame(uint16_t cs, uint16_t ip)
 {
     uint16_t sp = rt_r.sp;
+    if (sp >= 6) {      /* no wrap: one span, CS:IP as one long (rd32's order; WC2 615b6f3) */
+        uint32_t a = lin(G_SS, (uint16_t)(sp - 6));
+        rt_frame(a, 6);
+        rt_wrote(a, 6);
+        *(rt_u16 *)(rt_guest - a - 5) = rt_flags_word();
+        *(rt_u32 *)(rt_guest - a - 3) = (uint32_t)cs << 16 | ip;
+        return (uint16_t)(sp - 6);
+    }
     wr16(lin(G_SS, (uint16_t)(sp - 2)), rt_flags_word());
     wr16(lin(G_SS, (uint16_t)(sp - 4)), cs);
     wr16(lin(G_SS, (uint16_t)(sp - 6)), ip);
@@ -417,6 +425,35 @@ uint32_t rt_int_c(uint32_t d6, uint32_t ip)
     }
     rt_ems_service(ds, ss, es);     /* a service may have left ES, DS or SS at the frame */
     return 0;
+}
+
+/* INT 33h or 67h while its vector is the runtime's (vectors[]: C401:0010,
+ * C400:0004, so no guest handler) and no frame bench runs: rt_entry.s rt_int's
+ * short path (WC2 615b6f3). rt_int_c's service without the owner lookup, and
+ * the segments' EMS pages (rt_ems_service) only when one may address the
+ * frame: neither service changes a segment, and with ES, DS and SS at D000h or
+ * below rt_ems_segments exposes and marks nothing. Returns 0 when the service
+ * changed no guest register but AX, BX, CX and DX (rt_entry.s then reloads
+ * only those), 1 after keyboard interrupts ran at the INT (all reloaded). */
+uint32_t rt_int_short_c(uint32_t d6, uint32_t ip)
+{
+    uint16_t cs = (uint16_t)(d6 >> 16);
+    uint32_t full = 0;
+#ifndef UW_SYNC
+    if (G_IF && !rt_irq0_running) {     /* as rt_int_c */
+        full = rt_keyboard_drain(cs, (uint16_t)ip) != 0;
+    }
+#endif
+    push_frame(cs, (uint16_t)ip);
+    if ((uint8_t)d6 == 0x33) {
+        rt_int33();
+    } else {
+        rt_int67();
+    }
+    if (G_DS > 0xd000 || G_SS > 0xd000 || G_ES > 0xd000) {
+        rt_ems_segments();
+    }
+    return full;
 }
 
 /* -- timer (D8) ------------------------------------------------------------ */

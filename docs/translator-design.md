@@ -191,7 +191,8 @@ diffs directly); relocated words in instructions are emitted as
   CS << 16 | vector; the runtime writes the CPU's IRET frame below SS:SP;
   services read no guest flags and leave undefined-by-them flags in the
   state block; a vector pointing into the program's memory runs the guest
-  handler on that frame), `rt_fault` (same d6/d7; returns to re-execute),
+  handler on that frame; INT 33h and 67h with their vectors the runtime's
+  take a short path, `rt_int_short_c`, that reloads only AX–DX), `rt_fault` (same d6/d7; returns to re-execute),
   `rt_in8/16`, `rt_out8/16` (d7 port, d6 value), `rt_halt`,
   `rt_stop_unknown` (prints and halts; never resumes).
 - Returns: a `ret` continues at the return sites of the calls whose targets

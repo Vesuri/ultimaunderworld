@@ -362,6 +362,8 @@ SABOTAGE = {
     "hook-cf": "the intercept's return read with CF clear: the BIOS model takes no key",
     "int16-zf": "the first INT 16h AH=01h that finds a key reports none (ZF set)",
     "idle": "rt_idle returns at once: DOS's console wait takes no interrupt",
+    "int-short": "INT 33h's and 67h's short path services nothing (machine.c rt_int_short_c returns 0 "
+                 "at once; fires only if rt_int takes it)",
     "idle-stack": "the console wait's SP two bytes lower at its first rt_idle (RT_IDLE_DEPTH)",
     "stall": "the code at R_0FA8F (a poll point m1 reaches) replaced by a 68k bra.s *: the guest "
              "spins with no service or interrupt (the run's watchdog, at 20 s)",
@@ -618,6 +620,8 @@ class Host:
                 e.write(a, bytes.fromhex("08b9"))
         if sabotage == "ems-wrote":
             e.write(self.syms["rt_ems_wrote"], bytes.fromhex("4e75"))   # rts
+        if sabotage == "int-short":   # moveq #0,d0; rts
+            e.write(self.syms["rt_int_short_c"], bytes.fromhex("70004e75"))
         if sabotage == "idle":   # moveq #0,d0; rts
             e.write(self.syms["rt_idle"], bytes.fromhex("70004e75"))
         if sabotage == "idle-stack":

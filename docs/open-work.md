@@ -134,6 +134,12 @@ checks are green for the current inputs.
   WC2 `8331aad`): on the turning bench against `2da9931` (68030, three interleaved runs)
   227–229 and 228–231 frames against 222–223 and 224–227, about +2.2% (MEASURED
   2026-12-05, ranges disjoint; INFERRED beforehand from `rt_vga_rows`' 1.8%: about 2%).
+  INT 33h and 67h take a short path while their vectors are the runtime's (WC2 `615b6f3`:
+  no owner lookup, AX–DX reloaded, the EMS segment pass only for a segment above D000h):
+  the turn makes about 2,450 INT 33h and 905 INT 67h a 500-field window (MEASURED, 11 mouse
+  calls a frame, not a wait loop); on the turning bench against `ce7ba6f` 230–232 and
+  231–232 frames against 228 and 229–230, about +1.2% (MEASURED 2026-12-05, ranges
+  disjoint; DERIVED beforehand 1.5–2%).
   The census (`tools/cost_meter.py m09-turn`, the lockstep check metered, then
   `tools/overhead_census.py`; DERIVED: the model's weights are still WC2's, S9f): m09's
   500 polls of the 3D view, 6.78M guest instructions, 122.1M model cycles; of the
@@ -218,15 +224,12 @@ checks are green for the current inputs.
   parent (the turning bench, `make perf-turn`, [perf method](perf-method.md): 3D frames in
   two 500-field turning windows, interleaved pairs, ranges disjoint) with its own oracle
   checks, and kept only if it wins:
-  3. INT 33h and the interrupt path, 3.7%: the turn makes 3,998 INT 33h AX=0003 calls and
-     1,553 INT 67h AX=44xx (the m09 reference). A direct service when the vector is still
-     the runtime's own, with no guest IRET frame built. About 1.5–2% (DERIVED).
-  4. The translator tables and the short REP strings (items 1 and 6 below) over the
+  3. The translator tables and the short REP strings (items 1 and 6 below) over the
      generated code outside the fillers: WC2 measured −0.4% to −1.2% each there.
-  5. The fillers' natives rewritten as native code ("Natives that are transliterations"
+  4. The fillers' natives rewritten as native code ("Natives that are transliterations"
      below; their span loops 11.3% before they were whole), each against its oracle test,
      after a new 68030 profile.
-  6. Small items: the palette for changed entries only (item 5), the speech conversion
+  5. Small items: the palette for changed entries only (item 5), the speech conversion
      (item 7), FM (1.1%).
 
   From the donors' newer work ([upstream](upstream.md#the-donors-after-their-pins-read-2026-12-01)),
@@ -318,7 +321,7 @@ checks are green for the current inputs.
   never profiled against the generated code they replace (the meter's A/B was unusable),
   and they are still 11.3% of the profile. Rewrite each as native code: working set in
   registers, guest state written once at its exit. Keep its oracle test and plants, then
-  profile it against its parent on the turning bench (speed plan step 5).
+  profile it against its parent on the turning bench (speed plan step 4).
 
 - **The route past m36** (owner decision: the reference set stops at m36 for now). The
   player loses hit points at every stage from m25 (34 at m24, 4 at m35) and meets a ranged

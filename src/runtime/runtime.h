@@ -321,7 +321,7 @@ extern volatile uint16_t rt_key_ring[RT_KEY_RING];
 extern volatile uint8_t rt_key_tail;
 void rt_input_init(void);
 void rt_keyboard_irq(uint16_t cs, uint16_t ip);
-void rt_keyboard_drain(uint16_t cs, uint16_t ip);
+uint32_t rt_keyboard_drain(uint16_t cs, uint16_t ip);
 /* UW: IRQ 1 to the program's own INT 09h handler (UW.EXE+209xx reads 60h): the
  * next event's byte latched in the keyboard controller first (ports.c) */
 void rt_keyboard_latch(uint16_t cs, uint16_t ip);
