@@ -268,8 +268,13 @@ checks are green for the current inputs.
   parent (the turning bench, `make perf-turn`, [perf method](perf-method.md): 3D frames in
   two 500-field turning windows, interleaved pairs, ranges disjoint) with its own oracle
   checks, and kept only if it wins:
-  3. Small items: the palette for changed entries only (item 4), the speech conversion
-     (item 5), FM (1.1%).
+  3. Small items, priced on the `ccabd68` profile (MEASURED unless marked), each under the
+     bench's resolution so far (a frame is 0.4%; `plat_mouse`'s 0.9% gave none): the
+     palette 0.5% (`setPalette24Bit`; `finishDisplayUpdate`'s 0.6% is its row scan and one
+     c2p call per changed row, X-Wing `54e312b`'s chunky modulo joining runs of rows with
+     the same columns), FM 0.7% (`fm_field`), the speech conversion only while speech plays
+     (cutscenes): at X-Wing's 0.73 us a byte, 0.8–1.6% of that time at 11–22 kHz, 60% of
+     it saved by long-at-a-time conversion (DERIVED; no reference holds a sound trace).
 
   From the donors' newer work ([upstream](upstream.md#the-donors-after-their-pins-read-2026-12-01)),
   each priced on UW's own profile before it is taken:
@@ -279,8 +284,19 @@ checks are green for the current inputs.
      UW reads the frame through DS in the scaler's texel loop (UW.EXE+01134's `xlat`,
      1,237,094 of m09's 3,678,266 generated frame accesses, MEASURED), where a guard per
      read likely costs more than the copies (INFERRED, not priced); the write-backs are
-     now only of pages written (above), the copies in remain. An owner decision, as D17 was
-     there. Priced (m09, `tools/ems_frame_profile.py`, MEASURED 2026-12-02): 76 MB copied
+     now only of pages written (above), the copies in remain. Authorized as copy-free EMS
+     (owner, 2026-12-02, [design](design.md)), but WC2's model as it stands assumes every ES
+     access guarded, and UW removed that guard (`d2f15f2`: +2% frames, MEASURED then); all
+     864k DS-relative and 148k ES-relative executions of the m09-turn window guarded at
+     about 19 model cycles each cost more than the copies (DERIVED). Seven load sites copy
+     84% of the pages in (m09-turn from boot, 43.7 MB in, 4.8 MB written back, MEASURED
+     2026-12-06, a copy of `tools/ems_frame_profile.py` counting by site): +0E8D9 (DS)
+     9.96 MB for 2 byte reads a visit, +1B34C (LES) 7.98 MB, +3A47E (DS, one `rep movsb`)
+     6.55 MB, +0E82E (DS) 5.64 MB, +2D534 (LES) 3.44 MB, +0E863 2.13 MB, +108E3 1.13 MB,
+     about 30k accesses between them plus the nibble expander's 120k (+06ED3, its
+     `ems-deferred.csv` row). Guarding only those routines' DS and ES accesses (E1 with an
+     ES list, E3, E4; E2 if a handler maps; the natives handed the store base by
+     `rt_ems_seg_read`) prices at +3–4.5% frames (DERIVED); neither donor built an ES list. Priced (m09, `tools/ems_frame_profile.py`, MEASURED 2026-12-02): 76 MB copied
      (38 MB in at segment loads, 38 MB written back at maps) for 2.45M generated frame
      accesses of 2.46 MB and 1.24M by `rt_hle_table_span`; the copies in by the loading
      site: +0E8D9 10.0 MB, +1B34C 8.0 MB, +3A47E 6.6 MB (the game's EMS-to-conventional
