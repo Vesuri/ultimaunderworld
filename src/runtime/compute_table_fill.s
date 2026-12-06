@@ -18,8 +18,16 @@
 ;   up); the four edge sums (ADD, then ADC with its carry) by the operands at
 ;   CS:084Dh-0877h; CX = [7CFh]; at most CS:087Fh (signed) the left endpoint, at most
 ;   CS:0885h the right, else the next scanline.
-; Each scanline's reads and writes come in the original's order through guest memory;
-; offsets wrap at 16 bits as the generated code's. No flag is live at any resume.
+; Native form (AGENTS.md, the native-code rule): the four edges are 32-bit accumulators in
+; the frame (hi:lo, each step one ADD.L), their steps, Y, the two vertex ys and the mask
+; read once; the span's steps kept in the frame. Y, the edges and the span's patched
+; operands (once a scanline computed them) go back to guest memory once, at the endpoint
+; or the head's resume: nothing observes a row's intermediate state
+; (docs/native-compute.md). What the spans read is kept apart from that stale state: the
+; table's 64 KiB from the variables and the operands (declined at entry), and, where SS's
+; 64 KiB meets them, each scanline's source row from both (a scanline not handled). The row
+; table is read live each scanline. Offsets wrap at 16 bits as the generated code's. No
+; flag is live at any resume.
 ; Resumes (d7): 1 +0118C, 2 +011D1 (the endpoints ascending), 3 +010DA (the first of the
 ; root loop heads) at the start of a scanline it does not handle after one it did; the
 ; hook there declines that scanline, and the generated code runs it (a divide error
@@ -27,10 +35,12 @@
 ; Declined (d7 = 0) before any write: TF or DF set; DS not SS:[7D4h]; ES (the view
 ; buffer) or the table's segment in the VGA window, or below the cell caches' segment
 ; limit (the generated load's check); ES in the EMS frame (D001h or above); ES's 64 KiB
-; meeting the variables, the patched operands or SS:[7D4h]; and at its first scanline
-; what it does not handle: a divide error (a difference of 8000h over CX FFFFh) or a span
-; past ES's or SS's 64 KiB end. With the table at D001h or above, rt_ems_seg_read runs once
-; for it, as the generated load's check does, before its first byte is read.
+; meeting the variables, the patched operands or SS:[7D4h]; the table's 64 KiB meeting
+; the variables or the operands; and at its first scanline what it does not handle: a
+; divide error (a difference of 8000h over CX FFFFh), a span past ES's or SS's 64 KiB end,
+; or a source row meeting the variables or the operands. With the table at D001h or
+; above, rt_ems_seg_read runs once for it, as the generated load's check does, before its
+; first byte is read.
 ;
 ; In the sync image (UW_SYNC) one scanline a call, then the loop head's resume: the row keeps
 ; its head in the sync set (annotations/hle.csv sync head; owner, 2026-12-03), where the
@@ -61,27 +71,72 @@ DSWORD	equ	$07d4			; SS: DS
 ROWS	equ	$095e
 SRC	equ	$07f2			; SS: the source row, at SI + 7F2h
 Y	equ	$07cf
-XL	equ	$07b7			; the left x, the right x
-XR	equ	$07c3
 EXIT_R	equ	1			; +0118C
 EXIT_L	equ	2			; +011D1
 HEAD_ID	equ	3			; +010DA
 
 F_CS	equ	0			; CS's byte IP at F_CS - IP
-F_TAB	equ	4			; the table's base
+F_TAB	equ	4			; the table's base - 8000h (an unsigned .l index of NOT BX + AL)
 F_TSEG	equ	8
 F_DONE	equ	10			; a scanline stored
 F_EMS	equ	11			; rt_ems_seg_read run
-F_SIZE	equ	12
+F_E	equ	12			; the four edges, hi:lo longs (E_V .. E_XR)
+F_S	equ	28			; their steps, hi:lo longs
+F_Y	equ	44
+F_LEFT	equ	46			; CS:087Fh, CS:0885h
+F_RIGHT	equ	48
+F_DXS	equ	50			; the span's steps: CS:083Ch, CS:0838h
+F_BPS	equ	52
+F_OPS	equ	54			; a scanline computed them
+F_SRC	equ	55			; SS's 64 KiB meet the variables or the operands
+F_MASK	equ	56			; CS:0830h
+F_SSL	equ	58			; SS's linear first
+F_VLO	equ	62			; the variables' linear first and last, the operands'
+F_VHI	equ	66
+F_OLO	equ	70
+F_OHI	equ	74
+F_SIZE	equ	78
 
-; the four edge sums: [lo] += CS:lo_ip; [hi] += CS:hi_ip + carry (a0 CS's base)
-	macro	EDGE
-	move.w	(-\2-1,a0),d6
-	add.w	d6,($7ffe-\1,a3)
-	move.w	(-\4-1,a0),d6
+; the edges: [hi]:[lo] += CS:hi_ip:lo_ip
+E_V	equ	0			; [7BDh]:[7C1h] += CS:0853h:084Dh
+E_XL	equ	4			; [7B7h]:[7B9h] += CS:085Fh:0859h
+E_VR	equ	8			; [7C9h]:[7CDh] += CS:086Bh:0865h
+E_XR	equ	12			; [7C3h]:[7C5h] += CS:0877h:0871h
+
+; an edge and its step into the frame: k, hi, lo, hi_ip, lo_ip (a0 CS's base, a3 DS's)
+	macro	EDGE_IN
+	move.w	($7ffe-\2,a3),d7
+	swap	d7
 	move.w	($7ffe-\3,a3),d7
-	addx.w	d6,d7
+	move.l	d7,(F_E+\1,sp)
+	move.w	(-\4-1,a0),d7
+	swap	d7
+	move.w	(-\5-1,a0),d7
+	move.l	d7,(F_S+\1,sp)
+	endm
+
+; an edge back to its variables: k, hi, lo (a0 the frame)
+	macro	EDGE_OUT
+	move.l	(F_E+\1,a0),d7
 	move.w	d7,($7ffe-\3,a3)
+	swap	d7
+	move.w	d7,($7ffe-\2,a3)
+	endm
+
+; an edge stepped: ADD lo, ADC hi
+	macro	EDGE_STEP
+	move.l	(F_S+\1,sp),d7
+	add.l	d7,(F_E+\1,sp)
+	endm
+
+; C set if the linear range d6.l..d7.l meets the frame's range \1 (its first and last)
+	macro	MEETS
+	cmp.l	(\1,sp),d7
+	bcs.s	.\@
+	cmp.l	(\1+4,sp),d6
+	bhi.s	.\@
+	bra	tl_out
+.\@:
 	endm
 
 rt_hle_table_fill:
@@ -96,28 +151,41 @@ rt_hle_table_fill:
 	move.l	d6,-(sp)		; CS
 	move.w	G_ES(a6),d7
 	bsr	tl_seg
-	bcs.s	.no
+	bcs	.no
 	cmp.w	#$d001,d7
-	bcc.s	.no			; ES in the EMS frame
+	bcc	.no			; ES in the EMS frame
 	move.w	($7ffe-TABSEG,a3),d7
 	bsr	tl_seg
-	bcs.s	.no
+	bcs	.no
 	; ES's 64 KiB apart from the variables, the patched operands and SS:[7D4h]
+	movea.w	G_ES(a6),a0
 	move.w	G_DS(a6),d7
 	move.l	#VARS_LO,d4
 	move.l	#VARS_HI,d5
 	bsr	tl_apart
-	bcs.s	.no
+	bcs	.no
 	move.l	(sp),d7			; CS
 	move.l	#OPS_LO,d4
 	move.l	#OPS_HI,d5
 	bsr	tl_apart
-	bcs.s	.no
+	bcs	.no
 	move.w	G_SS(a6),d7
 	move.l	#DSWORD,d4
 	move.l	#DSWORD+1,d5
 	bsr	tl_apart
-	bcs.s	.no
+	bcs	.no
+	; the table's apart from the variables and the operands (stale while the loop runs)
+	movea.w	($7ffe-TABSEG,a3),a0
+	move.w	G_DS(a6),d7
+	move.l	#VARS_LO,d4
+	move.l	#VARS_HI,d5
+	bsr	tl_apart
+	bcs	.no
+	move.l	(sp),d7			; CS
+	move.l	#OPS_LO,d4
+	move.l	#OPS_HI,d5
+	bsr	tl_apart
+	bcs	.no
 	move.l	(sp)+,d6
 	movem.l	(sp)+,d4-d5
 	lsl.l	#4,d6
@@ -132,6 +200,7 @@ tl_go:
 	lea	(-F_SIZE,sp),sp
 	move.l	a0,(F_CS,sp)
 	clr.w	(F_DONE,sp)		; F_DONE, F_EMS
+	clr.w	(F_OPS,sp)		; F_OPS, F_SRC
 	move.w	($7ffe-TABSEG,a3),d7
 	move.w	d7,(F_TSEG,sp)
 	moveq	#0,d6
@@ -139,67 +208,120 @@ tl_go:
 	lsl.l	#4,d6
 	neg.l	d6
 	add.l	a6,d6
-	sub.l	#$7fff,d6
-	move.l	d6,(F_TAB,sp)		; lower.putseg's base
+	sub.l	#$7fff+$8000,d6
+	move.l	d6,(F_TAB,sp)		; lower.putseg's base - 8000h
+	EDGE_IN	E_V,$07bd,$07c1,$0853,$084d
+	EDGE_IN	E_XL,$07b7,$07b9,$085f,$0859
+	EDGE_IN	E_VR,$07c9,$07cd,$086b,$0865
+	EDGE_IN	E_XR,$07c3,$07c5,$0877,$0871
+	move.w	($7ffe-Y,a3),(F_Y,sp)
+	move.w	(-LEFT_IP-1,a0),(F_LEFT,sp)
+	move.w	(-RIGHT_IP-1,a0),(F_RIGHT,sp)
+	move.w	(-MASK_IP-1,a0),(F_MASK,sp)
+	move.w	(-DX_IP-1,a0),(F_DXS,sp)
+	move.w	(-BP_IP-1,a0),(F_BPS,sp)
+	; the stale state's linear ranges, and whether SS's 64 KiB meet them
+	moveq	#0,d6
+	move.w	G_DS(a6),d6
+	lsl.l	#4,d6
+	move.l	d6,d7
+	add.l	#VARS_LO,d6
+	add.l	#VARS_HI,d7
+	movem.l	d6-d7,(F_VLO,sp)
+	move.l	a6,d6
+	sub.l	a0,d6			; CS's linear first
+	move.l	d6,d7
+	add.l	#OPS_LO,d6
+	add.l	#OPS_HI,d7
+	movem.l	d6-d7,(F_OLO,sp)
+	moveq	#0,d6
+	move.w	G_SS(a6),d6
+	lsl.l	#4,d6
+	move.l	d6,(F_SSL,sp)
+	move.l	d6,d7
+	add.l	#$ffff,d7		; SS's 64 KiB
+	movem.l	d0-d1,-(sp)
+	moveq	#0,d1
+	movem.l	(F_VLO+8,sp),d0/a0
+	cmp.l	a0,d6
+	bhi.s	.v
+	cmp.l	d0,d7
+	bcs.s	.v
+	moveq	#1,d1			; SS meets the variables
+.v:	movem.l	(F_OLO+8,sp),d0/a0
+	cmp.l	a0,d6
+	bhi.s	.o
+	cmp.l	d0,d7
+	bcs.s	.o
+	moveq	#1,d1			; SS meets the operands
+.o:	move.b	d1,(F_SRC+8,sp)
+	movem.l	(sp)+,d0-d1
+	movea.l	(F_CS,sp),a0
 
 ; ---- a scanline: checked first, no guest state changed ----
 tl_line:
-	move.w	($7ffe-XL,a3),d6	; SI
-	move.w	($7ffe-XR,a3),d7
+	move.w	(F_E+E_XL,sp),d6	; SI
+	move.w	(F_E+E_XR,sp),d7
 	sub.w	d6,d7			; CX
 	beq.s	.nodiv
 	cmp.w	#$ffff,d7
 	bne.s	.nodiv
-	move.w	($7ffe-$07c9,a3),d6
-	sub.w	($7ffe-$07bd,a3),d6
+	move.w	(F_E+E_VR,sp),d6
+	sub.w	(F_E+E_V,sp),d6
 	cmp.w	#$8000,d6
 	beq	tl_out			; IDIV of 8000h by FFFFh
-	bra.s	tl_go1			; CX + 1 is 0: no span
+	bra	tl_go1			; CX + 1 is 0: no span
 .nodiv:	addq.w	#1,d7
-	ble.s	tl_go1			; no span
+	ble	tl_go1			; no span
 	and.l	#$ffff,d7		; the count
-	move.w	($7ffe-Y,a3),d6
+	move.w	(F_Y,sp),d6
 	add.w	d6,d6
 	add.w	#ROWS,d6
 	neg.w	d6
 	add.w	#$7ffe,d6
 	move.w	(a3,d6.w),d6		; the row's offset
-	add.w	($7ffe-XL,a3),d6	; DI (16 bits)
+	add.w	(F_E+E_XL,sp),d6	; DI (16 bits)
 	and.l	#$ffff,d6
 	add.l	d7,d6
 	cmp.l	#$10000,d6
 	bhi	tl_out			; the span past ES's end
-	move.w	($7ffe-XL,a3),d6
+	move.w	(F_E+E_XL,sp),d6
 	add.w	#SRC,d6			; SI + 7F2h (16 bits)
 	and.l	#$ffff,d6
-	add.l	d7,d6
-	cmp.l	#$10000,d6
+	add.l	d6,d7
+	cmp.l	#$10000,d7
 	bhi	tl_out			; the source past SS's end
+	tst.b	(F_SRC,sp)
+	beq.s	tl_go1
+	add.l	(F_SSL,sp),d6		; the source row's linear first
+	add.l	(F_SSL,sp),d7
+	subq.l	#1,d7			; and last
+	MEETS	F_VLO			; the source over the variables
+	MEETS	F_OLO			; the source over the operands
 
 ; ---- the scanline, the original's ----
 tl_go1:	st	(F_DONE,sp)
-	move.w	($7ffe-Y,a3),d7
+	move.w	(F_Y,sp),d7
 	add.w	d7,d7
 	add.w	#ROWS,d7
 	neg.w	d7
 	add.w	#$7ffe,d7
 	move.w	(a3,d7.w),d7		; DI = the row's offset
-	move.w	($7ffe-XL,a3),d6
+	move.w	(F_E+E_XL,sp),d6
 	movea.w	d6,a4			; SI = [7B7h]
 	add.w	d6,d7
 	movea.w	d7,a5			; DI + SI
-	move.w	($7ffe-XR,a3),d1
+	move.w	(F_E+E_XR,sp),d1
 	sub.w	d6,d1			; CX
 	beq	.skip
-	movea.l	(F_CS,sp),a0
-	move.w	($7ffe-$07bd,a3),d6	; BP = [7BDh]
+	move.w	(F_E+E_V,sp),d6		; BP = [7BDh]
 	move.w	d6,d5
 	eori.w	#$7fff,d5
-	move.w	($7ffe-$07c9,a3),d7
+	move.w	(F_E+E_VR,sp),d7
 	sub.w	d6,d7
 	ext.l	d7
 	divs.w	d1,d7
-	move.w	d7,(-DX_IP-1,a0)	; CS:083Ch, DX's step
+	move.w	d7,(F_DXS,sp)		; CS:083Ch, DX's step
 	swap	d7			; the remainder
 	ext.l	d7
 	moveq	#15,d6
@@ -208,10 +330,11 @@ tl_go1:	st	(F_DONE,sp)
 	ext.l	d7			; CWD
 	add.l	d7,d7			; SHL AX,1; RCL DX,1
 	move.w	d7,d0			; AX
-	move.w	d7,(-BP_IP-1,a0)	; CS:0838h, BP's step
+	move.w	d7,(F_BPS,sp)		; CS:0838h, BP's step
 	swap	d7
 	move.w	d7,d2			; DX
-	add.w	d7,(-DX_IP-1,a0)	; CS:083Ch + DX
+	st	(F_OPS,sp)
+	add.w	d7,(F_DXS,sp)		; CS:083Ch + DX
 .skip:	addq.w	#1,d1			; INC CX
 	ble	tl_edges		; no span (+011E0's JMP +01145)
 	move.w	d5,d2
@@ -219,8 +342,8 @@ tl_go1:	st	(F_DONE,sp)
 	move.w	a4,d7
 	add.w	#SRC,d7
 	movea.w	d7,a4			; SI + 7F2h
-	move.w	($7ffe-$07c1,a3),d5
-	eori.w	#$7fff,d5		; BP = [7C1h]
+	move.w	(F_E+E_V+2,sp),d5	; BP = [7C1h]
+	eori.w	#$7fff,d5
 	tst.b	(F_EMS,sp)
 	bne.s	.ems
 	cmp.w	#$d001,(F_TSEG,sp)
@@ -230,16 +353,14 @@ tl_go1:	st	(F_DONE,sp)
 	move.w	(F_TSEG+2,sp),G_DS(a6)
 	jsr	rt_ems_seg_read		; the table's frame pages, as its load copies them in (read only)
 	move.w	(sp)+,G_DS(a6)
-.ems:	movea.l	(F_CS,sp),a0
-	movem.l	d4/a1-a3,-(sp)
+.ems:	movem.l	d4/a1-a3,-(sp)
 	move.w	a4,-(sp)		; SI at the span's start
 	move.w	a5,-(sp)		; DI
 	move.w	d1,-(sp)		; the count
-	movea.l	(F_TAB+22,sp),a3	; DS the table
-	move.w	(-MASK_IP-1,a0),d4	; the mask
-	move.w	(-DX_IP-1,a0),d6	; DX's step
-	move.w	(-BP_IP-1,a0),d7
-	movea.w	d7,a0			; BP's step
+	movea.l	(F_TAB+22,sp),a3	; DS the table (- 8000h)
+	move.w	(F_MASK+22,sp),d4	; the mask
+	move.w	(F_DXS+22,sp),d6	; DX's step
+	movea.w	(F_BPS+22,sp),a0	; BP's step
 	moveq	#0,d7
 	move.w	(4,sp),d7		; SI
 	lea	($7fff,a2),a4
@@ -250,18 +371,19 @@ tl_go1:	st	(F_DONE,sp)
 	addq.l	#1,a5
 	suba.l	d7,a5			; ES:DI + 1
 	eori.w	#$7fff,d5		; BP
+	subq.w	#1,d1			; the passes - 1 (DBF)
 .pass:	move.w	d2,d3
 	and.w	d4,d3			; BX = DX and mask
 	moveq	#0,d7
 	move.b	-(a4),d7		; LODSB SS:
 	add.w	d3,d7			; BX + AL
-	eori.w	#$7fff,d7
-	move.b	(a3,d7.w),d0		; XLAT
-	move.b	d0,-(a5)		; STOSB
+	not.w	d7			; FFFFh - that: the table's byte at a3 + it
+	move.b	(a3,d7.l),-(a5)		; XLAT, STOSB
 	add.w	a0,d5			; BP += step: X the carry
 	addx.w	d6,d2			; DX += step + carry
-	subq.w	#1,d1
-	bne.s	.pass
+	dbf	d1,.pass
+	move.b	(a5),d0			; AL the last byte stored
+	clr.w	d1			; CX 0
 	eori.w	#$7fff,d5
 	move.w	(sp)+,d6		; the count
 	move.w	(sp)+,d7
@@ -272,16 +394,15 @@ tl_go1:	st	(F_DONE,sp)
 	movea.w	d7,a4			; SI + count
 	movem.l	(sp)+,d4/a1-a3		; DS back (SS:[7D4h])
 tl_edges:
-	movea.l	(F_CS,sp),a0
-	subq.w	#1,($7ffe-Y,a3)		; DEC [7CFh]
-	EDGE	$07c1,$084d,$07bd,$0853
-	EDGE	$07b9,$0859,$07b7,$085f
-	EDGE	$07cd,$0865,$07c9,$086b
-	EDGE	$07c5,$0871,$07c3,$0877
-	move.w	($7ffe-Y,a3),d1		; CX
-	cmp.w	(-LEFT_IP-1,a0),d1
+	subq.w	#1,(F_Y,sp)		; DEC [7CFh]
+	EDGE_STEP	E_V
+	EDGE_STEP	E_XL
+	EDGE_STEP	E_VR
+	EDGE_STEP	E_XR
+	move.w	(F_Y,sp),d1		; CX
+	cmp.w	(F_LEFT,sp),d1
 	ble.s	.left
-	cmp.w	(-RIGHT_IP-1,a0),d1
+	cmp.w	(F_RIGHT,sp),d1
 	ifd	UW_SYNC
 	bgt	tl_out			; the head, to poll
 	else
@@ -290,16 +411,36 @@ tl_edges:
 	moveq	#EXIT_R,d7
 	bra.s	tl_ret
 .left:	moveq	#EXIT_L,d7
-tl_ret:	lea	(F_SIZE,sp),sp
+tl_ret:	bsr	tl_wb
+	lea	(F_SIZE,sp),sp
 	rts
 
 ; a scanline not handled: declined at the first, else the loop head
 tl_out:	tst.b	(F_DONE,sp)
-	lea	(F_SIZE,sp),sp
-	beq.s	tl_no
+	beq.s	.none
 	moveq	#HEAD_ID,d7
-	rts
+	bra.s	tl_ret
+.none:	lea	(F_SIZE,sp),sp
 tl_no:	moveq	#0,d7
+	rts
+
+; the frame back to guest memory: Y, the edges, the span's operands once computed (a3
+; DS's base; d6, a0 scratch, d7 kept)
+tl_wb:	move.l	d7,-(sp)
+	lea	(8,sp),a0		; the frame
+	move.w	(F_Y,a0),($7ffe-Y,a3)
+	EDGE_OUT	E_V,$07bd,$07c1
+	EDGE_OUT	E_XL,$07b7,$07b9
+	EDGE_OUT	E_VR,$07c9,$07cd
+	EDGE_OUT	E_XR,$07c3,$07c5
+	tst.b	(F_OPS,a0)
+	beq.s	.done
+	move.w	(F_DXS,a0),d6
+	move.w	(F_BPS,a0),d7
+	movea.l	(F_CS,a0),a0
+	move.w	d6,(-DX_IP-1,a0)	; CS:083Ch
+	move.w	d7,(-BP_IP-1,a0)	; CS:0838h
+.done:	move.l	(sp)+,d7
 	rts
 
 ; d7.w a segment: C set if it meets the VGA window (9001h-BFFFh) or is below the cell
@@ -315,7 +456,8 @@ tl_seg:	cmp.w	smc_seg_limit,d7
 .bad:	ori.b	#1,ccr
 	rts
 
-; C set if ES's 64 KiB meet segment d7.w's bytes d4.l..d5.l (inclusive); d4, d5 kept
+; C set if the 64 KiB of segment a0.w meet segment d7.w's bytes d4.l..d5.l (inclusive);
+; d4, d5 kept
 tl_apart:
 	movem.l	d4-d5,-(sp)
 	moveq	#0,d6
@@ -324,13 +466,13 @@ tl_apart:
 	add.l	d6,d4			; the bytes' linear first and last
 	add.l	d6,d5
 	moveq	#0,d6
-	move.w	G_ES(a6),d6
-	lsl.l	#4,d6			; ES's first
+	move.w	a0,d6
+	lsl.l	#4,d6			; the window's first
 	cmp.l	d6,d5
-	bcs.s	.ok			; they end below ES
+	bcs.s	.ok			; they end below it
 	add.l	#$ffff,d6
 	cmp.l	d6,d4
-	bhi.s	.ok			; they start above ES's last
+	bhi.s	.ok			; they start above its last
 	movem.l	(sp)+,d4-d5
 	ori.b	#1,ccr
 	rts

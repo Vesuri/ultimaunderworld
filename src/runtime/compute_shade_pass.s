@@ -22,6 +22,12 @@
 ; as the last run's pushes leave them. Each record's reads and writes come in the
 ; original's order through guest memory; offsets wrap at 16 bits as the generated
 ; code's.
+; Native form (AGENTS.md, the native-code rule): a record is read into registers (the
+; guest registers the last run left saved once a record, and put back where the record
+; is not handled), the run's end checked by one add's carry, the 8.8 step from one long
+; shift; the shade run indexes its table through a pointer set once a run (NOT of the
+; byte, an offset that cannot wrap; the byte loop of the original's form where it can);
+; the graded run takes the last ADD's carry once, from its result.
 ; Resumes (d7): 1 the RET, with the flags of the SHL (all live there); 5 the loop head
 ; +01877 (the row's resumes: the RET, then its root loop heads ascending), at the start
 ; of a record it does not handle after one it did, with the flags the last run leaves
@@ -69,24 +75,18 @@ LOOP_ID	equ	5			; resume +01877
 F_ES	equ	0			; ES's base at entry
 F_CS	equ	4			; CS's byte IP at F_CS - IP
 F_VIEW	equ	8			; the view buffer's base
-F_T1	equ	12			; the shade tables' bases
-F_T2	equ	16
-F_W0	equ	20			; the record: w0, the start x, the BP word, s0
-F_XS	equ	22
-F_BPV	equ	24
-F_S0	equ	26
-F_DIFF	equ	28			; s1 - s0
-F_CNT	equ	30
-F_DI	equ	32			; the run's first DI
-F_STEP	equ	34			; the graded run's step (BX)
-F_SEG1	equ	36
-F_VSEG	equ	38
-F_DONE	equ	40			; a record stored
-F_EMS	equ	41			; rt_ems_seg run
-F_KIND	equ	42			; the last run: 1 shade, 2 graded
-F_CF	equ	43			; the graded run's last carry
-F_LAST	equ	44			; the shade run's DI before its last INC
-F_SIZE	equ	46
+F_T1	equ	12			; the shade table's base
+F_T2	equ	16			; the graded run's table's base - 8000h (a .l index of NOT)
+F_REGS	equ	20			; d0-d3/d5: the registers the last run left
+F_SEG1	equ	40
+F_VSEG	equ	42
+F_DONE	equ	44			; a record stored
+F_EMS	equ	45			; rt_ems_seg run
+F_KIND	equ	46			; the last run: 1 shade, 2 graded
+F_CF	equ	47			; the graded run's last carry
+F_LAST	equ	48			; the shade run's DI before its last INC
+F_STEP	equ	50			; the graded run's step (BX)
+F_SIZE	equ	52
 
 rt_hle_shade_pass:
 	tst.b	G_TF(a6)
@@ -135,100 +135,93 @@ rt_hle_shade_pass:
 	move.l	d6,(F_T1,sp)
 	move.w	(-SP_SEG2-1,a0),d7
 	bsr	sp_base
+	sub.l	#$8000,d6
 	move.l	d6,(F_T2,sp)
 
-; ---- a record: read and checked into the frame, no guest state changed ----
-sp_rec:	move.w	a4,d7			; SI
+; ---- a record: read and checked into registers, no guest state changed ----
+sp_rec:	movem.l	d0-d3/d5,(F_REGS,sp)	; the last run's registers (sp_out puts them back)
+	ifd	UW_SYNC
+	tst.b	(F_DONE,sp)
+	bne	sp_out			; one record a call: the head, to poll
+	endif
+	move.w	a4,d7			; SI
 	cmp.w	#$fffe,d7
 	bhi	sp_out
 	move.w	#$7ffe,d6
 	sub.w	d7,d6			; w0's index in DS
-	move.w	(a3,d6.w),d7		; w0
+	move.w	(a3,d6.w),d0		; w0
 	bmi	sp_term
-	move.w	d7,(F_W0,sp)
-	move.w	a4,d7
 	cmp.w	#$fff6,d7
 	bhi	sp_out			; w1-w4 past DS's end
-	move.w	(-2,a3,d6.w),d7		; w1
-	move.w	(-4,a3,d6.w),a0		; w2
-	cmp.w	a0,d7
+	move.w	(-2,a3,d6.w),d1		; w1
+	move.w	(-4,a3,d6.w),d2		; w2
+	move.w	(-6,a3,d6.w),d3		; w3
+	move.w	(-8,a3,d6.w),d5		; w4
+	cmp.w	d2,d1
 	bgt.s	.swap			; w2 < w1 (signed)
-	move.w	d7,(F_XS,sp)		; the start x w1, BP w2, s0 w3, s1 w4
-	move.w	a0,(F_BPV,sp)
-	move.w	(-6,a3,d6.w),(F_S0,sp)
-	move.w	(-8,a3,d6.w),d6
-	sub.w	(F_S0,sp),d6
-	move.w	d6,(F_DIFF,sp)		; s1 - s0
-	move.w	a0,d6
-	sub.w	d7,d6			; w2 - w1
 	bra.s	.count
-.swap:	move.w	a0,(F_XS,sp)		; the start x w2, BP w1, s0 w4, s1 w3
-	move.w	d7,(F_BPV,sp)
-	move.w	(-8,a3,d6.w),(F_S0,sp)
-	move.w	(-6,a3,d6.w),d6
-	sub.w	(F_S0,sp),d6
-	move.w	d6,(F_DIFF,sp)
-	move.w	d7,d6
-	sub.w	a0,d6			; w1 - w2
-.count:	cmp.w	#$7ffe,d6
+.swap:	exg	d1,d2			; the start x w2, the end w1
+	exg	d3,d5			; s0 w4, s1 w3
+.count:	move.w	d2,d7
+	sub.w	d1,d7			; |w2 - w1|
+	cmp.w	#$7ffe,d7
 	bhi	sp_out			; a count of 8000h or more
-	addq.w	#1,d6
-	move.w	d6,(F_CNT,sp)
-	move.w	(F_W0,sp),d7
-	add.w	d7,d7
-	add.w	#ROWS,d7
-	move.w	#$7ffe,d6
-	sub.w	d7,d6
-	move.w	(a2,d6.w),d7		; SS:[2 w0 + 95Eh]
-	add.w	(F_XS,sp),d7		; DI
-	move.w	d7,(F_DI,sp)
-	moveq	#0,d6
-	move.w	d7,d6
-	moveq	#0,d7
-	move.w	(F_CNT,sp),d7
-	add.l	d7,d6
-	cmp.l	#$10000,d6
-	bhi	sp_out			; the run past DS's end
-	move.w	(F_DIFF,sp),d6
+	addq.w	#1,d7			; the count
+	sub.w	d3,d5			; s1 - s0
+	move.w	d0,d6
+	add.w	d6,d6
+	add.w	#ROWS,d6
+	neg.w	d6
+	add.w	#$7ffe,d6
+	move.w	(a2,d6.w),d6		; SS:[2 w0 + 95Eh]
+	add.w	d1,d6			; DI
+	move.w	d6,-(sp)
+	add.w	d7,(sp)+		; DI + the count: past 10000h a carry with a remainder
+	bcc.s	.in
+	bne	sp_out			; the run past DS's end
+.in:	tst.w	d5
 	beq.s	.commit
+	move.w	d6,-(sp)		; DI
+	move.w	d5,d6
 	bpl.s	.pos
 	neg.w	d6
 	bmi.s	.min			; s1 - s0 8000h
-.pos:	moveq	#0,d7
-	move.w	d6,d7
-	divu.w	(F_CNT,sp),d7		; the quotient, the remainder above
-	move.w	d7,d6			; q1
-	clr.w	d7
-	divu.w	(F_CNT,sp),d7		; the remainder's fraction (it is below the count)
-	lsr.w	#8,d7
-	lsl.w	#8,d6
-	move.b	d7,d6			; BH q1, BL the fraction's high byte
-	tst.w	(F_DIFF,sp)
+.pos:	and.l	#$ffff,d6
+	divu.w	d7,d6			; the quotient, the remainder above
+	movea.w	d6,a0			; q1
+	clr.w	d6
+	divu.w	d7,d6			; the remainder's fraction (it is below the count)
+	swap	d6
+	move.w	a0,d6
+	swap	d6			; q1:fraction
+	lsr.l	#8,d6			; BH q1, BL the fraction's high byte
+	tst.w	d5
 	bpl.s	.step
-	neg.w	d6
+	neg.w	d6			; a falling shade
 	bra.s	.step
-.min:	move.l	#$8000,d7
-	divu.w	(F_CNT,sp),d7
-	swap	d7
-	tst.w	d7
-	bne	sp_out			; the DIV's remainder negative: a divide error
-	swap	d7
-	neg.w	d7			; IDIV's quotient of -8000h
-	lsl.w	#8,d7			; BL 0
-	neg.w	d7
-	move.w	d7,d6
-.step:	move.w	d6,(F_STEP,sp)
+.min:	move.l	#$8000,d6
+	divu.w	d7,d6
+	swap	d6
+	tst.w	d6
+	bne	sp_out_di		; the DIV's remainder negative: a divide error
+	swap	d6
+	neg.w	d6			; IDIV's quotient of -8000h
+	lsl.w	#8,d6			; BL 0
+	neg.w	d6
+.step:	move.w	d6,(F_STEP+2,sp)
+	move.w	(sp)+,d6		; DI
 
 ; ---- the commit: from here the record is the original's ----
+; d0 w0, d1 the start x, d2 the end x (BP), d3 s0, d5 s1 - s0, d6 DI, d7 the count
 .commit:
 	st	(F_DONE,sp)
 	movea.l	(F_CS,sp),a0
-	move.w	(F_W0,sp),(-SP_F25-1,a0)	; CS:[0F25h] = w0
-	move.w	(F_S0,sp),($7ffe-S0,a2)
-	move.w	(F_XS,sp),($7ffe-X0,a2)
-	move.w	d4,d6
-	addq.w	#2,d6
-	move.w	G_DS(a6),(-1,a2,d6.w)	; PUSH DS
+	move.w	d0,(-SP_F25-1,a0)	; CS:[0F25h] = w0
+	move.w	d3,($7ffe-S0,a2)	; s0
+	move.w	d1,($7ffe-X0,a2)	; the start x
+	movea.w	d4,a0
+	addq.w	#2,a0			; SP's index (SP xor 7FFFh) + 2
+	move.w	G_DS(a6),(-1,a2,a0.w)	; PUSH DS
 	tst.b	(F_EMS,sp)
 	bne.s	.ems
 	cmp.w	#$d001,(F_VSEG,sp)
@@ -239,27 +232,45 @@ sp_rec:	move.w	a4,d7			; SI
 	jsr	rt_ems_seg		; the view buffer's frame pages, as its load copies them in
 	move.w	(sp)+,G_DS(a6)
 .ems:	lea	(10,a4),a4		; SI past the record
-	move.w	(F_XS,sp),d2		; DX the start x
-	move.w	(F_BPV,sp),d5
-	eori.w	#$7fff,d5		; BP
-	move.w	(F_CNT,sp),d1		; CX the count
-	moveq	#0,d7
-	move.w	(F_DI,sp),d7
-	movea.w	d7,a5			; DI
-	movea.l	(F_VIEW,sp),a0
-	adda.l	#$7fff,a0
-	suba.l	d7,a0			; the view buffer's byte DI
-	tst.w	(F_DIFF,sp)
+	movea.w	d6,a5			; DI
+	and.l	#$ffff,d6
+	movea.l	(F_VIEW,sp),a1
+	adda.l	#$7fff,a1
+	suba.l	d6,a1			; the view buffer's byte DI
+	tst.w	d5
 	bne	sp_grad
+	exg	a0,a1			; a0 the view buffer, a1 SP's index
 
 ; the shade run (+01856): PUSH ES, DH = s0, each byte through the table in place
-	move.w	G_ES(a6),(1,a2,d6.w)	; PUSH ES (below DS's)
-	move.w	(F_S0,sp),d7
-	lsl.w	#8,d7
-	move.b	d2,d7
-	move.w	d7,d2			; DH s0, DL the start x's low byte
-	movea.l	(F_T1,sp),a1
-.run:	move.b	(a0),d2			; DL = DS:[DI]
+	move.w	G_ES(a6),(1,a2,a1.w)	; PUSH ES (below DS's)
+	move.w	d2,d5
+	eori.w	#$7fff,d5		; BP the end x
+	move.w	d3,d2
+	lsl.w	#8,d2			; DH s0 (DL each byte read)
+	move.w	d7,d1			; CX the count
+	move.w	d7,-(sp)
+	move.w	d2,d6
+	add.w	#SHADES,d6		; the table's offset for DL 0
+	cmp.w	#$ff00,d6
+	bhi.s	.wrap			; DL's would wrap: the original's byte loop
+	and.l	#$ffff,d6
+	movea.l	(F_T1+2,sp),a1
+	adda.l	#$7fff-$ff,a1
+	suba.l	d6,a1			; the byte b's entry at a1 + (NOT b)
+	moveq	#0,d7
+	subq.w	#1,d1			; the bytes - 1 (DBF)
+.run:	move.b	(a0),d7			; DL = DS:[DI]
+	not.b	d7
+	move.b	(a1,d7.w),(a0)		; DS:[DI] = ES:[BX + 696Eh]
+	subq.l	#1,a0			; DI + 1
+	dbf	d1,.run
+	clr.w	d1
+	not.b	d7
+	move.b	d7,d2			; DL the last byte read
+	move.b	(1,a0),d6		; BH the last byte stored
+	bra.s	.bx
+.wrap:	movea.l	(F_T1+2,sp),a1
+.run2:	move.b	(a0),d2			; DL = DS:[DI]
 	move.w	d2,d7
 	add.w	#SHADES,d7
 	eori.w	#$7fff,d7
@@ -267,95 +278,84 @@ sp_rec:	move.w	a4,d7			; SI
 	move.b	d6,(a0)			; DS:[DI] = BH
 	subq.l	#1,a0			; DI + 1
 	subq.w	#1,d1
-	bne.s	.run
-	lsl.w	#8,d6
+	bne.s	.run2
+.bx:	lsl.w	#8,d6
 	move.b	d2,d6
 	move.w	d6,d3			; BX: BH the last byte stored, BL the last read
-	move.w	(F_SEG1,sp),d0		; AX the table's segment
-	move.w	(F_CNT,sp),d7
+	move.w	(F_SEG1+2,sp),d0	; AX the table's segment
+	move.w	(sp)+,d7		; the count
 	add.w	d7,a5			; DI + count (its low word)
 	move.w	a5,d7
 	subq.w	#1,d7
 	move.w	d7,(F_LAST,sp)
 	move.b	#1,(F_KIND,sp)
-	ifd	UW_SYNC
-	bra	sp_out			; the head, to poll
-	else
 	bra	sp_rec
-	endif
 
-; the graded run (+0193D)
+; the graded run (+0193D); a0 SP's index, a1 the view buffer
 sp_grad:
-	move.w	a4,(1,a2,d6.w)		; PUSH SI
-	move.w	G_ES(a6),(3,a2,d6.w)	; PUSH ES
+	exg	a0,a1			; a0 the view buffer, a1 SP's index
+	move.w	a4,(1,a2,a1.w)		; PUSH SI
+	move.w	G_ES(a6),(3,a2,a1.w)	; PUSH ES
 	move.w	(F_STEP,sp),d5
 	add.w	d5,d5			; SHL BP,1
-	move.w	d5,-(sp)		; BP
-	eori.w	#$7fff,d5
-	move.w	(F_S0+2,sp),d7
-	lsl.w	#8,d7
-	move.b	#$80,d7			; BH s0, BL 80h
-	move.w	d7,d3
+	lsl.w	#8,d3
+	move.b	#$80,d3			; BH s0, BL 80h
+	move.w	d3,d6
 	sub.w	#$40,d3			; BX - 40h
-	move.w	d7,d6
 	add.w	#$40,d6			; CX + 40h
-	movea.l	(F_CS+2,sp),a1
-	move.w	(F_W0+2,sp),d7
-	lsr.w	#1,d7			; SHR CS:[0F25h],1: CF w0's bit 0
-	move.w	d7,(-SP_F25-1,a1)
-	btst	#0,(F_W0+3,sp)		; w0's low byte
+	movea.l	(F_CS,sp),a1
+	btst	#0,d0			; SHR CS:[0F25h],1: CF w0's bit 0
 	beq.s	.keep
 	exg	d3,d6			; XCHG BX,CX
-.keep:	move.w	d6,d1			; CX
+.keep:	lsr.w	#1,d0
+	move.w	d0,(-SP_F25-1,a1)
+	move.w	d6,d1			; CX
 	move.w	d3,d2			; DX = BX
-	move.w	(F_CNT+2,sp),d0		; AX the count
+	move.w	d7,d0			; AX the count
+	move.w	d7,-(sp)
 	movea.l	(F_T2+2,sp),a1
 	move.l	a4,-(sp)		; SI after the record (its low word)
 	movea.w	#SHADES,a4		; SI 696Eh
-	move.w	(4,sp),d6		; BP
+	moveq	#0,d7
 .even:	move.w	d2,d3			; BH = DH
 	move.b	(a0),d3			; BL = DS:[DI]
 	move.w	d3,d7
 	add.w	a4,d7			; BX + SI
-	eori.w	#$7fff,d7
-	move.b	(a1,d7.w),(a0)		; DS:[DI] = ES:[BX + SI]
+	not.w	d7
+	move.b	(a1,d7.l),(a0)		; DS:[DI] = ES:[BX + SI]
 	subq.l	#1,a0			; DI + 1
-	add.w	d6,d2			; DX += BP
-	scs	d7
+	add.w	d5,d2			; DX += BP
 	subq.w	#1,d0
-	beq.s	.out
+	beq.s	.dx
 	move.w	d1,d3			; BH = CH
 	move.b	(a0),d3
 	move.w	d3,d7
 	add.w	a4,d7
-	eori.w	#$7fff,d7
-	move.b	(a1,d7.w),(a0)
+	not.w	d7
+	move.b	(a1,d7.l),(a0)
 	subq.l	#1,a0
-	add.w	d6,d1			; CX += BP
-	scs	d7
+	add.w	d5,d1			; CX += BP
 	subq.w	#1,d0
 	bne.s	.even
-.out:	move.b	d7,(F_CF+6,sp)		; the last ADD's carry
+	cmp.w	d5,d1			; the last ADD's carry: its sum below BP
+	bra.s	.cf
+.dx:	cmp.w	d5,d2
+.cf:	scs	(F_CF+6,sp)
 	move.b	(1,a0),d7		; the last byte stored
 	lsl.w	#8,d7
 	move.b	d3,d7
 	move.w	d7,d3			; BX: BH it, BL the byte read
+	eori.w	#$7fff,d5		; BP
 	movea.l	(sp)+,a4		; POP SI
-	addq.l	#2,sp
-	move.w	(F_CNT,sp),d7
+	move.w	(sp)+,d7		; the count
 	add.w	d7,a5			; DI + count (its low word)
 	move.b	#2,(F_KIND,sp)
-	ifd	UW_SYNC
-	bra	sp_out			; the head, to poll
-	else
 	bra	sp_rec
-	endif
 
 ; the last record: CS:[0F25h] = w0, AX = w0 shl 1, SI + 2, the RET
 sp_term:
 	movea.l	(F_CS,sp),a0
-	move.w	d7,(-SP_F25-1,a0)
-	move.w	d7,d0
+	move.w	d0,(-SP_F25-1,a0)
 	asl.w	#1,d0			; SHL AX,1
 	move.w	ccr,G_FL(a6)
 	move.b	d0,G_PF(a6)
@@ -365,8 +365,12 @@ sp_term:
 	moveq	#1,d7
 	rts
 
-; a record not handled: declined at the first, else the loop head with the last run's flags
-sp_out:	tst.b	(F_DONE,sp)
+; a record not handled: declined at the first, else the loop head with the last run's
+; flags; the registers the last run left
+sp_out_di:
+	addq.l	#2,sp			; DI
+sp_out:	movem.l	(F_REGS,sp),d0-d3/d5
+	tst.b	(F_DONE,sp)
 	beq.s	.none
 	cmp.b	#1,(F_KIND,sp)
 	bne.s	.grad

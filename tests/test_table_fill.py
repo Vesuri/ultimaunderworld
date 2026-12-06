@@ -73,37 +73,51 @@ PLANTS = (
     ('TF not declined', '\ttst.b\tG_TF(a6)\n\tbne\ttl_no\n', ''),
     ('DF not declined', '\ttst.b\tG_DF(a6)\n\tbne\ttl_no\n', ''),
     ('DS unchecked', '\tbne\ttl_no\t\t\t; DS not SS:[7D4h]\n', ''),
-    ('ES in the EMS frame', '\tcmp.w\t#$d001,d7\n\tbcc.s\t.no\t\t\t; ES in the EMS frame\n', ''),
-    ('ES unchecked', '\tmove.w\tG_ES(a6),d7\n\tbsr\ttl_seg\n\tbcs.s\t.no\n', ''),
-    ('the table unchecked', '\tmove.w\t($7ffe-TABSEG,a3),d7\n\tbsr\ttl_seg\n\tbcs.s\t.no\n', ''),
+    ('ES in the EMS frame', '\tcmp.w\t#$d001,d7\n\tbcc\t.no\t\t\t; ES in the EMS frame\n', ''),
+    ('ES unchecked', '\tmove.w\tG_ES(a6),d7\n\tbsr\ttl_seg\n\tbcs\t.no\n', ''),
+    ('the table unchecked', '\tmove.w\t($7ffe-TABSEG,a3),d7\n\tbsr\ttl_seg\n\tbcs\t.no\n', ''),
     ('the VGA window narrowed', '\tcmp.w\t#$2fff,d4', '\tcmp.w\t#$0001,d4'),
     ("the cell caches' limit unchecked", '\tcmp.w\tsmc_seg_limit,d7\n\tbcs.s\t.bad\n', ''),
-    ('ES over the variables', '\tmove.l\t#VARS_LO,d4\n\tmove.l\t#VARS_HI,d5\n\tbsr\ttl_apart\n\tbcs.s\t.no\n', '\tmove.l\t#VARS_LO,d4\n\tmove.l\t#VARS_HI,d5\n'),
-    ('ES over the operands', '\tmove.l\t#OPS_LO,d4\n\tmove.l\t#OPS_HI,d5\n\tbsr\ttl_apart\n\tbcs.s\t.no\n', '\tmove.l\t#OPS_LO,d4\n\tmove.l\t#OPS_HI,d5\n'),
-    ('ES over SS:[7D4h]', '\tmove.l\t#DSWORD+1,d5\n\tbsr\ttl_apart\n\tbcs.s\t.no\n', '\tmove.l\t#DSWORD+1,d5\n'),
+    ('ES over the variables', '\tmovea.w\tG_ES(a6),a0\n\tmove.w\tG_DS(a6),d7\n\tmove.l\t#VARS_LO,d4\n\tmove.l\t#VARS_HI,d5\n\tbsr\ttl_apart\n\tbcs\t.no\n', '\tmovea.w\tG_ES(a6),a0\n'),
+    ('ES over the operands', '\tmove.l\t#OPS_LO,d4\n\tmove.l\t#OPS_HI,d5\n\tbsr\ttl_apart\n\tbcs\t.no\n\tmove.w\tG_SS(a6),d7\n', '\tmove.w\tG_SS(a6),d7\n'),
+    ('ES over SS:[7D4h]', '\tmove.l\t#DSWORD+1,d5\n\tbsr\ttl_apart\n\tbcs\t.no\n', '\tmove.l\t#DSWORD+1,d5\n'),
+    ('the table over the variables', '\tmovea.w\t($7ffe-TABSEG,a3),a0\n\tmove.w\tG_DS(a6),d7\n\tmove.l\t#VARS_LO,d4\n\tmove.l\t#VARS_HI,d5\n\tbsr\ttl_apart\n\tbcs\t.no\n', '\tmovea.w\t($7ffe-TABSEG,a3),a0\n'),
+    ('the table over the operands', '\tmove.l\t#OPS_LO,d4\n\tmove.l\t#OPS_HI,d5\n\tbsr\ttl_apart\n\tbcs\t.no\n\tmove.l\t(sp)+,d6\n', '\tmove.l\t(sp)+,d6\n'),
     ('the divide error unchecked', '\tcmp.w\t#$8000,d6\n\tbeq\ttl_out\t\t\t; IDIV of 8000h by FFFFh\n', ''),
     ('the span end unchecked', "\tbhi\ttl_out\t\t\t; the span past ES's end\n", ''),
     ('the source end unchecked', "\tbhi\ttl_out\t\t\t; the source past SS's end\n", ''),
+    ('the source over the variables unchecked', '\tMEETS\tF_VLO\t\t\t; the source over the variables\n', ''),
+    ('the source over the operands unchecked', '\tMEETS\tF_OLO\t\t\t; the source over the operands\n', ''),
+    ("SS's meeting the variables not seen", '\tmoveq\t#1,d1\t\t\t; SS meets the variables\n', ''),
+    ("SS's meeting the operands not seen", '\tmoveq\t#1,d1\t\t\t; SS meets the operands\n', ''),
     ('the row table misread', '\tadd.w\t#ROWS,d7\n\tneg.w\td7\n\tadd.w\t#$7ffe,d7\n\tmove.w\t(a3,d7.w),d7', '\tadd.w\t#ROWS+2,d7\n\tneg.w\td7\n\tadd.w\t#$7ffe,d7\n\tmove.w\t(a3,d7.w),d7'),
-    ('BP loaded with CX 0', '\tbeq\t.skip\n\tmovea.l\t(F_CS,sp),a0\n\tmove.w\t($7ffe-$07bd,a3),d6\t; BP = [7BDh]\n\tmove.w\td6,d5\n\teori.w\t#$7fff,d5\n', '\tmove.w\t($7ffe-$07bd,a3),d6\n\tmove.w\td6,d5\n\teori.w\t#$7fff,d5\n\ttst.w\td1\n\tbeq\t.skip\n\tmovea.l\t(F_CS,sp),a0\n'),
-    ('the DX step unstored', "\tmove.w\td7,(-DX_IP-1,a0)\t; CS:083Ch, DX's step\n", ''),
+    ('BP loaded with CX 0', '\tbeq\t.skip\n\tmove.w\t(F_E+E_V,sp),d6\t\t; BP = [7BDh]\n\tmove.w\td6,d5\n\teori.w\t#$7fff,d5\n', '\tmove.w\t(F_E+E_V,sp),d6\n\tmove.w\td6,d5\n\teori.w\t#$7fff,d5\n\ttst.w\td1\n\tbeq\t.skip\n'),
+    ('the DX step unstored', "\tmove.w\td7,(F_DXS,sp)\t\t; CS:083Ch, DX's step\n", ''),
     ('the remainder unshifted', '\tasl.l\td6,d7\t\t\t; r shl 15 (SAR DX,1; RCR AX,1)\n', ''),
     ('CWD skipped', '\text.l\td7\t\t\t; CWD\n', ''),
-    ("the carry into DX's step lost", '\tadd.w\td7,(-DX_IP-1,a0)\t; CS:083Ch + DX\n', ''),
+    ("the carry into DX's step lost", '\tadd.w\td7,(F_DXS,sp)\t\t; CS:083Ch + DX\n', ''),
     ('DX not the high word', '\tswap\td7\n\tmove.w\td7,d2\t\t\t; DX', '\tmove.w\td7,d2'),
     ('the skip one late', '\taddq.w\t#1,d1\t\t\t; INC CX\n\tble\ttl_edges', '\taddq.w\t#1,d1\n\tblt\ttl_edges'),
     ('DX not BP', '\tmove.w\td5,d2\n\teori.w\t#$7fff,d2\t\t; DX = BP\n', ''),
     ('the source offset dropped', '\tadd.w\t#SRC,d7\n\tmovea.w\td7,a4\t\t\t; SI + 7F2h\n', '\tmovea.w\td7,a4\n'),
-    ('BP not [7C1h]', '\tmove.w\t($7ffe-$07c1,a3),d5\n', '\tmove.w\t($7ffe-$07b9,a3),d5\n'),
+    ('BP not [7C1h]', '\tmove.w\t(F_E+E_V+2,sp),d5\t; BP = [7C1h]\n', '\tmove.w\t(F_E+E_XL+2,sp),d5\n'),
     ('the table not exposed', "\tjsr\trt_ems_seg_read\t\t; the table's frame pages, as its load copies them in (read only)\n", ''),
     ('the table exposed as written', "\tjsr\trt_ems_seg_read\t", "\tjsr\trt_ems_seg\t"),
+    ('the table base not offset', '\tsub.l\t#$7fff+$8000,d6', '\tsub.l\t#$7fff,d6'),
     ('BX not masked', '\tand.w\td4,d3\t\t\t; BX = DX and mask\n', ''),
-    ('XLAT skipped', '\tmove.b\t(a3,d7.w),d0\t\t; XLAT\n', '\tmove.b\td7,d0\n'),
+    ('XLAT skipped', '\tmove.b\t(a3,d7.l),-(a5)\t\t; XLAT, STOSB\n', '\tmove.b\td3,-(a5)\n'),
+    ('AL not the last byte', '\tmove.b\t(a5),d0\t\t\t; AL the last byte stored\n', ''),
+    ('one pass too many', '\tsubq.w\t#1,d1\t\t\t; the passes - 1 (DBF)\n', ''),
     ('the carry dropped', '\taddx.w\td6,d2\t\t\t; DX += step + carry', '\tadd.w\td6,d2'),
     ('SI not advanced', '\tadd.w\td6,d7\n\tmovea.w\td7,a4\t\t\t; SI + count', '\tmovea.w\td7,a4'),
-    ('Y not stepped', '\tsubq.w\t#1,($7ffe-Y,a3)\t\t; DEC [7CFh]\n', ''),
-    ("an edge's carry dropped", '\tEDGE\t$07b9,$0859,$07b7,$085f\n', '\tEDGE\t$07b7,$085f,$07b9,$0859\n'),
-    ('the right x unstepped', '\tEDGE\t$07c5,$0871,$07c3,$0877\n', ''),
+    ('Y not stepped', '\tsubq.w\t#1,(F_Y,sp)\t\t; DEC [7CFh]\n', ''),
+    ("an edge's carry dropped", '\tmove.l\t(F_S+\\1,sp),d7\n\tadd.l\td7,(F_E+\\1,sp)\n',
+     '\tmove.l\t(F_S+\\1,sp),d7\n\tadd.w\td7,(F_E+\\1+2,sp)\n\tswap\td7\n\tadd.w\td7,(F_E+\\1,sp)\n'),
+    ('the right x unstepped', '\tEDGE_STEP\tE_XR\n', ''),
+    ('Y not written back', '\tmove.w\t(F_Y,a0),($7ffe-Y,a3)\n', ''),
+    ('the left x not written back', '\tEDGE_OUT\tE_XL,$07b7,$07b9\n', ''),
+    ("the DX step's operand not written back", '\tmove.w\td6,(-DX_IP-1,a0)\t; CS:083Ch\n', ''),
+    ('the operands written uncomputed', '\ttst.b\t(F_OPS,a0)\n\tbeq.s\t.done\n', ''),
     ('the left compare unsigned', '\tble.s\t.left', '\tbls.s\t.left'),
     ('the exits swapped', '\tmoveq\t#EXIT_R,d7\n', '\tmoveq\t#EXIT_L,d7\n'),
     ('the sync form loops on', '\tbgt\ttl_out\t\t\t; the head, to poll\n', '\tbgt\ttl_line\t\t\t; the head, to poll\n'),
@@ -266,6 +280,7 @@ def synthetic(base_ram, base_regs):
     add('one scanline, the left endpoint', **poly(rows=1))
     add('the right endpoint first', **poly(rows=4, ops=dict(right=0x7fff)))
     add('the right endpoint', **poly(rows=5, ops=dict(left=0x8000)))
+    add('zero-width scanlines only (no step computed)', **poly(rows=3, v=dict(xl=40, xr=40), ops=dict(e_xl=0, e_xr=0, e_xlf=0, e_xrf=0)))
     add('a zero-width scanline (one pixel, BP the register\'s)', regs=dict(bp=0x1234),
         **poly(rows=3, v=dict(xl=40, xr=40)))
     add('no span', drew=False, **poly(rows=3, v=dict(xl=40, xr=39)))
@@ -295,6 +310,23 @@ def synthetic(base_ram, base_regs):
     add('ES over the variables, SS apart', want=0, regs=dict(ss=ds + 0x200, es=ds - 0xf80), edit=apart, **poly())
     add('ES over SS:[7D4h], DS apart', want=0, regs=dict(ss=ds + 0x200, es=ds + 0x200), edit=apart, **poly())
     add('ES over the operands', want=0, regs=dict(es=cs), **poly())
+    tab_at = lambda seg: (lambda ram: put(ram, ds * 16 + VARS['tab'], seg))
+    add('the table over the variables', want=0, edit=tab_at(ds - 0x10), **poly())
+    add('the table over the operands', want=0, edit=tab_at(cs), **poly())
+    # the source row (SS:SI + 7F2h, SS = DS) wrapped onto the variables: SI = 7A9h - 7F2h
+    over = dict(y=50, xl=(0x7a9 - 0x7f2) & 0xffff, xr=(0x7a9 - 0x7f2 + 0x20) & 0xffff)
+    add('the source over the variables first', want=0, edit=row(50, 0x100), **poly(rows=3, v=over))
+    # one handled scanline, then the left x stepped (no fraction) to put the source over
+    # the variables: the loop head
+    jump = (0x7a9 - 0x7f2 - 0x40) & 0xffff
+    add('the source over the variables after one', head=1,
+        edit=lambda ram: put(ram, ds * 16 + 0x95e + 2 * 49, 0x100),
+        **poly(rows=6, v=dict(y=50, xl=0x40, xr=0x60, xlf=0, xrf=0),
+               ops=dict(e_xl=jump, e_xr=jump, e_xlf=0, e_xrf=0)))
+    # SS the operands' segment (SS:[7D4h] DS there), the source row at CS:0830h
+    add('the source over the operands', want=0, regs=dict(ss=cs),
+        edit=lambda ram: (put(ram, cs * 16 + 0x7d4, ds), put(ram, ds * 16 + 0x95e + 2 * 50, 0x100)),
+        **poly(rows=3, v=dict(y=50, xl=0x3e, xr=0x5e)))
     fault = dict(v=dict(xl=10, xr=9, ul=0, ur=0x8000))
     add('a divide error first', want=0, **poly(rows=4, **fault))
     add('a span past ES\'s end first', want=0, edit=row(50, 0xfff0), **poly(rows=3, v=dict(y=50, xl=0, xr=40)))

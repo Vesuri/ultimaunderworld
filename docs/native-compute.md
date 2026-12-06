@@ -330,6 +330,20 @@ at the first iteration and, after handled ones, resumes at the head, where the h
 declines it and the generated code runs it. Every flag is live at `tex_fill`'s resumes
 (its end's RETF and the edge calls) and `shade_pass`'s RET; none at `table_fill`'s.
 
+Their native form (the native-code rule, AGENTS.md): the fillers hold the edge sums as
+32-bit longs in a frame for the whole loop and write them, the scanline variables and
+the patched operands back once, at an exit or a head resume (nothing observes a row's
+intermediate state); that is why each also declines a texture, table or source row that
+meets those variables or operands, and checks a source row per scanline. The span loops
+index the texture or table through one pointer at its segment's base - 8000h with NOT of
+the 16-bit offset (a long index, no wrap to handle), the coordinate's fraction carried
+by ADDX, and run on DBF; the CMP flags are built only at the exits that read them.
+`shade_pass` reads each record into registers (the last run's registers saved once a
+record and put back where the record is not handled), takes the 8.8 step from one long
+shift, indexes the shade table of a shade run through a pointer set once a run (the
+original's byte loop where the offset can wrap), and takes the graded run's last carry
+once from its last sum.
+
 A row's code may begin below its entry (`start`, hex, inclusive: the root range is
 `[start, end)`; a start after the entry rejects; compute rows only): `shade_pass`, whose
 RET and runs lie below the head.

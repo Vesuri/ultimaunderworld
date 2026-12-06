@@ -18,21 +18,28 @@
 ;   DS back; [7CFh] - 1 (the next row up); the six edge sums (ADD, then ADC with its
 ;   carry) by the operands at CS:0304h-0346h; CX = [7CFh]; at most CS:034Eh (signed) the
 ;   left exit, at most CS:0354h the right exit, else the next scanline.
-; Each scanline's reads and writes come in the original's order through guest memory;
-; offsets wrap at 16 bits as the generated code's. Every flag is live at the hook (the end's
-; RETF, the edge calls): the exits and the head have CMP CX's, the end INC CX's with the
-; CF of the ADD to CS:02F3h (or of the SUB that left CX 0).
+; Native form (AGENTS.md, the native-code rule): the six edges are 32-bit accumulators in
+; the frame (hi:lo, each step one ADD.L), their steps, Y, the two vertex ys and the mask
+; read once; the span's steps kept in the frame. Y, the edges and the span's patched
+; operands (once a scanline computed them) go back to guest memory once, at the exit or
+; the head's resume: nothing observes a row's intermediate state (docs/native-compute.md),
+; and the texture, which the spans read, is declined where its 64 KiB meets the variables
+; or the operands. The row table is read live each scanline. Offsets wrap at 16 bits as
+; the generated code's. Every flag is live at the hook (the end's RETF, the edge calls):
+; the exits and the head have CMP CX's, built at the exit; the end INC CX's with the CF
+; of the ADD to CS:02F3h's value (or of the SUB that left CX 0).
 ; Resumes (d7): 1 +00C5B, 2 +00C63, 3 +00C9C (the endpoints ascending), 4 +00B7E (the
 ; first of the root loop heads) at the start of a scanline it does not handle after one
 ; it did; the hook there declines that scanline, and the generated code runs it (a divide
 ; error included).
 ; Declined (d7 = 0) before any write: TF or DF set; DS not SS:[7D4h]; ES (the view
 ; buffer) or the texture's segment in the VGA window, or below the cell caches' segment
-; limit (the generated load's check); ES in the EMS frame (D001h or above); ES's 64 KiB meeting the variables, the patched
-; operands or SS:[7D4h]; and at its first scanline what it does not handle: a divide
-; error (a difference of 8000h over CX FFFFh) or a span past ES's 64 KiB end. With the
-; texture at D001h or above, rt_ems_seg_read runs once for it, as the generated load's check
-; does, before its first byte is read.
+; limit (the generated load's check); ES in the EMS frame (D001h or above); ES's 64 KiB
+; meeting the variables, the patched operands or SS:[7D4h]; the texture's 64 KiB meeting
+; the variables or the operands; and at its first scanline what it does not handle: a
+; divide error (a difference of 8000h over CX FFFFh) or a span past ES's 64 KiB end. With
+; the texture at D001h or above, rt_ems_seg_read runs once for it, as the generated load's
+; check does, before its first byte is read.
 ;
 ; In the sync image (UW_SYNC) one scanline a call, then the loop head's resume: the row keeps
 ; its head in the sync set (annotations/hle.csv sync head; owner, 2026-12-03), where the
@@ -63,28 +70,60 @@ TEXSEG	equ	$07af			; the texture's segment
 DSWORD	equ	$07d4			; SS: DS
 ROWS	equ	$095e
 Y	equ	$07cf
-XL	equ	$07b7			; the left x, the right x
-XR	equ	$07c3
 EXIT_R	equ	1			; +00C5B
 EXIT_END	equ	2		; +00C63
 EXIT_L	equ	3			; +00C9C
 HEAD_ID	equ	4			; +00B7E
 
 F_CS	equ	0			; CS's byte IP at F_CS - IP
-F_TEX	equ	4			; the texture's base
+F_TEX	equ	4			; the texture's base - 8000h (an unsigned .l index of NOT SI)
 F_TSEG	equ	8
 F_DONE	equ	10			; a scanline stored
 F_EMS	equ	11			; rt_ems_seg_read run
-F_SIZE	equ	12
+F_E	equ	12			; the six edges, hi:lo longs (E_UL .. E_XR)
+F_S	equ	36			; their steps, hi:lo longs
+F_Y	equ	60
+F_LEFT	equ	62			; CS:034Eh, CS:0354h
+F_RIGHT	equ	64
+F_DXS	equ	66			; the span's steps: CS:02ECh, CS:02F3h, CS:02F0h
+F_AXS	equ	68
+F_BPS	equ	70
+F_OPS	equ	72			; a scanline computed them
+F_MASK	equ	74			; CS:02E3h
+F_SIZE	equ	76
 
-; the six edge sums: [lo] += CS:lo_ip; [hi] += CS:hi_ip + carry (a0 CS's base)
-	macro	EDGE
-	move.w	(-\2-1,a0),d6
-	add.w	d6,($7ffe-\1,a3)
-	move.w	(-\4-1,a0),d6
+; the edges: [hi]:[lo] += CS:hi_ip:lo_ip
+E_UL	equ	0			; [7BBh]:[7BFh] += CS:030Ah:0304h
+E_VL	equ	4			; [7BDh]:[7C1h] += CS:0316h:0310h
+E_XL	equ	8			; [7B7h]:[7B9h] += CS:0322h:031Ch
+E_UR	equ	12			; [7C7h]:[7CBh] += CS:032Eh:0328h
+E_VR	equ	16			; [7C9h]:[7CDh] += CS:033Ah:0334h
+E_XR	equ	20			; [7C3h]:[7C5h] += CS:0346h:0340h
+
+; an edge and its step into the frame: k, hi, lo, hi_ip, lo_ip (a0 CS's base, a3 DS's)
+	macro	EDGE_IN
+	move.w	($7ffe-\2,a3),d7
+	swap	d7
 	move.w	($7ffe-\3,a3),d7
-	addx.w	d6,d7
+	move.l	d7,(F_E+\1,sp)
+	move.w	(-\4-1,a0),d7
+	swap	d7
+	move.w	(-\5-1,a0),d7
+	move.l	d7,(F_S+\1,sp)
+	endm
+
+; an edge back to its variables: k, hi, lo (a0 the frame)
+	macro	EDGE_OUT
+	move.l	(F_E+\1,a0),d7
 	move.w	d7,($7ffe-\3,a3)
+	swap	d7
+	move.w	d7,($7ffe-\2,a3)
+	endm
+
+; an edge stepped: ADD lo, ADC hi
+	macro	EDGE_STEP
+	move.l	(F_S+\1,sp),d7
+	add.l	d7,(F_E+\1,sp)
 	endm
 
 rt_hle_tex_fill:
@@ -99,28 +138,41 @@ rt_hle_tex_fill:
 	move.l	d6,-(sp)		; CS
 	move.w	G_ES(a6),d7
 	bsr	tf_seg
-	bcs.s	.no
+	bcs	.no
 	cmp.w	#$d001,d7
-	bcc.s	.no			; ES in the EMS frame
+	bcc	.no			; ES in the EMS frame
 	move.w	($7ffe-TEXSEG,a3),d7
 	bsr	tf_seg
-	bcs.s	.no
+	bcs	.no
 	; ES's 64 KiB apart from the variables, the patched operands and SS:[7D4h]
+	movea.w	G_ES(a6),a0
 	move.w	G_DS(a6),d7
 	move.l	#VARS_LO,d4
 	move.l	#VARS_HI,d5
 	bsr	tf_apart
-	bcs.s	.no
+	bcs	.no
 	move.l	(sp),d7			; CS
 	move.l	#OPS_LO,d4
 	move.l	#OPS_HI,d5
 	bsr	tf_apart
-	bcs.s	.no
+	bcs	.no
 	move.w	G_SS(a6),d7
 	move.l	#DSWORD,d4
 	move.l	#DSWORD+1,d5
 	bsr	tf_apart
-	bcs.s	.no
+	bcs	.no
+	; the texture's apart from the variables and the operands (stale while the loop runs)
+	movea.w	($7ffe-TEXSEG,a3),a0
+	move.w	G_DS(a6),d7
+	move.l	#VARS_LO,d4
+	move.l	#VARS_HI,d5
+	bsr	tf_apart
+	bcs	.no
+	move.l	(sp),d7			; CS
+	move.l	#OPS_LO,d4
+	move.l	#OPS_HI,d5
+	bsr	tf_apart
+	bcs	.no
 	move.l	(sp)+,d6
 	movem.l	(sp)+,d4-d5
 	lsl.l	#4,d6
@@ -135,6 +187,7 @@ tf_go:
 	lea	(-F_SIZE,sp),sp
 	move.l	a0,(F_CS,sp)
 	clr.w	(F_DONE,sp)		; F_DONE, F_EMS
+	clr.b	(F_OPS,sp)
 	move.w	($7ffe-TEXSEG,a3),d7
 	move.w	d7,(F_TSEG,sp)
 	moveq	#0,d6
@@ -142,35 +195,48 @@ tf_go:
 	lsl.l	#4,d6
 	neg.l	d6
 	add.l	a6,d6
-	sub.l	#$7fff,d6
-	move.l	d6,(F_TEX,sp)		; lower.putseg's base
+	sub.l	#$7fff+$8000,d6
+	move.l	d6,(F_TEX,sp)		; lower.putseg's base - 8000h
+	EDGE_IN	E_UL,$07bb,$07bf,$030a,$0304
+	EDGE_IN	E_VL,$07bd,$07c1,$0316,$0310
+	EDGE_IN	E_XL,$07b7,$07b9,$0322,$031c
+	EDGE_IN	E_UR,$07c7,$07cb,$032e,$0328
+	EDGE_IN	E_VR,$07c9,$07cd,$033a,$0334
+	EDGE_IN	E_XR,$07c3,$07c5,$0346,$0340
+	move.w	($7ffe-Y,a3),(F_Y,sp)
+	move.w	(-LEFT_IP-1,a0),(F_LEFT,sp)
+	move.w	(-RIGHT_IP-1,a0),(F_RIGHT,sp)
+	move.w	(-MASK_IP-1,a0),(F_MASK,sp)
+	move.w	(-DX_IP-1,a0),(F_DXS,sp)
+	move.w	(-AX_IP-1,a0),(F_AXS,sp)
+	move.w	(-BP_IP-1,a0),(F_BPS,sp)
 
 ; ---- a scanline: checked first, no guest state changed ----
 tf_line:
-	move.w	($7ffe-XL,a3),d6		; SI
-	move.w	($7ffe-XR,a3),d7
+	move.w	(F_E+E_XL,sp),d6	; SI
+	move.w	(F_E+E_XR,sp),d7
 	sub.w	d6,d7			; CX
 	beq.s	.nodiv
 	cmp.w	#$ffff,d7
 	bne.s	.nodiv
-	move.w	($7ffe-$07c7,a3),d6
-	sub.w	($7ffe-$07bb,a3),d6
+	move.w	(F_E+E_UR,sp),d6
+	sub.w	(F_E+E_UL,sp),d6
 	cmp.w	#$8000,d6
 	beq	tf_out			; IDIV of 8000h by FFFFh
-	move.w	($7ffe-$07c9,a3),d6
-	sub.w	($7ffe-$07bd,a3),d6
+	move.w	(F_E+E_VR,sp),d6
+	sub.w	(F_E+E_VL,sp),d6
 	cmp.w	#$8000,d6
 	beq	tf_out
 	bra.s	tf_go1			; CX + 1 is 0: the end, no span
 .nodiv:	addq.w	#1,d7
 	ble.s	tf_go1			; the end, no span
-	move.w	($7ffe-Y,a3),d6
+	move.w	(F_Y,sp),d6
 	add.w	d6,d6
 	add.w	#ROWS,d6
 	neg.w	d6
 	add.w	#$7ffe,d6
 	move.w	(a3,d6.w),d6		; the row's offset
-	add.w	($7ffe-XL,a3),d6		; DI (16 bits)
+	add.w	(F_E+E_XL,sp),d6	; DI (16 bits)
 	and.l	#$ffff,d6
 	and.l	#$ffff,d7
 	add.l	d7,d6
@@ -179,9 +245,9 @@ tf_line:
 
 ; ---- the scanline, the original's ----
 tf_go1:	st	(F_DONE,sp)
-	move.w	($7ffe-XL,a3),d6
+	move.w	(F_E+E_XL,sp),d6
 	movea.w	d6,a4			; SI = [7B7h]
-	move.w	($7ffe-Y,a3),d7
+	move.w	(F_Y,sp),d7
 	add.w	d7,d7
 	add.w	#ROWS,d7
 	neg.w	d7
@@ -189,20 +255,19 @@ tf_go1:	st	(F_DONE,sp)
 	move.w	(a3,d7.w),d7
 	add.w	d6,d7
 	movea.w	d7,a5			; DI
-	move.w	($7ffe-XR,a3),d1
+	move.w	(F_E+E_XR,sp),d1
 	sub.w	d6,d1			; CX
 	beq	.skip
-	movea.l	(F_CS,sp),a0
-	move.w	($7ffe-$07c7,a3),d7
-	sub.w	($7ffe-$07bb,a3),d7
+	move.w	(F_E+E_UR,sp),d7
+	sub.w	(F_E+E_UL,sp),d7
 	ext.l	d7
 	divs.w	d1,d7
-	move.w	d7,(-DX_IP-1,a0)	; CS:02ECh, DX's step
-	move.w	($7ffe-$07c9,a3),d7
-	sub.w	($7ffe-$07bd,a3),d7
+	move.w	d7,(F_DXS,sp)		; CS:02ECh, DX's step
+	move.w	(F_E+E_VR,sp),d7
+	sub.w	(F_E+E_VL,sp),d7
 	ext.l	d7
 	divs.w	d1,d7
-	move.w	d7,(-AX_IP-1,a0)	; CS:02F3h, AX's step
+	move.w	d7,(F_AXS,sp)		; CS:02F3h, AX's step
 	swap	d7			; the remainder
 	ext.l	d7
 	moveq	#15,d6
@@ -211,10 +276,11 @@ tf_go1:	st	(F_DONE,sp)
 	ext.l	d7			; CWD
 	add.l	d7,d7			; SHL AX,1; RCL DX,1
 	move.w	d7,d0			; AX
-	move.w	d7,(-BP_IP-1,a0)	; CS:02F0h, BP's step
+	move.w	d7,(F_BPS,sp)		; CS:02F0h, BP's step
 	swap	d7
 	move.w	d7,d2			; DX
-	add.w	d7,(-AX_IP-1,a0)	; CS:02F3h + DX
+	st	(F_OPS,sp)
+	add.w	d7,(F_AXS,sp)		; CS:02F3h + DX
 .skip:	moveq	#0,d7
 	addx.w	d7,d7			; CF: X from the ADD to CS:02F3h, or the SUB to CX 0
 	addq.w	#1,d1			; INC CX
@@ -230,14 +296,12 @@ tf_go1:	st	(F_DONE,sp)
 	eor.w	d1,d7
 	eori.w	#1,d7
 	move.b	d7,G_AF(a6)		; AF: CX ^ 1 ^ (CX + 1)
-	lea	(F_SIZE,sp),sp
 	moveq	#EXIT_END,d7
-	rts
-.span:	move.w	($7ffe-$07bd,a3),d0		; AX
-	move.w	($7ffe-$07bb,a3),d2		; DX
-	moveq	#0,d3			; BX
-	move.w	($7ffe-$07c1,a3),d5
-	eori.w	#$7fff,d5		; BP
+	bra	tf_ret
+.span:	move.w	(F_E+E_VL,sp),d0	; AX = [7BDh]
+	move.w	(F_E+E_UL,sp),d2	; DX = [7BBh]
+	move.w	(F_E+E_VL+2,sp),d5	; BP = [7C1h]
+	eori.w	#$7fff,d5
 	tst.b	(F_EMS,sp)
 	bne.s	.ems
 	cmp.w	#$d001,(F_TSEG,sp)
@@ -247,75 +311,103 @@ tf_go1:	st	(F_DONE,sp)
 	move.w	(F_TSEG+2,sp),G_DS(a6)
 	jsr	rt_ems_seg_read		; the texture's frame pages, as its load copies them in (read only)
 	move.w	(sp)+,G_DS(a6)
-.ems:	movea.l	(F_CS,sp),a0
-	movem.l	d4/a2-a3,-(sp)
+.ems:	movem.l	d4/a2-a3,-(sp)
 	move.w	a5,-(sp)		; DI at the span's start
 	move.w	d1,-(sp)		; the count
-	movea.l	(F_TEX+16,sp),a3	; DS the texture
-	move.w	(-MASK_IP-1,a0),d4	; the mask
-	move.w	(-AX_IP-1,a0),d6	; AX's step
-	movea.w	(-BP_IP-1,a0),a2	; BP's step
-	move.w	(-DX_IP-1,a0),d7
-	movea.w	d7,a0			; DX's step
+	movea.l	(F_TEX+16,sp),a3	; DS the texture (- 8000h)
+	move.w	(F_MASK+16,sp),d4	; the mask
+	move.w	(F_AXS+16,sp),d6	; AX's step
+	movea.w	(F_BPS+16,sp),a2	; BP's step
+	movea.w	(F_DXS+16,sp),a0	; DX's step
 	lea	($7fff,a1),a5
 	addq.l	#1,a5			; ES:DI + 1 for the predecrement
 	moveq	#0,d7
 	move.w	(2,sp),d7		; DI
 	suba.l	d7,a5
 	eori.w	#$7fff,d5		; BP
-.pass:	move.w	d2,d7
-	lsr.w	#8,d7
-	move.b	d7,d3			; BL = DH
-	move.w	d0,d7
-	and.w	d4,d7
+	subq.w	#1,d1			; the passes - 1 (DBF); d7's upper word 0
+.pass:	move.w	d0,d7
+	and.w	d4,d7			; AX and the mask
+	move.w	d2,d3
+	lsr.w	#8,d3			; BX = DH
 	add.w	d3,d7			; SI
-	eori.w	#$7fff,d7		; 7FFFh - SI: the texture's byte SI at a3 + that
-	move.b	(a3,d7.w),-(a5)		; MOVSB
+	not.w	d7			; FFFFh - SI: the texture's byte SI at a3 + that
+	move.b	(a3,d7.l),-(a5)		; MOVSB
 	add.w	a0,d2			; DX += step
 	add.w	a2,d5			; BP += step: X the carry
 	addx.w	d6,d0			; AX += step + carry
-	subq.w	#1,d1
-	bne.s	.pass
+	dbf	d1,.pass
+	clr.w	d1			; CX 0
 	eori.w	#$7fff,d5
-	eori.w	#$7fff,d7
+	not.w	d7
 	addq.w	#1,d7
 	movea.w	d7,a4			; SI past the last texel
 	move.w	(sp)+,d7		; the count
 	add.w	(sp)+,d7
 	movea.w	d7,a5			; DI: the start + count
 	movem.l	(sp)+,d4/a2-a3		; DS back (SS:[7D4h])
-	movea.l	(F_CS,sp),a0
-	subq.w	#1,($7ffe-Y,a3)		; DEC [7CFh]
-	EDGE	$07bf,$0304,$07bb,$030a
-	EDGE	$07c1,$0310,$07bd,$0316
-	EDGE	$07b9,$031c,$07b7,$0322
-	EDGE	$07cb,$0328,$07c7,$032e
-	EDGE	$07cd,$0334,$07c9,$033a
-	EDGE	$07c5,$0340,$07c3,$0346
-	move.w	($7ffe-Y,a3),d1		; CX
-	move.w	(-LEFT_IP-1,a0),d7
-	bsr	tf_cmp
+	subq.w	#1,(F_Y,sp)		; DEC [7CFh]
+	EDGE_STEP	E_UL
+	EDGE_STEP	E_VL
+	EDGE_STEP	E_XL
+	EDGE_STEP	E_UR
+	EDGE_STEP	E_VR
+	EDGE_STEP	E_XR
+	move.w	(F_Y,sp),d1		; CX
+	cmp.w	(F_LEFT,sp),d1
 	ble.s	.left
-	move.w	(-RIGHT_IP-1,a0),d7
-	bsr	tf_cmp
+	cmp.w	(F_RIGHT,sp),d1
 	ifd	UW_SYNC
 	bgt	tf_out			; the head with CMP CX,right's flags, to poll
 	else
 	bgt	tf_line			; the head with CMP CX,right's flags (tf_out)
 	endif
+	move.w	(F_RIGHT,sp),d7
+	bsr	tf_cmp
 	moveq	#EXIT_R,d7
 	bra.s	tf_ret
-.left:	moveq	#EXIT_L,d7
-tf_ret:	lea	(F_SIZE,sp),sp
+.left:	move.w	(F_LEFT,sp),d7
+	bsr	tf_cmp
+	moveq	#EXIT_L,d7
+tf_ret:	bsr	tf_wb
+	lea	(F_SIZE,sp),sp
 	rts
 
-; a scanline not handled: declined at the first, else the loop head
+; a scanline not handled: declined at the first, else the loop head with CMP CX,right's
+; flags (CX the last Y)
 tf_out:	tst.b	(F_DONE,sp)
-	lea	(F_SIZE,sp),sp
-	beq.s	tf_no
+	beq.s	.none
+	move.w	(F_RIGHT,sp),d7
+	bsr	tf_cmp
 	moveq	#HEAD_ID,d7
-	rts
+	bra.s	tf_ret
+.none:	lea	(F_SIZE,sp),sp
 tf_no:	moveq	#0,d7
+	rts
+
+; the frame back to guest memory: Y, the edges, the span's operands once computed (a3
+; DS's base; d6, a0 scratch, d7 kept)
+tf_wb:	move.l	d7,-(sp)
+	lea	(8,sp),a0		; the frame
+	move.w	(F_Y,a0),($7ffe-Y,a3)
+	EDGE_OUT	E_UL,$07bb,$07bf
+	EDGE_OUT	E_VL,$07bd,$07c1
+	EDGE_OUT	E_XL,$07b7,$07b9
+	EDGE_OUT	E_UR,$07c7,$07cb
+	EDGE_OUT	E_VR,$07c9,$07cd
+	EDGE_OUT	E_XR,$07c3,$07c5
+	tst.b	(F_OPS,a0)
+	beq.s	.done
+	move.w	(F_DXS,a0),d6
+	move.w	(F_AXS,a0),d7
+	swap	d7
+	move.w	(F_BPS,a0),d7
+	movea.l	(F_CS,a0),a0
+	move.w	d6,(-DX_IP-1,a0)	; CS:02ECh
+	move.w	d7,(-BP_IP-1,a0)	; CS:02F0h
+	swap	d7
+	move.w	d7,(-AX_IP-1,a0)	; CS:02F3h
+.done:	move.l	(sp)+,d7
 	rts
 
 ; CMP CX,d7.w: its flags into the state block, the CCR its own; d6 scratch
@@ -342,7 +434,8 @@ tf_seg:	cmp.w	smc_seg_limit,d7
 .bad:	ori.b	#1,ccr
 	rts
 
-; C set if ES's 64 KiB meet segment d7.w's bytes d4.l..d5.l (inclusive); d4, d5 kept
+; C set if the 64 KiB of segment a0.w meet segment d7.w's bytes d4.l..d5.l (inclusive);
+; d4, d5 kept
 tf_apart:
 	movem.l	d4-d5,-(sp)
 	moveq	#0,d6
@@ -351,13 +444,13 @@ tf_apart:
 	add.l	d6,d4			; the bytes' linear first and last
 	add.l	d6,d5
 	moveq	#0,d6
-	move.w	G_ES(a6),d6
-	lsl.l	#4,d6			; ES's first
+	move.w	a0,d6
+	lsl.l	#4,d6			; the window's first
 	cmp.l	d6,d5
-	bcs.s	.ok			; they end below ES
+	bcs.s	.ok			; they end below it
 	add.l	#$ffff,d6
 	cmp.l	d6,d4
-	bhi.s	.ok			; they start above ES's last
+	bhi.s	.ok			; they start above its last
 	movem.l	(sp)+,d4-d5
 	ori.b	#1,ccr
 	rts

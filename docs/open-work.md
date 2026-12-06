@@ -207,10 +207,14 @@ checks are green for the current inputs.
   [native compute](native-compute.md)): production runs each loop in one call; in the sync
   image each native returns at its loop head every iteration, where the generated code
   polls (`sync` `head`), so the sync set keeps the three heads (with them dropped, the
-  m09-turn host reference faced 35.3 degrees, not 60.8, MEASURED 2026-12-02). `make
-  t-tex-fill t-table-fill t-shade-pass` and their plants: 59, 53 and 63 cases equal to the
-  original x86 in both forms, 37, 37 and 50 plants caught; host lockstep m01–m09 passes
-  against the references recorded with that sync set. On the turning bench against the
+  m09-turn host reference faced 35.3 degrees, not 60.8, MEASURED 2026-12-02). Each is
+  native code ([native compute](native-compute.md)): the working set in registers and a
+  frame, guest state written back once at its exit. `make t-tex-fill t-table-fill
+  t-shade-pass` and their plants: 62, 59 and 67 cases equal to the original x86 in both
+  forms, 47, 51 and 64 plants caught; host lockstep m01–m09 passes against the references
+  recorded with that sync set. Rewritten as native code, against the INT 33h/67h short
+  path (two interleaved pairs, MEASURED 2026-12-06): 240–241 and 239–242 frames against
+  230–231 and 230–232, about +4% (ranges disjoint). On the turning bench against the
   span natives (two interleaved pairs, MEASURED 2026-12-04): 216 and 215 frames against
   203 and 202 without I/O, 218 and 218 against 202 and 202 with the track start, about
   +7% (ranges disjoint). The profile below predates them.
@@ -247,10 +251,7 @@ checks are green for the current inputs.
   parent (the turning bench, `make perf-turn`, [perf method](perf-method.md): 3D frames in
   two 500-field turning windows, interleaved pairs, ranges disjoint) with its own oracle
   checks, and kept only if it wins:
-  3. The fillers' natives rewritten as native code ("Natives that are transliterations"
-     below; their span loops 11.3% before they were whole), each against its oracle test,
-     after a new 68030 profile.
-  4. Small items: the palette for changed entries only (item 4), the speech conversion
+  3. Small items: the palette for changed entries only (item 4), the speech conversion
      (item 5), FM (1.1%).
 
   From the donors' newer work ([upstream](upstream.md#the-donors-after-their-pins-read-2026-12-01)),
@@ -319,23 +320,6 @@ checks are green for the current inputs.
   free-page counts differ (A4h against BCh: S9a raised `RT_EMS_PAGES` for UW's reference
   machine, the oracle still runs WC2's `memsize=4`; MEASURED 2026-12-04). The oracle's
   memory as UW's reference, then a `checks.csv` row and the Makefile's unit list.
-- **Natives that are transliterations** (the native-code rule, AGENTS.md; audit
-  2026-12-05, read from the source): `tex_fill`, `table_fill` and `shade_pass`
-  (`src/runtime/compute_*.s`) replicate the 8086 code. In the span loops the texture
-  coordinates stay 16-bit register pairs (BP:AX and DX in `tex_fill`, BP:DX in
-  `table_fill`, ADD then ADDX per texel) with DH and BL extracted a byte at a time, not
-  one 32-bit accumulator each. Per scanline the filler variables and edge sums are read
-  and written in guest RAM (word ADD/ADDX pairs), the steps go into the patched operands
-  and come back from them, and each CMP builds PF and AF though only the last one's flags
-  are read. `shade_pass` keeps each record in a stack frame of word temporaries and runs
-  its loops on BH:BL and DH:DL halves. `view_copy` conforms: a long copy with the byte
-  order turned at the guest-RAM boundary. Each was measured faster as a whole (the span
-  natives +2%, the fillers whole +7%, `view_copy` +25%; above), but the span loops were
-  never profiled against the generated code they replace (the meter's A/B was unusable),
-  and they are still 11.3% of the profile. Rewrite each as native code: working set in
-  registers, guest state written once at its exit. Keep its oracle test and plants, then
-  profile it against its parent on the turning bench (speed plan step 3).
-
 - **The route past m36** (owner decision: the reference set stops at m36 for now). The
   player loses hit points at every stage from m25 (34 at m24, 4 at m35) and meets a ranged
   creature (object 218, item 77) in m37's corridor south of the third door: with 4 left,

@@ -74,37 +74,47 @@ PLANTS = (
     ('TF not declined', '\ttst.b\tG_TF(a6)\n\tbne\ttf_no\n', ''),
     ('DF not declined', '\ttst.b\tG_DF(a6)\n\tbne\ttf_no\n', ''),
     ('DS unchecked', '\tbne\ttf_no\t\t\t; DS not SS:[7D4h]\n', ''),
-    ('ES in the EMS frame', '\tcmp.w\t#$d001,d7\n\tbcc.s\t.no\t\t\t; ES in the EMS frame\n', ''),
+    ('ES in the EMS frame', '\tcmp.w\t#$d001,d7\n\tbcc\t.no\t\t\t; ES in the EMS frame\n', ''),
     ("the end's CF lost", '\tori.w\t#$0011,G_FL(a6)\t\t; CF (and X)\n', ''),
     ("the end's AF wrong", '\teor.w\td1,d7\n\teori.w\t#1,d7\n', '\teori.w\t#1,d7\n'),
     ("the end's PF wrong", '.nc:\tmove.b\td1,G_PF(a6)', '.nc:\tmove.b\td7,G_PF(a6)'),
     ("the CMP's AF wrong", '\teor.w\td7,d6\n\tmove.b\td6,G_AF(a6)', '\tmove.b\td6,G_AF(a6)'),
     ("the CMP's flags unstored", '\tcmp.w\td7,d1\n\tmove.w\tccr,G_FL(a6)\n', '\tcmp.w\td7,d1\n'),
-    ('ES unchecked', '\tmove.w\tG_ES(a6),d7\n\tbsr\ttf_seg\n\tbcs.s\t.no\n', ''),
-    ('the texture unchecked', '\tmove.w\t($7ffe-TEXSEG,a3),d7\n\tbsr\ttf_seg\n\tbcs.s\t.no\n', ''),
+    ("the head's flags not built", '\tmove.w\t(F_RIGHT,sp),d7\n\tbsr\ttf_cmp\n\tmoveq\t#HEAD_ID,d7', '\tmoveq\t#HEAD_ID,d7'),
+    ('ES unchecked', '\tmove.w\tG_ES(a6),d7\n\tbsr\ttf_seg\n\tbcs\t.no\n', ''),
+    ('the texture unchecked', '\tmove.w\t($7ffe-TEXSEG,a3),d7\n\tbsr\ttf_seg\n\tbcs\t.no\n', ''),
     ('the VGA window narrowed', '\tcmp.w\t#$2fff,d4', '\tcmp.w\t#$0001,d4'),
     ("the cell caches' limit unchecked", '\tcmp.w\tsmc_seg_limit,d7\n\tbcs.s\t.bad\n', ''),
-    ('ES over the variables', '\tmove.l\t#VARS_LO,d4\n\tmove.l\t#VARS_HI,d5\n\tbsr\ttf_apart\n\tbcs.s\t.no\n', '\tmove.l\t#VARS_LO,d4\n\tmove.l\t#VARS_HI,d5\n'),
-    ('ES over the operands', '\tmove.l\t#OPS_LO,d4\n\tmove.l\t#OPS_HI,d5\n\tbsr\ttf_apart\n\tbcs.s\t.no\n', '\tmove.l\t#OPS_LO,d4\n\tmove.l\t#OPS_HI,d5\n'),
-    ('ES over SS:[7D4h]', '\tmove.l\t#DSWORD+1,d5\n\tbsr\ttf_apart\n\tbcs.s\t.no\n', '\tmove.l\t#DSWORD+1,d5\n'),
+    ('ES over the variables', '\tmovea.w\tG_ES(a6),a0\n\tmove.w\tG_DS(a6),d7\n\tmove.l\t#VARS_LO,d4\n\tmove.l\t#VARS_HI,d5\n\tbsr\ttf_apart\n\tbcs\t.no\n', '\tmovea.w\tG_ES(a6),a0\n'),
+    ('ES over the operands', '\tmove.l\t#OPS_LO,d4\n\tmove.l\t#OPS_HI,d5\n\tbsr\ttf_apart\n\tbcs\t.no\n\tmove.w\tG_SS(a6),d7\n', '\tmove.w\tG_SS(a6),d7\n'),
+    ('ES over SS:[7D4h]', '\tmove.l\t#DSWORD+1,d5\n\tbsr\ttf_apart\n\tbcs\t.no\n', '\tmove.l\t#DSWORD+1,d5\n'),
+    ('the texture over the variables', '\tmovea.w\t($7ffe-TEXSEG,a3),a0\n\tmove.w\tG_DS(a6),d7\n\tmove.l\t#VARS_LO,d4\n\tmove.l\t#VARS_HI,d5\n\tbsr\ttf_apart\n\tbcs\t.no\n', '\tmovea.w\t($7ffe-TEXSEG,a3),a0\n'),
+    ('the texture over the operands', '\tmove.l\t#OPS_LO,d4\n\tmove.l\t#OPS_HI,d5\n\tbsr\ttf_apart\n\tbcs\t.no\n\tmove.l\t(sp)+,d6\n', '\tmove.l\t(sp)+,d6\n'),
     ('the divide error unchecked', '\tcmp.w\t#$8000,d6\n\tbeq\ttf_out\t\t\t; IDIV of 8000h by FFFFh\n', ''),
     ('the span end unchecked', "\tbhi\ttf_out\t\t\t; the span past ES's end\n", ''),
     ('the row table misread', '\tadd.w\t#ROWS,d7\n\tneg.w\td7\n\tadd.w\t#$7ffe,d7\n\tmove.w\t(a3,d7.w),d7', '\tadd.w\t#ROWS+2,d7\n\tneg.w\td7\n\tadd.w\t#$7ffe,d7\n\tmove.w\t(a3,d7.w),d7'),
-    ('the DX step unstored', "\tmove.w\td7,(-DX_IP-1,a0)\t; CS:02ECh, DX's step\n", ''),
+    ('the DX step unstored', "\tmove.w\td7,(F_DXS,sp)\t\t; CS:02ECh, DX's step\n", ''),
     ('the remainder unshifted', '\tasl.l\td6,d7\t\t\t; r shl 15 (SAR DX,1; RCR AX,1)\n', ''),
     ('CWD skipped', '\text.l\td7\t\t\t; CWD\n', ''),
-    ("the carry into AX's step lost", '\tadd.w\td7,(-AX_IP-1,a0)\t; CS:02F3h + DX\n', ''),
+    ("the carry into AX's step lost", '\tadd.w\td7,(F_AXS,sp)\t\t; CS:02F3h + DX\n', ''),
     ('DX not the high word', '\tswap\td7\n\tmove.w\td7,d2\t\t\t; DX', '\tmove.w\td7,d2'),
     ('the end one late', '\taddq.w\t#1,d1\t\t\t; INC CX\n\tbgt.s\t.span', '\taddq.w\t#1,d1\n\tbge.s\t.span'),
-    ('BX not 0', '\tmoveq\t#0,d3\t\t\t; BX\n', ''),
-    ('BP not [7C1h]', '\tmove.w\t($7ffe-$07c1,a3),d5\n', '\tmove.w\t($7ffe-$07bf,a3),d5\n'),
+    ('BX the whole DX', '\tlsr.w\t#8,d3\t\t\t; BX = DH\n', '\tror.w\t#8,d3\n'),
+    ('BP not [7C1h]', '\tmove.w\t(F_E+E_VL+2,sp),d5\t; BP = [7C1h]\n', '\tmove.w\t(F_E+E_UL+2,sp),d5\n'),
     ('the texture not exposed', "\tjsr\trt_ems_seg_read\t\t; the texture's frame pages, as its load copies them in (read only)\n", ''),
     ('the texture exposed as written', "\tjsr\trt_ems_seg_read\t", "\tjsr\trt_ems_seg\t"),
-    ('the mask ignored', '\tand.w\td4,d7\n', ''),
+    ('the texture base not offset', '\tsub.l\t#$7fff+$8000,d6', '\tsub.l\t#$7fff,d6'),
+    ('the mask ignored', '\tand.w\td4,d7\t\t\t; AX and the mask\n', ''),
+    ('one pass too many', "\tsubq.w\t#1,d1\t\t\t; the passes - 1 (DBF); d7's upper word 0\n", ''),
     ('the carry dropped', '\taddx.w\td6,d0\t\t\t; AX += step + carry', '\tadd.w\td6,d0'),
-    ('Y not stepped', '\tsubq.w\t#1,($7ffe-Y,a3)\t\t; DEC [7CFh]\n', ''),
-    ("an edge's carry dropped", '\tEDGE\t$07b9,$031c,$07b7,$0322\n', '\tEDGE\t$07b7,$0322,$07b9,$031c\n'),
-    ('the right x unstepped', '\tEDGE\t$07c5,$0340,$07c3,$0346\n', ''),
+    ('Y not stepped', '\tsubq.w\t#1,(F_Y,sp)\t\t; DEC [7CFh]\n', ''),
+    ("an edge's carry dropped", '\tmove.l\t(F_S+\\1,sp),d7\n\tadd.l\td7,(F_E+\\1,sp)\n',
+     '\tmove.l\t(F_S+\\1,sp),d7\n\tadd.w\td7,(F_E+\\1+2,sp)\n\tswap\td7\n\tadd.w\td7,(F_E+\\1,sp)\n'),
+    ('the right x unstepped', '\tEDGE_STEP\tE_XR\n', ''),
+    ('Y not written back', '\tmove.w\t(F_Y,a0),($7ffe-Y,a3)\n', ''),
+    ('the left x not written back', '\tEDGE_OUT\tE_XL,$07b7,$07b9\n', ''),
+    ("the DX step's operand not written back", '\tmove.w\td6,(-DX_IP-1,a0)\t; CS:02ECh\n', ''),
+    ('the operands written uncomputed', '\ttst.b\t(F_OPS,a0)\n\tbeq.s\t.done\n', ''),
     ('the left compare unsigned', '\tble.s\t.left', '\tbls.s\t.left'),
     ('the exits swapped', '\tmoveq\t#EXIT_R,d7\n', '\tmoveq\t#EXIT_L,d7\n'),
     ('the sync form loops on', "\tbgt\ttf_out\t\t\t; the head with CMP CX,right's flags, to poll\n", "\tbgt\ttf_line\t\t\t; the head with CMP CX,right's flags, to poll\n"),
@@ -265,6 +275,7 @@ def synthetic(base_ram, base_regs):
     add('the right exit first', **poly(rows=4, ops=dict(right=0x7fff - 0x8000 + 0x8000 & 0xffff)))
     add('the right exit', **poly(rows=5, ops=dict(left=0x8000)))
     add('a zero-width scanline (one pixel)', **poly(rows=3, v=dict(xl=40, xr=40)))
+    add('zero-width scanlines only (no step computed)', **poly(rows=3, v=dict(xl=40, xr=40), ops=dict(e_xl=0, e_xr=0, e_xlf=0, e_xrf=0)))
     add('the end at the first scanline', drew=False, **poly(rows=3, v=dict(xl=40, xr=39)))
     for k in (2, 15, 16, 17, 33, 100, 255, 256):   # INC CX's AF and PF, the ADD's carry
         add(f'the end, CX -{k}', drew=False, **poly(rows=3, v=dict(xl=120, xr=120 - k)))
@@ -290,6 +301,9 @@ def synthetic(base_ram, base_regs):
     add('ES over the variables, SS apart', want=0, regs=dict(ss=ds + 0x200, es=ds - 0xf80), edit=apart, **poly())
     add('ES over SS:[7D4h], DS apart', want=0, regs=dict(ss=ds + 0x200, es=ds + 0x200), edit=apart, **poly())
     add('ES over the operands', want=0, regs=dict(es=cs), **poly())
+    tex_at = lambda seg: (lambda ram: put(ram, ds * 16 + VARS['tex'], seg))
+    add('the texture over the variables', want=0, edit=tex_at(ds - 0x10), **poly())
+    add('the texture over the operands', want=0, edit=tex_at(cs), **poly())
     fault = dict(v=dict(xl=10, xr=9, ul=0, ur=0x8000))
     add('a divide error first', want=0, **poly(rows=4, **fault))
     add('a span past ES\'s end first', want=0,
