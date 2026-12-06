@@ -37,6 +37,9 @@ its binding rules: [speed-plan.md](speed-plan.md).
   the first mark late fails). Per window
   the fields, frames shown, the 3D view's copies to the shown page (UW.EXE+0145D's entries,
   the figure), I/O windows and files opened, which tell a window with a track start.
+  A run whose debugger has not attached after 180 s, or that outlives 1200 s
+  (`UW_RUN_LIMIT`), is killed by its recorded pid and run again, up to three attempts; the
+  failed attempt's directory is kept as `NAME.failed-N`, never measured (every kind).
 
 ## SWOTL instruments
 

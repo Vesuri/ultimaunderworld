@@ -52,6 +52,7 @@ import socket
 import statistics
 import subprocess
 import sys
+import time
 
 ROOT = Path(__file__).resolve().parents[1]
 AMIGA = ROOT / "amiga"
@@ -133,13 +134,54 @@ def fsuae(session, arm, d, fixture, replace, args="", image="amiga"):
         image = "amiga"
     env.update(UW_ARGS=args, UW_ELF=str(arm / image / "Uw.elf"), FSUAE_RUN=f"{rel}/uae",
                DEBUG_PORT=str(port), FSUAE_PORT_PINNED="1", FSUAE_CLAIM_STRICT="1")
-    with (d / "run.log").open("w") as log:
-        subprocess.run(["bash", str(AMIGA / "debug.sh"), "", str(d / "fixture.gdb"),
-                        str(arm / image / "Uw.exe")], env=env, stdout=log,
-                       stderr=subprocess.STDOUT, check=True)
+    # UW: a run whose debugger never attaches (FS-UAE's stub silent, seen twice
+    # 2026-12-06), or that outlives RUN_LIMIT, is killed by its recorded pid and
+    # run again; the failed attempt's directory is kept beside it, never measured.
+    for attempt in range(1, ATTEMPTS + 1):
+        if attempt > 1:
+            d.mkdir(parents=True)
+            (d / "fixture.gdb").write_text(text)
+        why = attempt_run(d, env, arm / image / "Uw.exe")
+        if why is None:
+            break
+        failed = d.with_name(f"{d.name}.failed-{attempt}")
+        d.rename(failed)
+        print(f"{d}: {why}; attempt {attempt} kept in {failed.name}", file=sys.stderr, flush=True)
+    else:
+        sys.exit(f"{d}: {ATTEMPTS} attempts failed")
     shutil.rmtree(d / "uae", ignore_errors=True)
     check_tools(session)
     return (d / "run.log").read_text()
+
+
+ATTEMPTS = 3
+ATTACH_LIMIT = 180      # seconds until gdb's first stop (start.c's _start) is in run.log
+RUN_LIMIT = int(os.environ.get("UW_RUN_LIMIT", "1200"))
+
+
+def attempt_run(d, env, exe):
+    """One debug.sh run into d/run.log: None when it ends, else why it was killed."""
+    started = time.monotonic()
+    with (d / "run.log").open("w") as log:
+        proc = subprocess.Popen(["bash", str(AMIGA / "debug.sh"), "", str(d / "fixture.gdb"), str(exe)],
+                                env=env, stdout=log, stderr=subprocess.STDOUT)
+        why = None
+        while proc.poll() is None:
+            time.sleep(2)
+            age = time.monotonic() - started
+            if age > ATTACH_LIMIT and "_start ()" not in (d / "run.log").read_text(errors="replace"):
+                why = f"gdb not attached after {ATTACH_LIMIT} s"
+            elif age > RUN_LIMIT:
+                why = f"still running after {RUN_LIMIT} s"
+            if why:
+                pidfile = d / "uae" / "fsuae.pid"
+                subprocess.run(["bash", "-c", '. "$1"; fsuae_kill_recorded "$2" fs-uae',
+                                "kill", str(SHARE / "fsuae_common.sh"), str(pidfile)])
+                proc.wait()
+                return why
+    if proc.returncode:
+        raise subprocess.CalledProcessError(proc.returncode, "debug.sh")
+    return None
 
 
 def tool(script, *args, out=None):
