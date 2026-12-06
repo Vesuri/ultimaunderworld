@@ -90,7 +90,15 @@ checks are green for the current inputs.
      one slot shows which (INT 21h 39h on the existing directory, 3Ch over an existing
      file, 41h, 43h) and what DOS answers, against `dos.c` (`make_dir` fails 5 on an
      existing path, `create_file` fails 5 when `plat_create`'s `MODE_NEWFILE` open fails,
-     as it does on AmigaDOS while another handle holds the file; INFERRED, not reproduced);
+     as it does on AmigaDOS while another handle holds the file; INFERRED, not reproduced).
+     The display can lag the picture: on the turning bench (68030 production image, three
+     presents a run, each right after its conversion) the back bitmap differed from the
+     image it was converted from in one present of three, about 610 pixels at x 112–163,
+     y 131–156 where the compass is, the same colours a frame older, with either c2p kernel
+     (MEASURED 2026-12-06, a diagnostic gdb fixture dumping both; the other presents equal
+     pixel for pixel). Writes there that mark no block (`rt_vga_blocks`) would leave the
+     compass stale until the next marked write (INFERRED): which path draws it, and why it
+     marks no block;
   2. the release ([release](release.md), [whdload](whdload.md)): the owner's run of the alpha
      on the A1200; under WHDLoad a runtime stop does not return (MEASURED: the stop of a
      refused `SAVE0`, the program never back in the slave, every task waiting in the core
@@ -214,7 +222,16 @@ checks are green for the current inputs.
   forms, 47, 51 and 64 plants caught; host lockstep m01–m09 passes against the references
   recorded with that sync set. Rewritten as native code, against the INT 33h/67h short
   path (two interleaved pairs, MEASURED 2026-12-06): 240–241 and 239–242 frames against
-  230–231 and 230–232, about +4% (ranges disjoint). On the turning bench against the
+  230–231 and 230–232, about +4% (ranges disjoint). The 68030 profile at `ccabd68` (500 fields turning,
+  6,127 samples, MEASURED 2026-12-06): generated code 45.1%, runtime and platform 44.3%,
+  the c2p 10.2%; the EMS copies (`copy`) 5.1%; the fillers 17.7% (`shade_pass` 8.0%,
+  `tex_fill` 5.3%, `table_fill` 4.4%, their span loops); INT 33h's path 4.6% (`rt_int33`
+  1.4%, `plat_mouse` 1.1%, `rt_int_short_c` 1.1%, `push_frame` 1.0%); the palette 1.1%
+  (`setPalette24Bit`, `finishDisplayUpdate`). `plat_mouse`'s samples fall on the
+  instruction after its `Enable()` (53 of 67): read without `Disable()` (motion totals,
+  the latch cleared by one AND) it gave 237 and 239, 238 and 238 frames against 241 and
+  239, 239 and 240 (two interleaved pairs, MEASURED): no gain, so not taken; those
+  samples are the interrupts held over the window, taken at its end (INFERRED). On the turning bench against the
   span natives (two interleaved pairs, MEASURED 2026-12-04): 216 and 215 frames against
   203 and 202 without I/O, 218 and 218 against 202 and 202 with the track start, about
   +7% (ranges disjoint). The profile below predates them.
@@ -282,14 +299,14 @@ checks are green for the current inputs.
      the main thread when the driver call returns, the guest's main thread not running
      either way; the guest's timer handler can preempt the field task: to be checked that
      it never touches video memory, the pointer's mask being in the planes during a
-     conversion. Left: which kernel, `c2p1x1_8_c5_bm` or Kalms' c2p1x1_8_c5_030_2
-     unmodified (UW's planes are an ascending host buffer, which it reads as it is; X-Wing's
-     `c2p_vga_030.s` reads its reversed window and does not fit), by X-Wing's C2P bench
-     (`tools/c2p-bench`, `tools/c2p_bench.py`, committed in `9d3b303`) on a 68030 and a
-     68040. On X-Wing's film workload (a1200-030, MEASURED there) a frame took 14.08 ms
-     with the copy and c5_bm, 12.37 ms with the copy and the unmodified 030 kernel, and
-     11.47 ms with `c2p_vga_030`. Comanche's planar c2p (`3fdc048`) does not apply: UW's
-     planes are already chunky.
+     conversion. The kernel stays `c2p1x1_8_c5_bm`: Kalms' c2p1x1_8_c5_030_2 unmodified
+     through AmigaXDev's rectangle adapter (pinned, its output equal to the image pixel for
+     pixel at the bench's presents, MEASURED) gave 241 and 237, 239 and 240 frames against
+     241 and 239, 239 and 240 (the 68030 turning bench, two interleaved pairs, MEASURED
+     2026-12-06): no gain, so not taken (the adapter converts a row a call, the kernel's
+     initializer each rectangle; X-Wing's 12.37 against 14.08 ms was a whole film frame
+     with its copy). Comanche's planar c2p (`3fdc048`) does not apply: UW's planes are
+     already chunky.
   4. The 3DAh reads are the palette setter's retrace wait: UW.EXE+1EC9B polls bit 3 at
      +1ECA3 until the vertical retrace, then writes DAC entries (3C8h/3C9h; m09's
      reference: 2,975,401 reads there, 359 of them in the retrace, MEASURED), pacing

@@ -289,7 +289,7 @@ fixes, Speed items 3 and 5, the red check, S10):
 | X-Wing | `022ec55` | the I/O window presents the pending DAC and rows before Exec takes the vectors | taken (Local changes) |
 | X-Wing | `bc68576` | IRQ 7 counts the block ends owed, not one flag | taken (Local changes) |
 | X-Wing | `d563ed0` | the WHDLoad test's MMU setups on the native FS-UAE (AmigaXDev `c93726b` retired `FSUAE_MMU`) | taken (Local changes) |
-| X-Wing, WC2 | `9d3b303`, `8331aad` | the c2p reads the guest's VGA window (`c2p_vga_030.s`), its bench committed; WC2 masks the pointer into VGA memory for the conversion | Speed item 3 |
+| X-Wing, WC2 | `9d3b303`, `8331aad` | the c2p reads the guest's VGA window (`c2p_vga_030.s`), its bench committed; WC2 masks the pointer into VGA memory for the conversion | the reading of the planes taken (`ce7ba6f`); Kalms' c2p1x1_8_c5_030_2 through AmigaXDev's adapter not taken: no gain on the 68030 turning bench (two pairs, MEASURED 2026-12-06), Speed item 3 |
 | Comanche | `3fdc048`, `0e09e88`, `662aaf1` | a planar c2p slower there; the planes to chunky by longs; unchanged rows not converted | not taken: UW's planes are chunky already and it presents the changed groups only; `3fdc048` noted under Speed item 3 |
 | WC2 | `20179c2` | short REP MOVS and STOS through the element body | not taken: on m09 +0.013% model cycles (MEASURED 2026-12-06; Speed) |
 | X-Wing | `29a94dc`, `c79b14a` | speech blocks in a Chip cache, converted a long at a time | Speed item 5 |
