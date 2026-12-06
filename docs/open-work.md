@@ -296,7 +296,18 @@ checks are green for the current inputs.
      about 30k accesses between them plus the nibble expander's 120k (+06ED3, its
      `ems-deferred.csv` row). Guarding only those routines' DS and ES accesses (E1 with an
      ES list, E3, E4; E2 if a handler maps; the natives handed the store base by
-     `rt_ems_seg_read`) prices at +3–4.5% frames (DERIVED); neither donor built an ES list. Priced (m09, `tools/ems_frame_profile.py`, MEASURED 2026-12-02): 76 MB copied
+     `rt_ems_seg_read`) priced at +3–4.5% frames (DERIVED). Built (owner, 2026-12-06: nine
+     listed ranges, a guard table per frame page, lazy loads and counted range exits; the
+     m68k differential, host lockstep m01–m09 and their plants passed) and not taken: on
+     the 68030 turning bench 238 and 236, 238 and 239 frames against 239 and 242, 240 and
+     240 (two interleaved pairs, MEASURED). The listed sites stopped copying (37.5 MB), but
+     to m09-turn from boot all copies fell only from 42.8 to 28.8 MB: the renderer's DS load
+     +01394 then copied 9.3 MB and `rt_ems_seg_read` 4.1 MB, and write-backs rose from 4.8
+     to 13.1 MB, 12.0 MB of pages unchanged (the exits' write bits, INFERRED); in the
+     bench's windows `copy` is about 0.8% of the model cycles. The change is kept as a patch
+     (`tmp/s20/keep/ems-guarded.patch`, ignored). It also found INT 21h AH=3Fh copying in
+     only the first byte's page of each 4 KiB chunk (`dos.c` read_file), harmless while a
+     frame DS load copies all four pages in (INFERRED). Priced (m09, `tools/ems_frame_profile.py`, MEASURED 2026-12-02): 76 MB copied
      (38 MB in at segment loads, 38 MB written back at maps) for 2.45M generated frame
      accesses of 2.46 MB and 1.24M by `rt_hle_table_span`; the copies in by the loading
      site: +0E8D9 10.0 MB, +1B34C 8.0 MB, +3A47E 6.6 MB (the game's EMS-to-conventional
