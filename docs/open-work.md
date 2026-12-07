@@ -24,7 +24,8 @@ checks are green for the current inputs.
      loud stop fixed in the translator, annotations or runtime, with a lockstep milestone
      where a fix needs proof: save-game writes, EMS, INT 33h and the keyboard. On the host,
      lockstep passes to m09-turn: m07's save written equal to the reference's files, m08
-     loading it from the pinned copy; and m43-resave, m07's slot saved over, equal. Left on the host: m10-look (a routine that returns
+     loading it from the pinned copy; and m43-resave, m07's slot saved over, equal; and m44-tab, Tab and Shift+Tab through the
+     view's hot spots (the far table call at UW.EXE+1B9C2 to +1CA9B). Left on the host: m10-look (a routine that returns
      past two frames at UW.EXE+470C, MEASURED), m11-walk (eight reads of the INT 09h
      handler's key state at UW.EXE+1DC39 not in `irq-sync.csv`; a new row re-records every
      host reference), m12 and later. The introduction opens on black pages under the
@@ -79,12 +80,9 @@ checks are green for the current inputs.
      translation (DERIVED, the image and the m01-m42 snapshots). The same sweep reads the
      root's data at 5C0Fh, not `tools/indirect_review.py`'s DGROUP 1976h (unchecked);
      the owner's live play (2026-12-05, Amiga image at `aa99c65`, `amiga/run.sh`) found two
-     more, one left. Tab in the 3D view stopped with "dispatch: no translated entry at CS:IP 23e8
-     0e5b": UW.EXE+1CA9B (1BC4:0E5B, a `push bp` entry, translated but in no dispatch row),
-     reached through an indirect transfer no reference run took to it (DERIVED from the
-     load segment 0824h); a reference milestone pressing Tab in the view brings the target
-     into its site's rows (the site from that run's trace; possibly one of the sweep's
-     unrowed table entries above).
+     more, both fixed. The game's other keys (the jump, the flight and look keys, the
+     attacks, F9 and F10, Ctrl+M/F/D, Alt+F7 and Alt+F8) are in no reference run and may
+     reach unrowed targets the same way; a milestone pressing them would show which.
      The display can lag the picture: on the turning bench (68030 production image, three
      presents a run, each right after its conversion) the back bitmap differed from the
      image it was converted from in one present of three, about 610 pixels at x 112–163,
@@ -341,7 +339,7 @@ checks are green for the current inputs.
      68030 model (MEASURED there; a hit not measured, since no window starts a block
      twice). To price first: the conversion's share of the introduction's narration.
 
-- **Iteration speed** (owner, 2026-12-04): the lockstep's time limit in emulated instructions instead of wall-clock seconds (an 1800 s limit fails a passing run under load: m03–m07 on 2026-12-04, MEASURED); `irq.prove` (171 of 233 profiled seconds of `make gen`, MEASURED) is AmigaXDev's, in the shared translator tree with a cache of the proof keyed by its inputs, taken at the migration; `tools/affected.py` becomes a wrapper of AmigaXDev's `x86tr affected record/plan` (the same selection, one copy; installed, 2026-12-04): its `--rest` list from the checks.csv expansion and the run-time annotations, tests/test_affected.py on the wrapper.
+- **Iteration speed** (owner, 2026-12-04): the check registry's `@translator` group takes every `annotations/*.csv`, so a map refresh (one `indirect.csv` target, m44-tab) or an audit row stales about 90 tier-1 checks whose code and corpus did not change (the forms differentials read no indirect targets), a couple of hours to re-stamp (MEASURED 2026-12-07); each check's annotation inputs named instead of the group; the lockstep's time limit in emulated instructions instead of wall-clock seconds (an 1800 s limit fails a passing run under load: m03–m07 on 2026-12-04, MEASURED); `irq.prove` (171 of 233 profiled seconds of `make gen`, MEASURED) is AmigaXDev's, in the shared translator tree with a cache of the proof keyed by its inputs, taken at the migration; `tools/affected.py` becomes a wrapper of AmigaXDev's `x86tr affected record/plan` (the same selection, one copy; installed, 2026-12-04): its `--rest` list from the checks.csv expansion and the run-time annotations, tests/test_affected.py on the wrapper.
 - **A red check** (MEASURED, 2026-11-30): `blocks` (all eight shards: ordinary blocks with
   VGA-window segments stopping at the `rt_ega_*` stubs where the x86 side runs on, the
   UW.EXE+00AF8 and +00E6D cases, and +2101E's `rt_vdrv_return` protocol; the cell walks'

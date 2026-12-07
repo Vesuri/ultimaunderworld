@@ -110,6 +110,7 @@ host-m07-save,2,@hostlock ref/dosbox/runs/host-*-m07-save/trace/* ref/dosbox/run
 host-m08-load,2,@hostlock ref/dosbox/runs/host-*-m08-load/trace/* ref/saves/m07-save/SAVE1/*,,
 host-m09-turn,2,@hostlock ref/dosbox/runs/host-*-m09-turn/trace/* ref/saves/m07-save/SAVE1/*,,
 host-m43-resave,2,@hostlock ref/dosbox/runs/host-*-m43-resave/trace/* ref/dosbox/runs/host-*-m43-resave/c/UW/SAVE1/*,,
+host-m44-tab,2,@hostlock ref/dosbox/runs/host-*-m44-tab/trace/*,,
 sab-host-m01-title,2,@hostlock ref/dosbox/runs/host-*-m01-title/trace/*,,
 sab-host-m05-level1,2,@hostlock ref/dosbox/runs/host-*-m05-level1/trace/*,,
 sab-host-m07-save,2,@hostlock ref/dosbox/runs/host-*-m07-save/trace/* ref/dosbox/runs/host-*-m07-save/c/UW/SAVE1/*,,

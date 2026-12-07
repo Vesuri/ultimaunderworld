@@ -290,7 +290,7 @@ t-sab-compute-contract:
 # recorded once with the poll points of tests/sync-set.csv), one run per milestone, in
 # parallel; the monitor and dead-stack plants at the shortest milestone where each fires.
 HOST_MILESTONES = m01-title m02-menu m03-chargen m04-character m05-level1 m06-options m07-save \
-	m08-load m09-turn m43-resave
+	m08-load m09-turn m43-resave m44-tab
 HOST_PLANTS_m01-title = irq-save,dead-rmw,irq-footprint,irq-sync,irq-bounds,irq-far,present-rect,ems-written,ems-load,ems-wrote,int-short
 HOST_PLANTS_m05-level1 = irq-stale,present-cell,vga-inline,vga-run,view-copy
 HOST_PLANTS_m07-save = write
