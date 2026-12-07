@@ -563,13 +563,12 @@ static void attributes(uint16_t cs, uint16_t ip)
         rt_unsupported("set file attributes", 0x21, cs, ip);
     }
     path_of(lin(G_DS, rt_r.dx), path, sizeof path);
-    int32_t f = plat_open(path, 0);
-    if (f < 0) {
+    struct plat_file_info info;
+    if (plat_file_info(path, &info) < 0) {
         fail(2);
         return;
     }
-    plat_close(f);
-    rt_r.ax = rt_r.cx = 0x0020;  /* reference: archive */
+    rt_r.ax = rt_r.cx = info.attr;  /* reference: files archive, a directory 10h (m43-resave) */
     set_cf(0);
 }
 

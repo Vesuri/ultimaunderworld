@@ -5,7 +5,7 @@ Current state: project setup, the disk inventory (`make inspect`,
 `docs/source-inventory.md`), the port plan (`docs/port-plan.md`) with its step IDs, decisions
 1 and 2 (`docs/design.md`, `docs/feasibility.md`), the pinned reference DOSBox-X, the
 scripted install, AdLib configuration and play copy of the original (`make dos-install`,
-`dos-configure`, `dos-play`; `make test-dos`), reference milestones m00–m36 and m40–m42 from the
+`dos-configure`, `dos-play`; `make test-dos`), reference milestones m00–m36 and m40–m43 from the
 entry to the first level's lower floor (`make dos-reference`, `reference/milestones.csv`,
 their scenes in `reference/scenes.csv`), and the import (S4): Wing Commander 2's translator,
 runtime, host and Amiga layers with an empty scope (`make gen`, `test`, `test-sabotage`,
