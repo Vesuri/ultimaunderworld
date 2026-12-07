@@ -385,6 +385,11 @@ checks are green for the current inputs.
   until a route heals the player at a safe point or keeps it out of the creature's line,
   then they are rebuilt with scene rows. S10's chain needs them.
 
+  The owner's save "Past the locked door" (slot II, written by the Amiga port's live play
+  2026-12-07: past the locked doors near the entrance, a key, food and weapons taken, a
+  goblin killed) is a seed (`owner-past-locked-door`, `manifest/owner-saves.sha256`), and
+  m46-owner-load loads it in the original (MEASURED); later milestones can start from it.
+
   Acceptance: m37–m39 in the reference set, their scenes in `reference/scenes.csv` held
   with the player alive, `make test-map` green over the set with them.
 

@@ -73,6 +73,15 @@ if [ -z "$INSTALLED" ]; then
   # the pinned install (tmp/dos/installed/UW, make dos-install), the runtime's file root
   # (dos.c), writable (MODE_OLDFILE opens read-write).
   rsync -a ../tmp/dos/installed/UW/ "$GAME/" && chmod -R u+w "$GAME"
+  # UW_SAVES: save directories (SAVEn, colon-separated) put in after it, such as a seed
+  # tools/seeds.py has verified against its pins (ref/saves/<name>/SAVEn).
+  if [ -n "${UW_SAVES:-}" ]; then
+    IFS=: read -r -a saves <<< "$UW_SAVES"
+    for save in "${saves[@]}"; do
+      [ -d "$save" ] || { echo "save not found: $save"; exit 1; }
+      rsync -a --delete "$save/" "$GAME/${save##*/}/" && chmod -R u+w "$GAME/${save##*/}" || exit 1
+    done
+  fi
 fi
 # UW_SPEECH=0: the speech device on UW.CFG's second line, as amiga/run.sh sets it.
 if [ -n "${UW_SPEECH:-}" ]; then

@@ -8,7 +8,9 @@ manifest/milestones.sha256 pins it as <milestone>/SAVEn/<file>. When the writing
 passes, tools/reference.py keeps the directory under ref/saves/<milestone>/SAVEn (never
 committed; a differing earlier copy moves to .replaced/). A milestone whose `seed` column
 names the writer, or whose `after` chain has one, starts with the kept saves in place.
-pinned() verifies a kept save against its pins, file for file, before any use.
+pinned() verifies a kept save against its pins, file for file, before any use. A save the owner
+supplies (a seeds.csv row named owner-*, no milestone writes it) is kept the same way and
+pinned in manifest/owner-saves.sha256 (tools/reference.py --owner-pins).
 """
 
 from __future__ import annotations
@@ -58,11 +60,13 @@ def pinned(milestone: str, pins: dict[str, str]) -> list[Path]:
         want = {k[len(prefix):]: v for k, v in pins.items() if k.startswith(prefix)}
         if not want:
             raise SystemExit(f'seed {milestone}/{save}: no pins (list its files in the milestone)')
+        # an owner's save (owner-*, manifest/owner-saves.sha256) has no run that writes it
+        fix = ("put the owner's copy back under ref/saves" if milestone.startswith('owner-')
+               else f'run make dos-run M={milestone}')
         if not path.is_dir():
-            raise SystemExit(f'seed {milestone}/{save} missing: run make dos-run M={milestone}')
+            raise SystemExit(f'seed {milestone}/{save} missing: {fix}')
         if digests(path) != want:
-            raise SystemExit(f'seed {path.relative_to(REPO)} differs from its pins: '
-                             f'run make dos-run M={milestone}')
+            raise SystemExit(f'seed {path.relative_to(REPO)} differs from its pins: {fix}')
         paths.append(path)
     return paths
 

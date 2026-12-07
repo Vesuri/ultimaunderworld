@@ -67,6 +67,10 @@ import seeds
 REPO = Path(__file__).resolve().parent.parent
 TABLE = REPO / 'reference/milestones.csv'
 PINS = REPO / 'manifest/milestones.sha256'
+# Saves the owner supplies as seeds (reference/seeds.csv rows named owner-*, kept under
+# ref/saves/<name>/SAVEn, never committed): pinned here, apart from the milestones' own
+# pins, which a re-record (--print-manifest) regenerates.
+OWNER_PINS = REPO / 'manifest/owner-saves.sha256'
 SITES = {'menu': 'UW.EXE+20a8a'}
 PENDING_MAX = 4
 COUNTS = False       # --counts: pc_run.py --counts for every run
@@ -199,6 +203,7 @@ def main() -> int:
                     help='runs at once (default UW_JOBS, else 6: a third of 18 cores, AGENTS.md)')
     ap.add_argument('--print-manifest', action='store_true')
     ap.add_argument('--pins', type=Path, default=PINS, help='pin manifest (a plant passes a changed copy)')
+    ap.add_argument('--owner-pins', type=Path, default=OWNER_PINS, help='the owner saves\' pins (a plant passes a changed copy)')
     ap.add_argument('--scenes', type=Path, default=scenes.TABLE,
                     help='scene table (a plant passes a changed copy)')
     ap.add_argument('--shots', action='store_true', help='also write each snapshot as PNG')
@@ -224,10 +229,11 @@ def main() -> int:
         ap.error('unknown milestones: ' + ' '.join(unknown))
     base = args.name or ('host-' if HOST else 'ms-') + time.strftime('%Y%m%d-%H%M%S-') + uuid.uuid4().hex[:6]
     pins = {}
-    if args.pins.exists():
-        for line in args.pins.read_text().splitlines():
-            digest, key = line.split(None, 1)
-            pins[key] = digest
+    for path in (args.pins, args.owner_pins):
+        if path.exists():
+            for line in path.read_text().splitlines():
+                digest, key = line.split(None, 1)
+                pins[key] = digest
     expected = dict(pins)  # what a seed must equal: the pins, or this invocation's output
     table = scenes.load(args.scenes)
     results = {}
