@@ -12,6 +12,11 @@ The shared launcher, which FS-UAE to use, booting from directory drives, the gdb
 quirks, the diag-run pattern, screenshots, determinism and the pitfalls are maintained in
 AmigaXDev `docs/reference/headless-fsuae.md`. This page holds what is specific to SWOTL.
 
+The stub reads and drops writes silently: `set var` and `set {int}addr` read back unchanged
+with no error (MEASURED here too, 2026-12-07). Put a run's stimulus or setting in the binary
+(a `-D` define in a build directory of its own, as `tests/test_amiga_smoke.py` and
+`tests/amiga_music.py` do, or a startup argument); `.gdb` fixtures only read.
+
 ## Scripts
 
 | Script | Role |
