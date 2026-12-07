@@ -88,6 +88,18 @@ Music stays enabled through the FM re-hoster in both effect modes.
   flight, 100 fields, one capture per build): about 5.0% with short loops and
   8.5% with the longer loops (+48 KB Chip). This samples audio cost, not a
   fixed-work frame-rate comparison.
+- UW: a key-on restart starts 10 CIA ticks (39 ms) after its edge's IRQ0
+  delivery (`rt_opl_keyon_at`), from that tick's interrupt (SWOTL `b70b2b8`,
+  AmigaXDev `5fb1bb8`): UW's 256 Hz timer is no fraction of the field, so
+  field-start restarts put the 34-tick beat of m02, m05 and m16 on 6 or 7 fields
+  and m20's 38-tick beat on 7 or 8 (the reference OPL traces, MEASURED). The
+  delay: 4 ticks 83 of 200 on their tick, 6 152, 8 169-189, 10 186-196 in four runs (cycle-exact
+  68030, the menu music, MEASURED; at 10, 3,027 of the 6,907 CIA ticks posted
+  and run at a poll point); 11 is UW's shortest note gap on a channel. A
+  new channel, the speech voice, a late restart (the field task runs at a poll
+  point) or one no tick reaches by the third field starts at the vertical blank.
+  `t-unit-test_audio` and `t-sab-audio` (9 plants), `make test-amiga-music`
+  (at least 90% on their tick, the delay-0 control none).
 - Key-on edges: `rt_opl_keyon` (`rt_out8`). Oracle in every host run
   (`check_opl`): AdLib writes per port and value = the reference's
   `ports.csv`; `rt_opl`, `rt_opl_keyon` = a recount of the host's writes;

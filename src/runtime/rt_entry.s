@@ -106,6 +106,7 @@ EMS_BACK	macro			; \1: 0, or 1 when the return went elsewhere
 	xref	rt_opl
 	xref	rt_opl_index
 	xref	rt_opl_keyon
+	xref	rt_opl_keyon_at,rt_irq0_runs
 	xref	rt_music_skip
 	xref	rt_pointer_ds
 	xref	rt_pointer_tracked
@@ -593,6 +594,15 @@ port_in:
 	movem.l	(a7)+,d0-d1/a1
 	rts
 
+; A key-on edge (d7 = B0-B8): its count and the IRQ0 delivery it came in
+; (Audio.cpp starts the note on its tick; SWOTL b70b2b8, AmigaXDev 5fb1bb8).
+opl_keyon:
+	lea	rt_opl_keyon-$b0,a0
+	addq.b	#1,(a0,d7.w)
+	lea	rt_opl_keyon_at-$b0*4,a0
+	move.l	rt_irq0_runs,(a0,d7.w*4)
+	rts
+
 ; OPL byte writes at the Sound Blaster's 228h/229h (UW: SBFM.ADV; and per channel
 ; the key-on edges, B0-B8 bit 5 rising; the timer control register 4 in ports.c)
 ; and the PIC's non-specific EOI here (ports.c); d7 and a0 clobbered.
@@ -632,9 +642,7 @@ rt_out8:
 	btst	#5,(a0,d7.w)
 	bne.s	.opl_store
 	move.b	d6,(a0,d7.w)
-	lea	rt_opl_keyon-$b0,a0
-	addq.b	#1,(a0,d7.w)
-	rts
+	bra	opl_keyon
 .opl_store:
 	move.b	d6,(a0,d7.w)
 	rts

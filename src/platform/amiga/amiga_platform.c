@@ -424,6 +424,9 @@ static void cia_key(void)
 static ULONG cia_tick(void)
 {
     ++amiga_ticks;
+    if (amiga_audio_armed) {
+        amiga_audio_tick();     /* notes on their tick, before this one's handler */
+    }
 #ifndef UW_SYNC
     /* Production has no poll checks (docs/irq-plan.md I8): ticks posted while
      * IRQ0 could not run go first, then this one. */

@@ -100,13 +100,15 @@ for i in $(seq 1 60); do
 done
 
 PREAMBLE="$RUN/connect.gdb"
-printf 'set pagination off\nset confirm off\nset remotetimeout 90\ntarget remote 127.0.0.1:%s\n' \
+# The stub drops memory writes silently (docs/headless-fsuae.md): gdb refuses them
+# instead, so a fixture that writes stops with an error rather than reading back the old value.
+printf 'set pagination off\nset confirm off\nset remotetimeout 90\ntarget remote 127.0.0.1:%s\nset may-write-memory off\n' \
   "$DEBUG_PORT" > "$PREAMBLE"
 
 if [ -n "${2:-}" ]; then
   [ -f "$2" ] || { echo "fixture not found: $2"; fsuae_stop; exit 1; }
   env HOME="$GDBHOME" XDG_CACHE_HOME="$GDBHOME" \
-    "$GDB" -q -l 10 -x "$PREAMBLE" -x "$2" "$ELF"
+    "$GDB" -q -l 10 -x "$PREAMBLE" -x "$2" "$ELF" < /dev/null   # an error ends the run
   STATUS=$?
   fsuae_stop
   exit $STATUS

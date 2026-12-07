@@ -115,20 +115,6 @@ checks are green for the current inputs.
   compass stale until the next marked write (INFERRED): which path draws it, and why it
   marks no block.
 
-- **Music on the driver's timer ticks** (AmigaXDev maintenance, 2026-12-07): `fm_field`
-  takes the key-on edges once per field, so `Audio.cpp` restarts voices at field starts and
-  a beat can land up to 20 ms off its tick. AmigaXDev `5fb1bb8` records each channel's
-  key-on tick (`rt_opl_keyon_at[9]`, `rt_irq0_runs` at the edge; `share/dos-runtime/PORT.md`
-  after FILE_BUFFER_RELEASE): with the guest's IRQ 0 on this port's own CIA timer, restart a
-  voice from the tick N after its key-on's (another port measured N = 5 on an A1200/030),
-  older ticks at the field start as now. Our runtime is the Wing Commander 2 import, not
-  `share/dos-runtime`: `rt_opl_keyon_at` is copied in from `5fb1bb8` (`rt_entry.s`,
-  `ports.c`'s array beside `rt_opl_keyon`, `runtime.h`; an upstream row). Stamp and comparison both count guest handler entries
-  (`rt_irq0_runs`, `rt_irq0_enter`), never CIA interrupts: a posted tick counts when its
-  handler runs, so a restart is late but never early. Measured: restarts on their tick and
-  late, and posted ticks, separately (the donors' late ones came in bursts after held
-  stretches; a larger N did not help); a smoke check bounded at the measured ratio, with a
-  plant restarting at the field.
 - **Donor fixes after the pins** (X-Wing to `37b2b71`, Wing Commander 2 to `873977c`,
   Comanche to `3fdc048`, read 2026-12-02; every commit read is in
   [upstream](upstream.md#the-donors-after-their-pins-read-2026-12-02)). Each was read

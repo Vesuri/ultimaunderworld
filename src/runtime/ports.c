@@ -35,6 +35,9 @@ uint32_t rt_pit_divisor = 0x10000;
 uint8_t rt_opl_index;
 uint8_t rt_opl[256];
 uint8_t rt_opl_keyon[9];
+/* Per channel: rt_irq0_runs at its last key-on edge (Audio.cpp starts the
+ * note on its tick; SWOTL b70b2b8, AmigaXDev 5fb1bb8). */
+__attribute__((aligned(4))) uint32_t rt_opl_keyon_at[9];
 
 /* UW: the OPL2 timers as the status port (228h) shows them, DOSBox-X's (adlib.cpp
  * Chip::Write register 4, Chip::Read): a started timer that is not masked has

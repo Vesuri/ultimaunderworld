@@ -48,6 +48,7 @@ help:
 	@echo 'make amiga          the Amiga image amiga/out/Uw.exe; make smoke boots and quits it'
 	@echo 'make amiga-play     play it in an FS-UAE window (AMIGA_CPU=68040)'
 	@echo 'make test-amiga-speech  the introduction'"'"'s speech on Paula, 68030 preset'
+	@echo 'make test-amiga-music   the menu music'"'"'s notes on their timer ticks, cycle-exact 68030'
 	@echo 'make test-fm        the FM re-hoster against Nuked OPL on the OPL references (make opl-ref)'
 	@echo 'make status         every check (tests/checks.csv): green, red, stale or never'
 	@echo 'make check-run      run what is not green and store it (TIER=, NAMES=, FRESH=1)'
@@ -161,7 +162,7 @@ t-sab-image-proof:
 	$(call RUN,sabotage-image-proof,python3 tests/test_image_proof.py)
 
 # --- The translator, its tests and the builds (Wing Commander 2 bd4f356, docs/upstream.md) ---
-.PHONY: gen gen-check lint test test-sabotage host amiga smoke size test-amiga-speech amiga-play perf-freeze perf-turn t-resume-plants t-sab-resume
+.PHONY: gen gen-check lint test test-sabotage host amiga smoke size test-amiga-speech amiga-play perf-freeze perf-turn t-resume-plants t-sab-resume test-amiga-music
 
 PYTHON ?= python3
 gen:
@@ -183,7 +184,7 @@ UNIT_TESTS = test_align test_align_convergence test_amiga_input test_block_bound
 	test_m68k_assembly test_next_branch test_oracle_boundary test_oracle_exception_writes \
 	test_reglive test_rep_lowering test_rep_replay test_replay_chords test_replay_events \
 	test_replay_run_isolation test_smc_flow test_sync_set test_irq_footprint test_vga_rows \
-	test_irq_ring test_display_palette test_sb_play test_affected
+	test_irq_ring test_display_palette test_sb_play test_audio test_affected
 # The differential corpora: "forms" and "blocks" come from the game's code (S8: UW.EXE and
 # both drivers in scope); "space" and "boundary" are synthetic.
 X86_SHARDS = forms.0/8 forms.1/8 forms.2/8 forms.3/8 forms.4/8 forms.5/8 forms.6/8 forms.7/8 \
@@ -201,7 +202,7 @@ test: gen-check build/host/uw.elf
 
 SAB_TESTS = t-sab-x86 t-sab-m68k t-sab-host-smoke t-sab-smoke t-sab-irq t-sab-vga-rows \
 	t-sab-irq-ring t-sab-amiga-input t-sab-display-queue \
-	t-sab-display-palette t-sab-sb-play t-sab-tex-fill t-sab-table-fill t-sab-shade-pass t-sab-view-copy t-sab-compute-contract \
+	t-sab-display-palette t-sab-sb-play t-sab-audio t-sab-tex-fill t-sab-table-fill t-sab-shade-pass t-sab-view-copy t-sab-compute-contract \
 	t-sab-file-buffer
 # One at a time: the x86 and 68020 plants each run UW_JOBS processes themselves.
 test-sabotage: gen-check build/host/uw.elf
@@ -245,6 +246,8 @@ t-sab-display-palette:
 	$(call RUN,sabotage-display-palette,$(PYTHON) tests/test_display_palette.py --sabotage)
 t-sab-sb-play:
 	$(call RUN,sabotage-sb-play,$(PYTHON) tests/test_sb_play.py --sabotage)
+t-sab-audio:
+	$(call RUN,sabotage-audio,$(PYTHON) tests/test_audio.py --sabotage)
 # The read-ahead for the game's files (src/platform/amiga/file_buffer.c; X-Wing
 # 00183a9) against a memory file with dos.library's semantics.
 t-file-buffer:
@@ -391,6 +394,8 @@ amiga-play: amiga
 # the narration, every DSP block played, its samples in Chip, the speaker on.
 test-amiga-speech: amiga
 	@$(ENV) $(NICE) $(PYTHON) tests/amiga_speech.py
+test-amiga-music: amiga
+	@$(ENV) $(NICE) $(PYTHON) tests/amiga_music.py
 
 # The turning bench (docs/open-work.md, Speed; tools/ab_runs.py turn): freeze the built tree
 # as an arm (ARM=tmp/s13/arms/NAME, a new directory), then run the arms interleaved on the
