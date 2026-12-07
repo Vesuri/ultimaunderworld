@@ -334,8 +334,9 @@ checks are green for the current inputs.
      the rest 3.7 MB. A native of +3A47E's copy reading the store page would remove at
      most about a sixth of them (DERIVED: 1.6-3% of the 68030 time); the whole 9.5% needs
      the copy-free model;
-  2. the changed-block present and c2p (WC2 D19): an owner decision; little for the 3D view,
-     more for panels, menus and still frames.
+  2. the changed-block present and c2p (WC2 D19): approved (owner, 2026-12-07, done correctly:
+     every shown frame equal to the guest's VGA image); little for the 3D view, more for
+     panels, menus and still frames.
   3. The 3D view reaches the c2p through one chunky copy: the game's own view buffer
      (segment 48D9h, row y at SS:[95Eh + 2y], stride 174; both fillers store there through
      ES, the shading pass rewrites it through DS = SS:[95Ah], MEASURED 2026-12-02) to VGA
