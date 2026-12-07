@@ -92,15 +92,8 @@ checks are green for the current inputs.
      state (UW.EXE+2EEB4, Shift+W) and of the INT 09h key state (+1DC39, below); those runs
      join the reference set after the sync rows. Alt+X (key code 278h, +5B3EE) quits to DOS,
      so a milestone needs the program's exit as its completion signal. Keys handled outside
-     the table (the numpad's mouse buttons) are in no run yet.
-     The display can lag the picture: on the turning bench (68030 production image, three
-     presents a run, each right after its conversion) the back bitmap differed from the
-     image it was converted from in one present of three, about 610 pixels at x 112–163,
-     y 131–156 where the compass is, the same colours a frame older, with either c2p kernel
-     (MEASURED 2026-12-06, a diagnostic gdb fixture dumping both; the other presents equal
-     pixel for pixel). Writes there that mark no block (`rt_vga_blocks`) would leave the
-     compass stale until the next marked write (INFERRED): which path draws it, and why it
-     marks no block;
+     the table (the numpad's mouse buttons) are in no run yet. The owner's live play
+     (2026-12-07, the image at `bcd92cc`) pressed every key, P included, with no stop.
   2. the release ([release](release.md), [whdload](whdload.md)): the owner's run of the alpha
      on the A1200; under WHDLoad a runtime stop does not return (MEASURED: the stop of a
      refused `SAVE0`, the program never back in the slave, every task waiting in the core
@@ -111,6 +104,16 @@ checks are green for the current inputs.
 
   Acceptance: the alpha installed from the owner's floppies plays from the entry into the
   first level on the owner's A1200, started directly and with WHDLoad.
+
+- **The compass a frame late** (postponed by the owner 2026-12-07: not noticed in play).
+  The display can lag the picture: on the turning bench (68030 production image, three
+  presents a run, each right after its conversion) the back bitmap differed from the
+  image it was converted from in one present of three, about 610 pixels at x 112–163,
+  y 131–156 where the compass is, the same colours a frame older, with either c2p kernel
+  (MEASURED 2026-12-06, a diagnostic gdb fixture dumping both; the other presents equal
+  pixel for pixel). Writes there that mark no block (`rt_vga_blocks`) would leave the
+  compass stale until the next marked write (INFERRED): which path draws it, and why it
+  marks no block.
 
 - **Music on the driver's timer ticks** (AmigaXDev maintenance, 2026-12-07): `fm_field`
   takes the key-on edges once per field, so `Audio.cpp` restarts voices at field starts and
