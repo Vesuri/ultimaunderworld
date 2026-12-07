@@ -25,7 +25,8 @@ checks are green for the current inputs.
      where a fix needs proof: save-game writes, EMS, INT 33h and the keyboard. On the host,
      lockstep passes to m09-turn: m07's save written equal to the reference's files, m08
      loading it from the pinned copy; and m43-resave, m07's slot saved over, equal; and m44-tab, Tab and Shift+Tab through the
-     view's hot spots (the far table call at UW.EXE+1B9C2 to +1CA9B). Left on the host: m10-look (a routine that returns
+     view's hot spots (the far table call at UW.EXE+1B9C2 to +1CA9B); and m45-bash, P three
+     times (the call to the attack handler +23464). Left on the host: m10-look (a routine that returns
      past two frames at UW.EXE+470C, MEASURED), m11-walk (eight reads of the INT 09h
      handler's key state at UW.EXE+1DC39 not in `irq-sync.csv`; a new row re-records every
      host reference), m12 and later. The introduction opens on black pages under the
@@ -80,9 +81,18 @@ checks are green for the current inputs.
      translation (DERIVED, the image and the m01-m42 snapshots). The same sweep reads the
      root's data at 5C0Fh, not `tools/indirect_review.py`'s DGROUP 1976h (unchecked);
      the owner's live play (2026-12-05, Amiga image at `aa99c65`, `amiga/run.sh`) found two
-     more, both fixed. The game's other keys (the jump, the flight and look keys, the
-     attacks, F9 and F10, Ctrl+M/F/D, Alt+F7 and Alt+F8) are in no reference run and may
-     reach unrowed targets the same way; a milestone pressing them would show which.
+     more, both fixed; P (bash) stopped the same way at 2A46:1244 (UW.EXE+23464), fixed too.
+     The call at UW.EXE+1B9C2 dispatches the game's key-binding table (DS:[22E0h]: 59 records
+     of id, key code, mode mask, argument and far handler; 17 handlers; read from the
+     reference's RAM, MEASURED): every handler of it has a dispatch row now, so no key of the
+     table stops on a missing entry (DERIVED from the generated rows). Their bodies are run
+     only by the keys the reference set presses: a run of the others (Shift+W, F1, F7–F10,
+     Ctrl+D, Alt+F4, Alt+F7, Alt+F8, Esc in a conversation) reached their handlers and 4,256
+     new instruction starts, and host lockstep stopped on unsynced reads of the handler's
+     state (UW.EXE+2EEB4, Shift+W) and of the INT 09h key state (+1DC39, below); those runs
+     join the reference set after the sync rows. Alt+X (key code 278h, +5B3EE) quits to DOS,
+     so a milestone needs the program's exit as its completion signal. Keys handled outside
+     the table (the numpad's mouse buttons) are in no run yet.
      The display can lag the picture: on the turning bench (68030 production image, three
      presents a run, each right after its conversion) the back bitmap differed from the
      image it was converted from in one present of three, about 610 pixels at x 112–163,
@@ -102,6 +112,20 @@ checks are green for the current inputs.
   Acceptance: the alpha installed from the owner's floppies plays from the entry into the
   first level on the owner's A1200, started directly and with WHDLoad.
 
+- **Music on the driver's timer ticks** (AmigaXDev maintenance, 2026-12-07): `fm_field`
+  takes the key-on edges once per field, so `Audio.cpp` restarts voices at field starts and
+  a beat can land up to 20 ms off its tick. AmigaXDev `5fb1bb8` records each channel's
+  key-on tick (`rt_opl_keyon_at[9]`, `rt_irq0_runs` at the edge; `share/dos-runtime/PORT.md`
+  after FILE_BUFFER_RELEASE): with the guest's IRQ 0 on this port's own CIA timer, restart a
+  voice from the tick N after its key-on's (another port measured N = 5 on an A1200/030),
+  older ticks at the field start as now. Our runtime is the Wing Commander 2 import, not
+  `share/dos-runtime`: `rt_opl_keyon_at` is copied in from `5fb1bb8` (`rt_entry.s`,
+  `ports.c`'s array beside `rt_opl_keyon`, `runtime.h`; an upstream row). Stamp and comparison both count guest handler entries
+  (`rt_irq0_runs`, `rt_irq0_enter`), never CIA interrupts: a posted tick counts when its
+  handler runs, so a restart is late but never early. Measured: restarts on their tick and
+  late, and posted ticks, separately (the donors' late ones came in bursts after held
+  stretches; a larger N did not help); a smoke check bounded at the measured ratio, with a
+  plant restarting at the field.
 - **Donor fixes after the pins** (X-Wing to `37b2b71`, Wing Commander 2 to `873977c`,
   Comanche to `3fdc048`, read 2026-12-02; every commit read is in
   [upstream](upstream.md#the-donors-after-their-pins-read-2026-12-02)). Each was read

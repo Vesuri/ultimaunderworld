@@ -51,7 +51,7 @@ GENERATED_ONLY = ("translator/", "tests/audit.csv", "annotations/")
 RUN_TIME_ANNOTATIONS = ("flags.csv", "undefined-flags.csv", "dead-inputs.csv", "vga-sites.csv",
                         "hle.csv", "self-modifying.csv")
 MILESTONES = ("m01-title", "m02-menu", "m03-chargen", "m04-character", "m05-level1",
-              "m06-options", "m07-save", "m08-load", "m09-turn", "m43-resave", "m44-tab")   # Makefile HOST_MILESTONES
+              "m06-options", "m07-save", "m08-load", "m09-turn", "m43-resave", "m44-tab", "m45-bash")   # Makefile HOST_MILESTONES
 
 
 def bodies(gen: Path | None = None) -> dict[str, str]:
