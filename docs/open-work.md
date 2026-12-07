@@ -269,6 +269,22 @@ checks are green for the current inputs.
   a window 6% (MEASURED: the parent 195–200 frames against 181–185 there, every frame
   with a key-on in both).
 
+  The owner's scene (2026-12-07, m46-owner-load's save, `UW_SAVES`, `fWEAPONS.DAT` then `d`
+  held; `amiga/perf_turn.gdb`'s R_0145D count, two 500-field windows): 169 and 170 3D frames
+  on the cycle-exact `a1200-030`, about 17 a second, against 74 and 71 on `a1200-060`
+  (MEASURED). The owner's "about 4 a second" came from `a1200-060`, whose non-cycle-exact
+  core charges a flat cost per instruction (AmigaXDev headless-fsuae.md: no speed figures
+  from it); real hardware is unmeasured. Its PC profile (`amiga/pc_profile.sh owner-turn`,
+  6,152 samples, MEASURED): generated code 39.7% over 143 routines (the top 20 two-thirds
+  of it; UW.EXE+06A59 4.2%, +1FCA5 1.9%, +0CF99 1.8%), the shading pass 11.5% (`sp_rec`
+  6.3%, most of it the per-record setup: the five-register save, the record's words, the
+  range checks; the plain run's loop about 0.5%; `sp_grad` 5.1%), the fillers about 12%
+  (`tf_go1` 4.9%, a third of it on its span loop's texel read and byte store; `tl_go1`
+  3.7%), the c2p 10.2%, the port reads about 7.7% (3DAh, the DSP status), the EMS copies
+  about 6.2%. `tools/profile_report.py` groups a routine only at a direct generated call's
+  target (`calls 0` rows): code reached by a far, stub or indirect call joins the routine
+  before it, so a row may hold several; to fix before a translated routine is priced.
+
   The plan, biggest win first. Each step is measured on the cycle-exact 68030 against its
   parent (the turning bench, `make perf-turn`, [perf method](perf-method.md): 3D frames in
   two 500-field turning windows, interleaved pairs, ranges disjoint) with its own oracle
@@ -280,6 +296,17 @@ checks are green for the current inputs.
      the same columns), FM 0.7% (`fm_field`), the speech conversion only while speech plays
      (cutscenes): at X-Wing's 0.73 us a byte, 0.8–1.6% of that time at 11–22 kHz, 60% of
      it saved by long-at-a-time conversion (DERIVED; no reference holds a sound trace).
+  4. The natives tightened (owner, 2026-12-07, first): the shading pass's per-record setup
+     and its pixel loops, which still carry the x86's register pairs and index sums (BH/BL,
+     `not.w` into reversed guest memory: a transliteration by the native rule), as native 68k
+     (working values at full width, pixels a long at a time where the run allows); then the
+     fillers' setup and span loops the same way; `test_shade_pass`, `test_tex_fill`,
+     `test_table_fill` and their plants the oracle.
+  5. Copy-free EMS (donor item 1 below; owner order 2026-12-07, second).
+  6. The changed-block present (donor item 2 below; approved 2026-12-07, third).
+  7. Natives of the three hottest translated routines (owner, 2026-12-07, authorized; held
+     until 4–6, being under 8% of the owner's scene together): named from a profile with
+     the routine grouping fixed.
 
   From the donors' newer work ([upstream](upstream.md#the-donors-after-their-pins-read-2026-12-01)),
   each priced on UW's own profile before it is taken:
