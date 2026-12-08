@@ -1,20 +1,22 @@
 #!/usr/bin/env python3
-"""tools/affected.py's selection, on synthetic generated text, baselines and executed sets
-in a scratch directory (make t-unit-test_affected).
+"""tools/affected.py's selection (x86affected under UW's milestones and inputs), on synthetic
+generated text, records and executed sets in a scratch directory (make t-unit-test_affected).
 
-  1. control: nothing changed since every baseline: every milestone is skipped;
+  1. control: nothing changed since every record: every milestone is skipped;
   2. plant: one label's text changed, executed by one milestone's reference only: that
      milestone runs, the others are skipped, and the label gets the block differential;
   3. plant: a changed auxiliary label (same offset, R_xxxxx_suffix) counts as its label;
-  4. control: a changed label no reference executed selects no milestone and is listed
-     as unexecuted;
-  5. plant: a change outside the labels (the rest) runs the milestone whatever ran; with a
-     changed label too, that label still gets the block differential;
-  6. plant: a milestone without a baseline runs;
-  7. the label split reads the real build/gen when present: every module has labels.
+  4. control: a changed label no reference executed selects no milestone and no block;
+  5. plant: a change in the rest runs the milestone whatever ran; with a changed label
+     too, that label still gets the block differential;
+  6. plant: a change outside the labels (the support file) runs every milestone;
+  7. plant: a milestone without a record runs;
+  8. the rest of a real host check: its runtime and run-time annotations, no translator
+     source; the label split of the real build/gen when present: every module has labels.
 """
 from __future__ import annotations
 
+import os
 import sys
 import tempfile
 from pathlib import Path
@@ -35,76 +37,98 @@ TEXT = """; uw-gen 3 (ir, 68020)
 {tag}_00012:\t; 0000:0012 ret
 \trts
 """
+SUPPORT = "; uw-gen 3 (ir, 68020)\n; module support\n; inputs 00\n; body 00\nrt_x:\n\trts\n"
+TAG = {"R": "UW.EXE", "SB": "SBFM.ADV", "SD": "SBDIG.ADV"}
 FAILS = []
 
 
-def check(what, ok):
+def check(what, ok, p=None):
     print(("ok    " if ok else "FAIL  ") + what)
     if not ok:
         FAILS.append(what)
+        if p:
+            print(p["report"])
 
 
 def main() -> int:
     with tempfile.TemporaryDirectory() as d:
         d = Path(d)
-        gen, store = d / "gen", d / "store"
+        gen, store = d / "gen", d / "checks/affected"
         gen.mkdir()
-        for tag, mod in A.TAG.items():
+        for tag, mod in TAG.items():
             (gen / f"{mod}.s").write_text(TEXT.format(mod=mod, tag=tag))
-        rest = {"src/runtime/a.c": "1"}
+        (gen / "support.s").write_text(SUPPORT)
+        rest = d / "a.c"
+        rest.write_text("1\n")
         # m01 executed UW.EXE+00010 only; m02 executed UW.EXE+00011 and +00012
-        ex = {"m01": {"UW.EXE": bytes([0] * 0x10 + [1, 0, 0])},
-              "m02": {"UW.EXE": bytes([0] * 0x10 + [0, 1, 1])}}
-        corpus = {"UW.EXE": {0x10, 0x11, 0x12}}
+        traces = {}
+        for m, bits in (("m01", [1, 0, 0]), ("m02", [0, 1, 1])):
+            t = d / f"trace-{m}"
+            t.mkdir()
+            (t / "executed-UW.EXE.bin").write_bytes(bytes([0] * 0x10 + bits))
+            traces[m] = t
+        os.environ["AMIGA_LEDGER_DIR"] = str(store.parent)
         A.GEN, A.STORE, A.MILESTONES = gen, store, ("m01", "m02")
-        A.rest_digests = lambda m: dict(rest)
-        A.host_trace = lambda m: m
-        A.executed_in = lambda t: ex[t]
-        A.M.executed = lambda runs: corpus
-        A.M.runs = lambda: []
+        A.rest_files = lambda m: [str(rest)]
+        A.host_trace = lambda m: traces[m]
+        A.corpus_traces = lambda: list(traces.values())
         for m in A.MILESTONES:
             A.record(m)
         p = A.plan()
-        check("control: unchanged, all skipped", p["skip"] == ["m01", "m02"] and not p["run"])
+        check("control: unchanged, all skipped", p["skip"] == ["m01", "m02"] and not p["run"], p)
 
         uw = gen / "UW.EXE.s"
         base = uw.read_text()
         uw.write_text(base.replace("\tsubq.w #2,d4", "\tsubq.w #4,d4"))
         p = A.plan()
         check("plant: changed label runs its milestone only",
-              list(p["run"]) == ["m02"] and p["skip"] == ["m01"] and p["blocks"] == ["UW.EXE+00011"])
+              list(p["run"]) == ["m02"] and p["skip"] == ["m01"] and p["blocks"] == ["UW.EXE+00011"], p)
 
         uw.write_text(base.replace("\tnop", "\tnop\n\tnop"))
         p = A.plan()
         check("plant: auxiliary label counts as its label",
-              list(p["run"]) == ["m02"] and p["changed"] == ["UW.EXE+00011"])
+              list(p["run"]) == ["m02"] and p["blocks"] == ["UW.EXE+00011"], p)
 
-        uw.write_text(base + "R_00020:\t; 0000:0020 nop\n\tnop\n")
+        # (mid-file: x86affected gives a file's trailing newline to its last label, so a
+        # label appended at the end changes the one before it too, a conservative run)
+        uw.write_text(base.replace("R_00011:", "R_00020:\t; 0000:0020 nop\n\tnop\nR_00011:"))
         p = A.plan()
         check("control: unexecuted label selects nothing",
-              not p["run"] and p["unexecuted"] == ["UW.EXE+00020"] and not p["blocks"])
+              not p["run"] and not p["blocks"] and "1 changed but executed by none" in p["report"], p)
 
         uw.write_text(base)
-        rest["src/runtime/a.c"] = "2"
+        rest.write_text("2\n")
         p = A.plan()
-        check("plant: changed rest runs every milestone", list(p["run"]) == ["m01", "m02"])
+        check("plant: changed rest runs every milestone", list(p["run"]) == ["m01", "m02"], p)
         uw.write_text(base.replace("\tsubq.w #2,d4", "\tsubq.w #4,d4"))
         p = A.plan()
         check("plant: changed label and rest: every milestone, and the label's blocks",
-              list(p["run"]) == ["m01", "m02"] and p["blocks"] == ["UW.EXE+00011"])
+              list(p["run"]) == ["m01", "m02"] and p["blocks"] == ["UW.EXE+00011"], p)
         uw.write_text(base)
-        rest["src/runtime/a.c"] = "1"
+        rest.write_text("1\n")
 
-        (store / "host-m01.json").unlink()
+        (gen / "support.s").write_text(SUPPORT.replace("\trts", "\tnop\n\trts"))
         p = A.plan()
-        check("plant: no baseline runs", p["run"] == {"m01": "no baseline"} and p["skip"] == ["m02"])
+        check("plant: a change outside the labels runs every milestone",
+              list(p["run"]) == ["m01", "m02"] and "contract" in p["run"]["m01"], p)
+        (gen / "support.s").write_text(SUPPORT)
 
-    real = Path(__file__).resolve().parent.parent / "build/gen"
+        (store / "host-m01.json.gz").unlink()
+        p = A.plan()
+        check("plant: no record runs", list(p["run"]) == ["m01"] and "no record" in p["run"]["m01"]
+              and p["skip"] == ["m02"], p)
+
+    import importlib
+    importlib.reload(A)
+    files = A.rest_files("m01-title")
+    check("real rest: the runtime and the run-time annotations, no translator source",
+          "tests/host_run.py" in files and "annotations/hle.csv" in files
+          and not any(f.startswith("translator/") for f in files))
+    real = A.REPO / "build/gen"
     if (real / "UW.EXE.s").exists():
-        A.GEN = real
-        b = A.bodies(real)
+        snap = A.X.snapshot(real)
         check("real build/gen: labels in every module",
-              all(any(k.startswith(m + "+") for k in b) for m in A.TAG.values()))
+              all(len(snap["modules"].get(m, {})) > 1 for m in TAG.values()))
     print(f"{len(FAILS)} failures")
     return 1 if FAILS else 0
 
