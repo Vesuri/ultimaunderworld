@@ -321,7 +321,13 @@ checks are green for the current inputs.
      the AND and the NOT). Left in both: the per-line edge steps through the frame (six
      loads and six adds to memory) and the three divides, the original's.
   5. Copy-free EMS (donor item 1 below; owner order 2026-12-07, second).
-  6. The changed-block present (donor item 2 below; approved 2026-12-07, third).
+  6. The changed-block present (donor item 2 below; approved 2026-12-07, third) is already
+     the present's form: the c2p converts only the 32-pixel groups written since the last
+     present (`rt_vga_rows`) and the pointer's box. In host m09-turn (MEASURED 2026-12-08,
+     507 presents) the first 19 convert the whole page (the opening flips), and every later
+     one the 3D view's groups (x 32-224, y 19-131, 21,504 pixels), with the strip below it
+     (x 96-192, y 131-157) in 95: no present converts more. What is left is the groups'
+     rounding at the view's sides, under 1% of the frame (DERIVED), so nothing is built.
   7. Natives of the three hottest translated routines (owner, 2026-12-07, authorized; held
      until 4–6, being under 8% of the owner's scene together): UW.EXE+06A59 4.2%, +1FCA5
      1.9%, +0CF99 1.8% on the owner's scene, grouped at every routine entry (MEASURED).
@@ -365,9 +371,7 @@ checks are green for the current inputs.
      the rest 3.7 MB. A native of +3A47E's copy reading the store page would remove at
      most about a sixth of them (DERIVED: 1.6-3% of the 68030 time); the whole 9.5% needs
      the copy-free model;
-  2. the changed-block present and c2p (WC2 D19): approved (owner, 2026-12-07, done correctly:
-     every shown frame equal to the guest's VGA image); little for the 3D view, more for
-     panels, menus and still frames.
+  2. the changed-block present and c2p (WC2 D19): UW's present already has it (item 6 above).
   3. The 3D view reaches the c2p through one chunky copy: the game's own view buffer
      (segment 48D9h, row y at SS:[95Eh + 2y], stride 174; both fillers store there through
      ES, the shading pass rewrites it through DS = SS:[95Ah], MEASURED 2026-12-02) to VGA
