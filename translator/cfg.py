@@ -1,37 +1,37 @@
-# Copied from Wing Commander 2 translator/cfg.py at bd4f356 (manifest/references.tsv).
 """Recursive descent over a scope of modules with the translator's own decoder.
 
-Secret Weapons of Luftwaffe's descent, adapted to VROOMM overlays and drivers
-(docs/vroomm.md, docs/drivers.md) with the unit and resolution rules of tools/sweep.py
-(docs/upstream.md). `build()` covers image.SCOPE (68020 generation) unless given another
+A recursive descent over stub-managed overlays and loaded drivers, with one unit per
+module. `build()` covers image.SCOPE (68020 generation) unless given another
 scope; the decoder and IR checks use image.X86_SCOPE.
 
-Code ranges (tools/uw_model.py `code_ranges`): the root (UW.EXE+0..ROOT_CODE_END 3AC47h),
-each of the 53 overlays (its code at its image offsets, relocated at load segment 0) and the
+Code ranges (the model's `code_ranges`): the root (its offsets 0..ROOT_CODE_END),
+each overlay (its code at its image offsets, relocated at load segment 0) and the
 loaded entry of each driver. A root instruction runs with the highest root code
 segment at or below it; an overlay with the paragraph of its image offset (its run-time
-buffer segment is dynamic, port-plan P4.2), so IP 0 is its first byte; a driver with
+buffer segment is dynamic), so IP 0 is its first byte; a driver with
 CS 0 and IP 0 at its entry's first byte.
 
 Seeds (all from annotations/ and the images, no traces): the MZ entry, every stub entry
 (the overlay's entry k), `entries.csv` (the sweep's start-up table, far pointers, the
 functions after a RETF, the driver entry tables, the interrupt handlers), `runtime.csv`,
 and the switch and traced targets of `indirect.csv`. Follows fall-through and direct
-near and far transfers; stops at returns and indirect jumps, and after a near call to a
-routine of `noreturn.csv`. A far target in a stub segment at an entry (20h + 5k) is the
+near and far transfers; stops at returns and indirect jumps, after a near call to a
+routine of `noreturn.csv`, and after an indirect near call whose `indirect.csv` targets
+(switch and traced, `(isr)` aside) are all `noreturn.csv` routines (a site without
+targets, or with any other, falls through). A far target in a stub segment at an entry (20h + 5k) is the
 overlay's entry k (`stub_calls` keeps the stub cell it goes through, emit.py); in a root code segment, the root; anything else (no literal far
 transfer in a driver; `jmp far FFFF:0000` in the root) is not followed. A start is
 reached with one CS; a seed without one takes the CS its runtime.csv row names, else
-its unit's (Unit.segment). Self-modified regions (UW, S8; image.guard_forms and
+its unit's (Unit.segment). Self-modified regions (image.guard_forms and
 walk_forms):
 - a region the image holds one form of (its longest form fills it) is decoded as code
   behind an entry guard (`Unit.guards`, emit.py): flow may enter it only at its first
   byte; each other form's successors are followed, and a template form's
   (`@OFFSET+LEN`) code is decoded where the original holds it (position-independent:
   no near transfer leaves it, no call);
-- any other region is a cell walk (D16), never decoded: flow into it is recorded as
+- any other region is a cell walk (smc.py), never decoded: flow into it is recorded as
   an entry of the region (`smc_entries`).
-Two-form cells (UW, S8; tools/sweep.py `hidden_end`): AIL's hidden IRET (the `CF` byte of
+Two-form cells: the Miles sound library's hidden IRET (the `CF` byte of
 `80 CF 00 0E E8 FA FF`, reached by the call after it) and a start inside the immediate
 of `test al/ax,imm` that ends where the TEST ends are starts inside another instruction
 (`Unit.hidden`). Overlaps, flow outside its code range, undecodable bytes, two CS values
@@ -43,7 +43,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from . import image
+from . import image, port
 from .decode import DecodeError, Far, Insn, Rel, decode
 
 M = image.M
@@ -64,7 +64,7 @@ class Unit:
     root_segs: list[int]
     insns: dict[int, Insn] = field(default_factory=dict)
     cs: dict[int, int] = field(default_factory=dict)          # offset -> CS link paragraph
-    manager_calls: dict[int, str] = field(default_factory=dict)  # SWOTL's PLINK calls; UW has none
+    manager_calls: dict[int, str] = field(default_factory=dict)  # a PLINK-style manager's calls
     smc_entries: dict[int, str] = field(default_factory=dict)  # region entry -> reason
     far_targets: dict[int, tuple[str, int]] = field(default_factory=dict)  # site -> (module, offset)
     stub_calls: dict[int, tuple[int, int]] = field(default_factory=dict)  # site -> (stub, entry k)
@@ -99,7 +99,7 @@ class Unit:
 
 def stub_entries() -> list[tuple[str, int, str, int]]:
     return [(M.ROOT, o.code + e, f"stub {o.stub >> 4:04X} entry {k}", o.code >> 4)
-            for o in M.overlays() for k, e in enumerate(o.entries)]
+            for o in image.overlays() for k, e in enumerate(o.entries)]
 
 
 def seeds(mods: dict[str, M.Module], scope=None) -> list[tuple[str, int, str]]:
@@ -121,12 +121,26 @@ def seeds(mods: dict[str, M.Module], scope=None) -> list[tuple[str, int, str]]:
     return [s for s in out if s[0] in scope]
 
 
+def noreturn_calls(noreturn: set) -> set[tuple[str, int]]:
+    """indirect.csv sites whose targets (switch and traced, `(isr)` aside) are all
+    noreturn.csv routines: an indirect call there does not return."""
+    out = set()
+    for r in image.rows("indirect.csv"):
+        targets = [t for col in ("switch_targets", "traced_targets") for t in r[col].split()
+                   if t != "(isr)"]
+        if targets and all((t.split("+")[0], int(t.split("+")[1], 16)) in noreturn for t in targets):
+            out.add((r["module"], int(r["offset"], 16)))
+    return out
+
+
 class _Descent:
     def __init__(self, mods, scope):
         self.mods = mods
-        ovls = M.overlays()
-        ranges = M.code_ranges(ovls=ovls)
-        segs = M.root_code_segs(M.image_file())
+        ovls = image.overlays()
+        ranges = image.code_ranges(ovls)
+        segs = image.root_code_segs()
+        self.root_end = image.root_code_end(ranges)
+        self.stub_lo, self.stub_hi = image.stubs()
         self.units = {n: Unit(n, mods[n], [r for r in ranges if r.module == n], segs) for n in scope}
         self.stubs = {o.stub >> 4: o for o in ovls}
         self.root_segs = set(segs)
@@ -136,6 +150,7 @@ class _Descent:
         for (mod, lo, hi), forms in self.guards.items():
             self.units[mod].guards[lo] = (hi, forms)
         self.noreturn = {(r["module"], int(r["offset"], 16)) for r in image.rows("noreturn.csv")}
+        self.noreturn_calls = noreturn_calls(self.noreturn)
         # runtime.csv rows name their CS (seg_ip): a routine below a later root code
         # segment (a near target from it) runs with that segment's CS
         self.known_cs: dict[tuple[str, int], int] = {}
@@ -154,7 +169,7 @@ class _Descent:
         self.inside: dict[tuple[str, int], str] = {}   # flow into a guarded region past its first byte
 
     def seed(self, mod, off, why, cs=None):
-        if mod == M.ROOT and M.STUBS[0] <= off < M.STUBS[1]:
+        if mod == M.ROOT and self.stub_lo <= off < self.stub_hi:
             # a traced transfer to a stub entry runs the overlay's entry (its far jump)
             o = self.stubs[max(k for k in self.stubs if k * 16 <= off)]
             k, rem = divmod(off - o.stub - 0x20, 5)
@@ -181,7 +196,7 @@ class _Descent:
                 raise CfgError(f"{mod}+{at:05X}: far target {f} in stub {f.seg:04X} is no entry")
             target, cs = (M.ROOT, o.code + o.entries[k]), o.code >> 4
             self.units[mod].stub_calls[at] = (o.stub, k)
-        elif f.seg in self.root_segs and f.seg * 16 + f.off < M.ROOT_CODE_END:
+        elif f.seg in self.root_segs and f.seg * 16 + f.off < self.root_end:
             target, cs = (M.ROOT, f.seg * 16 + f.off), f.seg
         else:
             return
@@ -201,10 +216,32 @@ class _Descent:
         u = self.units[mod]
         u.smc_entries.setdefault(off, why)
         lo, hi = self.region(mod, off)
+        if port.variant("smc_form_switch"):
+            self.switch_entry(mod, off, lo, hi, cs)
+            return
         for form in self.forms.get((mod, lo, hi), ()):
             n = decode(image.form_bytes(form, u.module.data), 0)
             if n.op in TRANSFERS and n.op not in ("ret", "retf"):
                 raise CfgError(f"{mod}+{lo:05X}: walk cell {form} transfers ({n})")
+
+    def switch_entry(self, mod, off, lo, hi, cs):
+        """smc_form_switch: flow into a form region at its first byte follows every
+        whole-instruction form's successors (emit.py smc_switch_text); `ww` forms are
+        the cell walk's."""
+        u = self.units[mod]
+        if off != lo:
+            return
+        for form in self.forms.get((mod, lo, hi), ()):
+            if "ww" in form:
+                continue
+            seg = u.segment(off) if cs is None else cs
+            n = decode(bytes.fromhex(form), u.module.to_link(off) - seg * 16)
+            if lo + n.size != hi + 1:
+                raise CfgError(f"{mod}+{off:05X}: form {form} does not fill its region")
+            if n.op not in ("ret", "retf", "iret", "hlt", "jmp"):
+                self.seed(mod, lo + n.size, f"after form {form} at {mod}+{off:05X}", seg)
+            if n.operands and isinstance(n.operands[0], Rel):
+                self.seed(mod, u.off_of(seg, n.operands[0].target), f"form {form} at {mod}+{off:05X}", seg)
 
     def guard_forms(self, mod, lo, seg):
         """A guarded region entered at its first byte: every form other than the image's
@@ -258,12 +295,12 @@ class _Descent:
                 off += i.size
 
     def check_code_stores(self):
-        """UW (S8): a store to a fixed CS offset (no base or index) whose bytes meet a
+        """A store to a fixed CS offset (no base or index) whose bytes meet a
         decoded instruction must fall in a listed self-modified region
         (self-modifying.csv, any kind): otherwise the translation of that instruction
         would silently keep the image's bytes. Stores through registers (the manager,
-        the generators, the slot's copy) are the reference's to show (code_writes.py,
-        gate 2)."""
+        the generators, the slot's copy) are the reference's to show (the
+        reference's code-write trace)."""
         from .lower import mem_dests
         listed = {}
         for r in image.rows("self-modifying.csv"):
@@ -358,7 +395,7 @@ class _Descent:
             if n.op in ("callf", "jmpf") and isinstance(n.operands[0], Far):
                 self.far(mod, off, n.operands[0])
                 if n.op == "jmpf" or u.far_targets.get(off) in self.noreturn:
-                    return  # UW: `call far __terminate` (UW.EXE+1289B) does not return
+                    return  # a far call of a noreturn.csv routine (`__terminate`)
             elif n.operands and isinstance(n.operands[0], Rel):
                 t = u.off_of(seg, n.operands[0].target)
                 if not r.has(t):
@@ -368,6 +405,8 @@ class _Descent:
                     return
             elif n.op in ("jmp", "jmpf"):
                 return
+            elif n.op == "call" and (mod, off) in self.noreturn_calls:
+                return  # an indirect near call of noreturn.csv routines only
             off += n.size
 
 

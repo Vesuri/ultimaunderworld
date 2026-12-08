@@ -1,67 +1,61 @@
 #!/usr/bin/env python3
-"""The tiered check runner (port plan rule 6; make status, make check-run, make check-audit).
+"""The tiered check runner (port plan rule 6; make status, make check-run, make check-audit)
+over AmigaXDev's result ledger (amigaxdev.ledger).
 
 Every check is a row of tests/checks.csv: its name (the Makefile target t-NAME, or the
 row's `command`), its tier, its declared inputs and `serial` (run alone, after the
-others). A run stores the result under the SHA-256 of those inputs in
-tmp/checks/NAME.json. A check is then
+others). Each runs as `ledger run NAME --input FILE... --watch W... -- bash -c COMMAND`
+with its own ledger directory (tmp/checks/ledger/NAME: its record and digest cache, so
+parallel runs share no file) and its log in tmp/checks/NAME.log. A check is then
 
-  green   stored as passing for the current inputs,
-  red     stored as failing for the current inputs,
-  stale   stored for other inputs (a declared input changed since),
-  never   not run since the store was made.
+  green   recorded as passing for the current inputs (the ledger's key),
+  stale   recorded for other inputs (a declared input changed since), or its key cannot
+          be computed (build/gen not current),
+  never   no passing record (a failure records nothing).
 
-  checks.py status [--tier N]             every check with its state and input hash
+  checks.py status [--tier N]             every check with its state and key
   checks.py run [--tier N] [--fresh] [NAME ...]
                                           run what is not green (--fresh: everything named),
-                                          UW_JOBS at a time, and store each result
-  checks.py audit [--sample K] [--seed S] re-run K stamped green checks from scratch; any
-                                          that is not green again fails the audit (a missing
+                                          UW_JOBS at a time
+  checks.py audit [--sample K] [--seed S] re-run K green checks from scratch; any that
+                                          does not pass again fails the audit (a missing
                                           input declaration: the control of rule 6)
 
-Inputs are space-separated globs relative to the repository (`**` recurses), `~/...` paths
+Inputs are space-separated globs relative to the repository (`**` recurses), directories
+(every file under one, and its listing, for a check that lists it), `~/...` paths
 outside it (tool binaries), and @group names from tests/check-groups.csv. A glob that
 matches nothing is an error, so a declaration cannot silently go empty. Tier 0 is the
 per-edit set, tier 1 the per-commit set; tier 2 is `run --fresh` of everything plus an
 audit.
 
-Every run logs what its Python processes open under WATCH (tools/check_reads, a
-sitecustomize put first on PYTHONPATH; NAME.reads beside the stamp), and the run fails red on
-
-  an annotation it read but does not declare (annotations/X.csv, and tests/audit.csv), and
-  generated code or a build of it (GENERATED: opened, or named to a subprocess) read by a
-  check that declares neither that file nor every annotation: the generator reads them
-  all, so its output stands for all of them (tools/affected.py and the stamp audit cover
-  the rest). A declared build/gen file is digested with whether build/gen is current
-  (gen_fresh: every module header's inputs digest is the generator's for the current
-  inputs), so a stale build/gen never shows a check green.
-
-So a check names the annotations it reads instead of the whole directory, and an annotation
-edit stales only the checks that read it.
+Every run keeps the ledger's read log over WATCH (the annotations, tests/audit.csv and
+build/gen): a run whose Python processes read a file there, or name one to a subprocess,
+that its inputs do not cover fails. So a check names the annotations and generated files
+it reads, and an annotation edit stales only the checks that read it. A check declaring a
+build/gen file also has the tool GEN_TOOL (translator.gen --fresh), which fails while
+build/gen is not generated from the current inputs: a stale build/gen never shows a check
+green.
 """
 
 from __future__ import annotations
 
 import argparse
 import csv
-import hashlib
 import json
 import os
 import random
 import subprocess
 import sys
-import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import _amigaxdev  # noqa: E402,F401
+from amigaxdev import ledger  # noqa: E402
+
 REPO = Path(__file__).resolve().parent.parent
-TRACER = Path(__file__).resolve().parent / "check_reads"
-ANNOTATIONS = "annotations/"
-AUDIT = "tests/audit.csv"     # the generator's audit counts: read like an annotation
-# the generator's output and what is built from it (build/gen's modules, the host objects
-# and lockstep image, the Amiga objects and images)
-GENERATED = ("build/gen/", "build/host/", "build/amiga", "amiga/obj/", "amiga/out/", "tmp/rep-host/")
-WATCH = (ANNOTATIONS, AUDIT) + GENERATED
+WATCH = ("annotations", "tests/audit.csv", "build/gen")
+GEN_TOOL = "python3 -m translator.gen --fresh"
 
 
 class Registry:
@@ -69,7 +63,8 @@ class Registry:
                  store: Path | None = None):
         self.root = root
         self.store = store or root / "tmp/checks"
-        self._fresh: bool | None = None
+        self.gen_tool = GEN_TOOL
+        self.out: dict[str, str] = {}
         with (groups or root / "tests/check-groups.csv").open() as f:
             self.groups = {r["group"]: r["inputs"].split() for r in csv.DictReader(f)}
         with (checks or root / "tests/checks.csv").open() as f:
@@ -98,6 +93,8 @@ class Registry:
         for p in self.patterns(name):
             if p.startswith("~/"):
                 hits = [Path(p).expanduser()] if Path(p).expanduser().exists() else []
+            elif (self.root / p).is_dir():
+                hits = [self.root / p]      # a directory: every file under it, and its listing
             else:
                 hits = [h for h in self.root.glob(p) if h.is_file() and "__pycache__" not in h.parts]
             if not hits:
@@ -105,83 +102,69 @@ class Registry:
             found.update(hits)
         return sorted(found)
 
-    def digest(self, name: str) -> str:
-        h = hashlib.sha256(self.command(name).encode() + b"\0")
-        files = self.files(name)
-        for f in files:
-            rel = str(f.relative_to(self.root)) if f.is_relative_to(self.root) else str(f)
-            h.update(rel.encode() + b"\0" + hashlib.sha256(f.read_bytes()).digest())
-        if any(f.is_relative_to(self.root / "build/gen") for f in files):
-            h.update(b"build/gen " + (b"fresh" if self.gen_fresh() else b"stale"))
-        return h.hexdigest()
+    def inputs(self, name: str) -> list[str]:
+        """The declared files as the ledger's inputs (relative to the root, or absolute)."""
+        return [str(f.relative_to(self.root)) if f.is_relative_to(self.root) else str(f)
+                for f in self.files(name)]
 
-    def gen_fresh(self) -> bool:
-        """build/gen generated from the current inputs: each G1 file's `; inputs` line is
-        translator.gen's inputs_digest of its module now."""
-        if self._fresh is None:
-            sys.path.insert(0, str(self.root))
-            try:
-                from translator import gen
-            finally:
-                sys.path.remove(str(self.root))
-            self._fresh = True
-            for f in sorted((self.root / "build/gen").glob("*.s")):
-                head = f.read_text(errors="replace").split("\n", 4)[:4]
-                if len(head) < 4 or not head[1].startswith("; module ") or not head[2].startswith("; inputs "):
-                    continue
-                if head[2].split()[2] != gen.inputs_digest(head[1].split()[2]):
-                    self._fresh = False
-        return self._fresh
+    def tools(self, name: str) -> list[str]:
+        gen = self.root / "build/gen"
+        return [self.gen_tool] if any(f.is_relative_to(gen) for f in self.files(name)) else []
 
-    def stamp(self, name: str) -> dict | None:
-        p = self.store / f"{name}.json"
+    def watch(self) -> list[str]:
+        return [w for w in WATCH if (self.root / w).exists()]
+
+    def argv(self, name: str) -> list[str]:
+        return ["/bin/bash", "-c", self.command(name)]
+
+    def ledger_dir(self, name: str) -> Path:
+        return self.store / "ledger" / name
+
+    def key(self, name: str) -> str | None:
+        """The ledger's key of the check now, or None when a tool fails (build/gen stale)."""
+        ledger.RESULTS = self.ledger_dir(name)
+        try:
+            return ledger.digest(self.inputs(name), self.tools(name),
+                                 ledger.keyed(self.argv(name), self.watch()), self.root)
+        except SystemExit as e:
+            if "TOOL FAILED" in str(e):
+                return None
+            raise
+        finally:
+            ledger._cache = None
+
+    def record(self, name: str) -> dict | None:
+        p = self.ledger_dir(name) / f"{name}.ok"
         return json.loads(p.read_text()) if p.exists() else None
 
     def state(self, name: str) -> tuple[str, str]:
-        d, s = self.digest(name), self.stamp(name)
-        if s is None:
-            return "never", d
-        if s["inputs"] != d:
-            return "stale", d
-        return ("green" if s["ok"] else "red"), d
+        k, r = self.key(name), self.record(name)
+        if r is None:
+            return "never", k or "-"
+        if k is None or r.get("key") != k:
+            return "stale", k or "-"
+        return "green", k
 
-    def undeclared(self, name: str, reads: list[str]) -> list[str]:
-        """What a run read that its declaration does not cover (the module docstring)."""
-        declared = {str(f.relative_to(self.root)) for f in self.files(name) if f.is_relative_to(self.root)}
-        every = {str(f.relative_to(self.root)) for f in (self.root / ANNOTATIONS).glob("*.csv")}
-        every |= {AUDIT} if (self.root / AUDIT).is_file() else set()
-        out = sorted({p for p in reads if (p.startswith(ANNOTATIONS) and p.endswith(".csv") or p == AUDIT)
-                      and p not in declared and (self.root / p).is_file()})
-        built = sorted({p for p in reads if (p + "/").startswith(GENERATED) and p not in declared})
-        if built and not every <= declared:
-            out.append(f"{built[0]} (generated: needs every annotation, {len(built)} paths)")
-        return out
+    def forget(self, name: str) -> None:
+        (self.ledger_dir(name) / f"{name}.ok").unlink(missing_ok=True)
 
     def run(self, name: str) -> bool:
-        d = self.digest(name)
-        t = time.time()
+        argv = [sys.executable, "-m", "amigaxdev.ledger", "--root", str(self.root), "run", name]
+        for i in self.inputs(name):
+            argv += ["--input", i]
+        for t in self.tools(name):
+            argv += ["--tool", t]
+        for w in self.watch():
+            argv += ["--watch", w]
+        env = dict(os.environ, AMIGA_LEDGER_DIR=str(self.ledger_dir(name)),
+                   AMIGA_LEDGER_LOGS=str(self.store), AMIGA_JOBS=str(jobs()),
+                   PYTHONPATH=os.pathsep.join([str(Path(ledger.__file__).resolve().parent.parent)]
+                                              + ([os.environ["PYTHONPATH"]] if os.environ.get("PYTHONPATH") else [])))
         self.store.mkdir(parents=True, exist_ok=True)
-        trace = self.store / f"{name}.reads"
-        trace.unlink(missing_ok=True)
-        real = self.root.resolve()      # the processes' own paths are resolved ones
-        env = dict(os.environ, UW_CHECK_READS=str(trace), UW_CHECK_ROOT=str(real),
-                   UW_CHECK_WATCH=":".join(str(real / w) for w in WATCH),
-                   PYTHONPATH=os.pathsep.join([str(TRACER)] + ([os.environ["PYTHONPATH"]]
-                                                               if os.environ.get("PYTHONPATH") else [])))
-        r = subprocess.run(["/bin/bash", "-c", self.command(name)], cwd=self.root, text=True,
+        r = subprocess.run(argv + ["--"] + self.argv(name), cwd=self.root, text=True,
                            capture_output=True, env=env)
-        reads = sorted({line.split(" ", 1)[1] for line in trace.read_text().splitlines()}) \
-            if trace.exists() else []
-        extra = self.undeclared(name, reads)
-        ok = r.returncode == 0 and not extra
-        log = self.store / f"{name}.log"
-        log.write_text(r.stdout + r.stderr + "".join(f"CHECKS FAIL: {name} read an undeclared input: {x}\n"
-                                                   for x in extra))
-        # Stamped under the inputs seen before the run: an input the check itself rewrites
-        # leaves it stale, never falsely green.
-        (self.store / f"{name}.json").write_text(json.dumps(
-            {"inputs": d, "ok": ok, "seconds": round(time.time() - t, 1), "when": int(t)}))
-        return ok
+        self.out[name] = r.stdout + r.stderr
+        return r.returncode == 0
 
     def select(self, names: list[str], tier: int | None) -> list[str]:
         for n in names:
@@ -235,6 +218,8 @@ def main(argv: list[str] | None = None, reg: Registry | None = None) -> int:
         results.update({n: reg.run(n) for n in alone})
         for n in todo:
             print(f"{'ok   ' if results[n] else 'FAIL '} {n}" + ("" if results[n] else f" ({reg.store / (n + '.log')})"))
+            if not results[n]:
+                sys.stdout.write(reg.out.get(n, ""))
         bad = [n for n in todo if not results[n]]
         print(f"CHECKS {'PASS' if not bad else 'FAIL'}: {len(todo)} run, {len(names) - len(todo)} stored green"
               + (f", {len(bad)} failed" if bad else ""))
@@ -242,10 +227,12 @@ def main(argv: list[str] | None = None, reg: Registry | None = None) -> int:
 
     green = [n for n in reg.rows if reg.state(n)[0] == "green"]
     if not green:
-        print("AUDIT FAIL: no stamped green check to audit")
+        print("AUDIT FAIL: no green check to audit")
         return 1
     rng = random.Random(args.seed)
     sample = rng.sample(green, min(args.sample, len(green)))
+    for n in sample:
+        reg.forget(n)
     alone = [n for n in sample if reg.rows[n].get("serial")]
     with ThreadPoolExecutor(jobs()) as pool:
         again = dict(zip([n for n in sample if n not in alone],
@@ -255,7 +242,7 @@ def main(argv: list[str] | None = None, reg: Registry | None = None) -> int:
     for n in sample:
         print(f"{'agrees  ' if again[n] else 'DISAGREES'} {n}")
     print(f"AUDIT {'PASS' if not bad else 'FAIL'}: {len(sample)} re-run"
-          + (f"; stamped green but now failing: {', '.join(bad)} (an undeclared input)" if bad else ""))
+          + (f"; recorded green but now failing: {', '.join(bad)} (an undeclared input)" if bad else ""))
     return 1 if bad else 0
 
 

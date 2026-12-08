@@ -1,0 +1,21 @@
+port,name,device,in,reason
+20,PIC EOI,,,MEASURED in the traces (external-surface.md)
+21,PIC mask,,,
+A1,PIC mask (second),,,
+40,PIT counter 0,,,
+60,keyboard data,,,
+61,keyboard acknowledge (port B),,,
+64,keyboard status,,,
+43,PIT control,,,
+228,OPL index,1,,the OPL at the Sound Blaster: written through rt_out8
+229,OPL data,1,,
+226,SB DSP reset,,,SBDIG.ADV's DSP (its ports through irq-bounds.csv)
+22A,SB DSP read,,,
+22C,SB DSP write,,2A,"the runtime's dsp_in (src/runtime/ports.c) reads 2Ah, ready for a byte: SBDIG.ADV's write timeout (+01A5, +01BB) cannot run"
+22E,SB DSP status,,,
+02,DMA address 1,,,SBDIG.ADV's DMA channel 1 programming
+03,DMA count 1,,,
+0A,DMA mask,,,
+0B,DMA mode,,,
+0C,DMA flip-flop,,,
+83,DMA page 1,,,

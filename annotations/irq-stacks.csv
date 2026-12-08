@@ -1,0 +1,2 @@
+class,first,top,reason
+2142,1B4,3B4,"the INT 08h handler saves SS:SP at 2142:03B4 (+21846), runs its timer clients on 2142:01B4..03B3 and restores SS:SP (+218CA); 'Test' at 01B0h is its canary (+218EA)"

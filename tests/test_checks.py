@@ -1,18 +1,21 @@
 #!/usr/bin/env python3
-"""tools/checks.py's contract, on a synthetic registry in a scratch directory (make t-checks).
+"""tools/checks.py's contract over amigaxdev.ledger, on a synthetic registry in a scratch
+directory (make t-checks).
 
-  1. a run stores green; a second run reuses it (nothing re-run);
-  2. plant: changing a declared input makes the check stale, and its run is red;
+  1. a run records green; a second run reuses it (nothing re-run);
+  2. plant: changing a declared input makes the check stale, and its run fails and leaves
+     it not green;
   3. plant: changing an undeclared input leaves the check green (the runner cannot see
      it), and the stamp audit re-runs it and fails: the control for a missing
      declaration;
   4. control: the audit of honest checks passes;
   5. plant: an input glob that matches nothing is an error, not an empty declaration;
   6. tests/checks.csv lists exactly the checks the Makefile runs (make print-checks);
-  7. plants: a run that reads an annotation it does not declare, or generated code without
-     declaring every annotation (opened, or named to a subprocess), is red; controls green;
-  8. build/gen's freshness for a declared generated file: current after make gen; plant: a
-     changed inputs digest makes it stale.
+  7. plants: a run that reads an annotation, or a generated file, it does not declare
+     (opened, or named to a subprocess) fails, its log naming the file; controls green;
+  8. build/gen's freshness for a check declaring a generated file: plant: a failing
+     freshness tool makes it stale and its run fail; control: the real tree's
+     translator.gen --fresh passes after make gen.
 """
 
 from __future__ import annotations
@@ -51,7 +54,10 @@ def main() -> int:
             'honest,1,a.txt @shared,test "$(cat a.txt)" = good\n'
             'leaky,1,b.txt,test "$(cat hidden.txt)" = good\n'
             'other,0,@shared,test "$(cat shared.txt)" = good\n')
-        reg = lambda: checks.Registry(root)   # noqa: E731
+        def reg(tool="true"):
+            r = checks.Registry(root)
+            r.gen_tool = tool
+            return r
 
         rc, out = call(reg(), "run")
         if rc or out.count("ok") != 3:
@@ -68,8 +74,8 @@ def main() -> int:
         if st != "stale":
             bad.append(f"plant declared input: honest is {st}, not stale")
         rc, out = call(reg(), "run", "honest")
-        if rc == 0 or reg().state("honest")[0] != "red":
-            bad.append(f"plant declared input: the run did not fail red: {out}")
+        if rc == 0 or reg().state("honest")[0] == "green":
+            bad.append(f"plant declared input: the run did not fail: {out}")
         (root / "a.txt").write_text("good\n")
         call(reg(), "run", "honest")
 
@@ -86,10 +92,9 @@ def main() -> int:
         if rc == 0 or "leaky" not in out:
             bad.append(f"plant undeclared input: the stamp audit passed: {out}")
 
-        # 7. the read log: an annotation read but not declared fails the run red, and so
-        # does generated code read by a check that does not declare every annotation
-        # (through a Python open and through a subprocess argument); the controls declare
-        # what they read
+        # 7. the read log: an annotation or generated file read but not declared fails the
+        # run (through a Python open and through a subprocess argument), even with every
+        # annotation declared; the controls declare what they read
         (root / "annotations").mkdir()
         (root / "build/gen").mkdir(parents=True)
         for f in ("annotations/one.csv", "annotations/two.csv", "build/gen/UW.EXE.s"):
@@ -100,39 +105,36 @@ def main() -> int:
                 ("name", "tier", "inputs", "command"),
                 ("ann-declared", 1, "annotations/one.csv", py.format("annotations/one.csv")),
                 ("ann-undeclared", 1, "annotations/one.csv", py.format("annotations/two.csv")),
-                ("gen-declared", 1, "annotations/*.csv", py.format("build/gen/UW.EXE.s")),
-                ("gen-undeclared", 1, "annotations/one.csv", py.format("build/gen/UW.EXE.s")),
+                ("gen-declared", 1, "build/gen/UW.EXE.s", py.format("build/gen/UW.EXE.s")),
+                ("gen-undeclared", 1, "annotations/*.csv", py.format("build/gen/UW.EXE.s")),
                 ("gen-argument", 1, "annotations/one.csv",
                  "python3 -c 'import subprocess; subprocess.run([\"true\", \"-Ibuild/gen\"], check=True)'")])
         rc, out = call(reg(), "run")
-        for n, want in (("ann-declared", "green"), ("ann-undeclared", "red"), ("gen-declared", "green"),
-                        ("gen-undeclared", "red"), ("gen-argument", "red")):
+        for n, want in (("ann-declared", True), ("ann-undeclared", False), ("gen-declared", True),
+                        ("gen-undeclared", False), ("gen-argument", False)):
             st = reg().state(n)[0]
-            if st != want:
-                bad.append(f"{'control' if want == 'green' else 'plant'} read log: {n} is {st}, not {want}")
+            if (st == "green") != want:
+                bad.append(f"{'control' if want else 'plant'} read log: {n} is {st}")
         log = (root / "tmp/checks/ann-undeclared.log").read_text()
         if "undeclared input: annotations/two.csv" not in log:
             bad.append(f"plant read log: the failure does not name the file: {log!r}")
+
+        # 8. a failing freshness tool (build/gen stale) on a check declaring build/gen
+        if reg("false").state("gen-declared")[0] != "stale" or reg().state("gen-declared")[0] != "green":
+            bad.append("plant gen freshness: a failing tool left gen-declared green")
+        rc, out = call(reg("false"), "run", "gen-declared")
+        if rc == 0:
+            bad.append(f"plant gen freshness: the run passed with a failing tool: {out}")
 
         (root / "tests/checks.csv").write_text("name,tier,inputs,command\nempty,0,nothing/*.c,true\n")
         rc, out = call(reg(), "status")
         if rc == 0 or "matches no file" not in out:
             bad.append(f"plant empty glob: status accepted it: {out}")
-    # 8. build/gen's freshness (a declared generated file's digest carries it): the real
-    # tree is current after make gen; plant: a generator whose inputs digest differs
-    if (checks.REPO / "build/gen/UW.EXE.s").exists():
-        if not checks.Registry().gen_fresh():
-            bad.append("control: build/gen is not current for its inputs (run make gen first)")
-        sys.path.insert(0, str(checks.REPO))
-        from translator import gen
-        real, gen.inputs_digest = gen.inputs_digest, lambda m: "planted"
-        try:
-            if checks.Registry().gen_fresh():
-                bad.append("plant gen freshness: a changed inputs digest left build/gen fresh")
-        finally:
-            gen.inputs_digest = real
-    # 6. the registry lists every check the Makefile runs, and only those
+    # 8. control: the real tree's freshness tool passes (build/gen current after make gen)
     import subprocess
+    if subprocess.run(checks.GEN_TOOL, shell=True, cwd=checks.REPO, capture_output=True).returncode:
+        bad.append(f"control: {checks.GEN_TOOL} fails on the real tree (run make gen first)")
+    # 6. the registry lists every check the Makefile runs, and only those
     made = subprocess.run(["make", "-s", "print-checks"], cwd=checks.REPO, text=True,
                           capture_output=True).stdout.split()
     made = {t.removeprefix("t-") for t in made}

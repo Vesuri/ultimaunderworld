@@ -1,0 +1,7 @@
+module,offset,vector,kind,reason
+UW.EXE,2182A,08,hardware,"INT 08h: set through INT 21h AH=25h at +2196F, entered in the reference traces (MEASURED, S7c)"
+UW.EXE,209CE,09,hardware,"INT 09h, its own keyboard handler reading port 60h: set at +20954 (MEASURED, S7c)"
+SBDIG.ADV,004C4,0F,hardware,"IRQ 7 (INT 0Fh) while it finds the card's interrupt: vector set at a computed address (INFERRED)"
+SBDIG.ADV,0052D,0F,hardware,"IRQ 7 (INT 0Fh) for its transfers"
+UW.EXE,39EE4,3F,not-hardware,"INT 3Fh, the VROOMM trap (docs/vroomm.md)"
+UW.EXE,57DB0,00,not-hardware,"INT 00h, the divide-error thunk 578E:04D0 (docs/map.md)"

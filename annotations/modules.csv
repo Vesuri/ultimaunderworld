@@ -1,0 +1,4 @@
+module,tag,driver_seg,reason
+UW.EXE,R,,the root
+SBFM.ADV,SB,803F,"FM music driver: every reference trace loads it at 8863h with the load segment at 824h (MEASURED, docs/drivers.md)"
+SBDIG.ADV,SD,843D,"digitized sound driver: loaded at 8C61h with the load segment at 824h (MEASURED, docs/drivers.md)"

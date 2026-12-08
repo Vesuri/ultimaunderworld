@@ -168,7 +168,9 @@ PYTHON ?= python3
 gen:
 	@$(NICE) $(PYTHON) -m translator.gen
 
+AMIGA_PYLIB ?= $(HOME)/.local/share/amiga/pylib
 gen-check:
+	@PYTHONPATH="$(AMIGA_PYLIB)" $(NICE) $(PYTHON) -m amigaxdev.x86tr verify .
 	@$(NICE) $(PYTHON) -m translator.check gen --regen
 
 lint:

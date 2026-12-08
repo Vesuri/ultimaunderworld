@@ -90,7 +90,7 @@ def corpus_traces() -> list[Path]:
 
 def record(milestone: str) -> None:
     with contextlib.chdir(REPO):
-        X.record(f"host-{milestone}", GEN, rest_files(milestone))
+        X.record(f"host-{milestone}", [GEN], rest_files(milestone))
 
 
 def plan() -> dict:
@@ -99,7 +99,7 @@ def plan() -> dict:
     blocks = STORE / "blocks.list"
     out = io.StringIO()
     with contextlib.chdir(REPO), contextlib.redirect_stdout(out):
-        X.plan([f"host-{m}={host_trace(m)}" for m in MILESTONES], GEN, None, blocks,
+        X.plan([f"host-{m}={host_trace(m)}" for m in MILESTONES], [GEN], None, blocks,
                corpus_traces())
     p = {"run": {}, "skip": [], "blocks": blocks.read_text().split(), "report": out.getvalue()}
     for line in out.getvalue().splitlines():

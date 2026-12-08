@@ -1,12 +1,10 @@
-# Copied from Wing Commander 2 translator/lower.py at bd4f356 (manifest/references.tsv).
 """Lower one decoded 8086 instruction to 68020 (Motorola syntax, vasm) under the
-register contract of docs/translator-design.md §Generated code contract.
+generated-code register contract (the translator's ABI).
 
 Registers: d0 AX, d1 CX, d2 DX, d3 BX, d4 SP, d5 BP, a4 SI, a5 DI hold 16-bit
-values in their low words, upper words undefined (speed-plan R4: a consumer of
-32 bits zero-extends first, `read_zx`); SP and BP
-are mirrored (MIRROR: the register holds offset ^ 7FFFh). Guest RAM is reversed
-(D1): a6 = TOP, the guest byte at linear L lives at TOP - L, so a little-endian
+values in their low words, upper words undefined (a consumer of 32 bits
+zero-extends first, `read_zx`); SP and BP are mirrored (MIRROR: the register holds
+offset ^ 7FFFh). Guest RAM is reversed: a6 = TOP, the guest byte at linear L lives at TOP - L, so a little-endian
 word is a native word at TOP - L - 1; the state block is above TOP. a1/a2/a3 =
 ES/SS/DS base a6 - seg*16 - 7FFFh: the byte at offset o is (7FFFh - o, base),
 or (0,base,Xn.w) with Xn = o ^ 7FFFh, the word one byte lower. d6, d7, a0
@@ -20,9 +18,8 @@ them in the CCR for the next instruction (`fuse`), which then reads `ccr_in`
 instead of the state block.
 
 Semantics follow translator/sem.py (386 real mode); the tests compare the
-output against Unicorn x86-16, independently of the IR. The 80186 forms (`push imm`,
-three-operand `imul`, shifts by an immediate, `enter`, `leave`) are X-Wing's
-(`ec4a238`, docs/upstream.md).
+output against Unicorn x86-16, independently of the IR. The 80186 forms are `push imm`,
+three-operand `imul`, shifts by an immediate, `enter`, `leave` and `outs`.
 """
 
 from __future__ import annotations
@@ -32,6 +29,7 @@ import re
 from collections import Counter
 from dataclasses import dataclass, field
 
+from . import port
 from .compact import compact
 from .decode import Far, Imm, Insn, Mem, Reg, Rel, RtImm
 from .ir import FLAG_KINDS, STATUS
@@ -40,12 +38,23 @@ GREG = {"ax": "d0", "cx": "d1", "dx": "d2", "bx": "d3", "sp": "d4", "bp": "d5", 
         "di": "a5"}
 HALF = {"al": ("ax", 0), "cl": ("cx", 0), "dl": ("dx", 0), "bl": ("bx", 0),
         "ah": ("ax", 8), "ch": ("cx", 8), "dh": ("dx", 8), "bh": ("bx", 8)}
-MIRROR = frozenset({"sp", "bp"})   # held as offset ^ 7FFFh (D1)
+MIRROR = frozenset({"sp", "bp"})   # held as offset ^ 7FFFh
 SEGBASE = {"es": "a1", "ss": "a2", "ds": "a3"}
 SEGSLOT = {"es": "G_ES", "ss": "G_SS", "ds": "G_DS"}
-# EMS model: a segment register's write bit (rt_ems_w, ems.c), in state-block order
+# The EMS model's write bits (ems_write_bits): a segment register's bit, in state-block order
 SEGBIT = {"ds": 1, "ss": 2, "es": 4}
+EMS_WRITE_BITS = port.OPTIONS["ems"] == "loads" and port.variant("ems_write_bits")
 SZ = {8: "b", 16: "w"}
+# The EMS option's models (port.OPTIONS["ems"]): "loads", every segment load whose window
+# may meet the frame copies its pages in; "es-guard", each ES access guarded, DS and SS
+# checked at their loads, and DS accesses guarded in listed code (ems-ds.csv)
+EMS_GUARD = port.OPTIONS["ems"] == "es-guard"
+# Transfers that may leave listed EMS code (ems-ds.csv): DS is checked first
+# (ems_exit), but for a direct far one into listed code. A near RET returns
+# inside it: no code outside near-calls into it, and its direct near transfers
+# stay inside (emit.py); a range's fall-through out is checked after its last
+# instruction (Ctx.ems_exit_after).
+EMS_EXITS = ("retf", "iret", "int", "into", "callf", "jmpf")
 CCR_BIT = {"CF": 1, "OF": 2, "ZF": 4, "SF": 8}
 CC68 = {"o": "vs", "no": "vc", "b": "cs", "ae": "cc", "e": "eq", "ne": "ne", "be": "ls",
         "a": "hi", "s": "mi", "ns": "pl", "l": "lt", "ge": "ge", "le": "le", "g": "gt"}
@@ -63,7 +72,12 @@ CCR_OK = {"add": ALLC | {"X"}, "adc": ALLC | {"X"}, "sub": ALLC | {"X"}, "sbb": 
 # State block above guest RAM (a6 = TOP, odd: words at a6+odd are aligned).
 STATE_EQU = (("G_FL", 15), ("G_PF", 14), ("G_AF", 13), ("G_DF", 12), ("G_IF", 11),
              ("G_TF", 10), ("G_IRQ", 9), ("G_FX", 7), ("G_ES", 5), ("G_SS", 3), ("G_DS", 1))
-LOADSEG = 0x0824  # load segment of the milestone runs (docs/drivers.md, pc-reference-loop.md)
+LOADSEG = port.LOADSEG  # the load segment the reference runs use (port fact)
+
+
+def segment_equates() -> list[str]:
+    """The load segments' equates in program.s and equates.i (support.equates)."""
+    return [f"LOADSEG\tequ\t${LOADSEG:04x}"]
 RET_BYTE = 0xC3   # the RET planted in self-modified cells (smc.py)
 # A closed whitelist proves X preservation; unknown instructions kill it.
 KEEPS_X = {"move", "movea", "moveq", "lea", "ror", "rol", "and", "or", "eor", "eori", "not",
@@ -122,30 +136,34 @@ class Ctx:
     near: object = None                       # ip -> label | None (None: test exit)
     far: object = None                        # (seg, off) -> label | None
     near_targets: tuple = ()                  # known targets of an indirect near transfer
-    smc_targets: tuple = ()                   # (first IP, last IP, walk label): D16 regions
+    smc_targets: tuple = ()                   # (first IP, last IP, walk label): cell-walk regions
     code_regions: tuple = ()                  # cell caches a CS store may reach (emit.code_regions)
-    seg_limit: int = 0                        # lowest segment reaching no cell cache (0: none, D3)
-    seg_repeat: bool = False                  # segment load usually repeats its value (R30)
+    seg_limit: int = 0                        # lowest segment reaching no cell cache (0: none)
+    seg_repeat: bool = False                  # segment load usually repeats its value
     complete: bool = False                    # near_targets is a proved switch table
     far_targets: tuple = ()                   # known (seg, off) targets of an indirect far one
     manager: bool = False                     # PLINK manager call: return skips `dw id`
     far_return: bool = False                  # `push cs; call near`: the callee returns far
     push_call: bool = False                   # direct near call pushing a continuation (push-calls.csv)
-    frame_pop: bool = False                   # UW: a pop of the innermost call's return IP (frame-pops.csv)
-    far_jump: bool = False                    # UW: a retf that is a far jump (far-jumps.csv)
+    frame_pop: bool = False                   # a pop of the innermost call's return IP (frame-pops.csv)
+    far_jump: bool = False                    # a retf that is a far jump (far-jumps.csv)
     jump_return: bool = False                 # indirect near jmp that is a near return (jump-returns.csv)
     program: bool = False                     # program mode (return checks, runtime calls)
-    vram: bool = False                        # graphics driver: stores to A000h mark rows (D9)
-    ega: bool = False                         # UW: a video memory site (vga-sites.csv): ES/DS operands may be VGA memory
-    ems: bool = False                         # EMS model: ES, DS and SS loads checked
-    ems_w: int = 7                            # UW: SEGBIT of the registers a store may go through
-                                              # before their next load (emit.seg_liveness)
-    ems_recheck: int = 0                      # UW: SEGBIT re-checked at this return site: a load
-                                              # whose bit left out its routine's returns reaches it
-    driver_call: bool = False                 # D9: PLINK thunk jump or far call into the graphics driver
+    vram: bool = False                        # graphics driver: stores to A000h mark rows
+    ega: bool = False                         # a video memory site (vga-sites.csv): ES/DS operands may be VGA memory
+    ems: bool = False                         # EMS model (port.OPTIONS["ems"]): segment loads checked
+    ems_ds: bool = False                      # es-guard, listed code (ems-ds.csv guard): DS accesses guarded too
+    ems_restore: bool = False                 # es-guard, ems-ds.csv restore: a POP DS of the interrupted DS (rt_ems_restore)
+    ems_w: int = 7                            # ems_write_bits: SEGBIT of the registers a store may go
+                                              # through before their next load (emit.seg_liveness)
+    ems_recheck: int = 0                      # ems_write_bits: SEGBIT re-checked at this return site
+                                              # (a load whose bit left its routine's returns out)
+    ems_far_inside: bool = False              # es-guard: listed code's far transfer into listed code
+    ems_exit_after: bool = False              # es-guard: a listed range's last instruction: its fall-through leaves
+    driver_call: bool = False                 # PLINK thunk jump or far call into the graphics driver
     ret_mismatch: str = "rt_ret_mismatch"     # a return check's mismatch branch (emit.py: local)
     far_ret_mismatch: str = "rt_ret_far_mismatch"
-    bp_direct: bool = False                   # guarded copy: [bp+d] direct (region.py, R6)
+    bp_direct: bool = False                   # guarded copy: [bp+d] direct (region.py)
     rep_hook: tuple[int, str] | None = None  # diagnostic-only slice check and exact restart
     retry: str = ""                           # where a divide error re-executes (default: label)
 
@@ -155,7 +173,7 @@ class Lowering:
         self.i, self.c = insn, ctx
         self.out: list[str] = []
         self.cold: list[str] = []  # out-of-line code placed after the run (no fall-through)
-        self.ccr_only: set = set()  # live flags only the CCR holds at entry (flags.plan, R14d)
+        self.ccr_only: set = set()  # live flags only the CCR holds at entry (flags.plan)
         self.ccr: set = set()      # flags valid in the CCR at the end
         self.stats = Counter()
         self.nl = 0
@@ -256,7 +274,7 @@ class Lowering:
         base = self.seg_base(seg or m.seg)
         regs = [r for r in (m.base, m.index) if r]
         if m.disp_at is not None:
-            # UW (S8): a displacement patched at run time (emit.operand_insn), read from
+            # A displacement patched at run time (emit.operand_insn), read from
             # its code word when the instruction runs; the CCR and X are clobbered
             if regs or self.i.op in ("adc", "sbb", "rcl", "rcr") or self.c.ccr_in:
                 raise LowerError(f"{self.i}: a run-time displacement here is not lowered")
@@ -382,7 +400,7 @@ class Lowering:
 
     def putseg(self, s: str, src: str, clean: bool = False) -> None:
         """Segment register from the low word of `src` (`clean`: zero-extended).
-        A value whose window reaches a cell cache drops the caches (D3, smc.py),
+        A value whose window reaches a cell cache drops the caches (smc.py),
         out of line; the last lines of the instruction, so the label is safe."""
         if not clean:
             self.e(f"and.l #$ffff,{src}")
@@ -395,18 +413,24 @@ class Lowering:
             self.at(back)
             self.cold += [f"{cold}:", "\tjsr smc_expose", f"\tbra {back}"]
             self.stats["segment check (cell cache)"] += 1
-        if self.c.ems:
-            # EMS model: segment accesses are not guarded, so a load whose
-            # window may meet the frame has its pages copied in; UW: the entry
-            # says whether a store may go through the register before its next
-            # load (rt_ems_ds_w) or none can (rt_ems_ds_r), so the frame pages
-            # it meets are written back at a map only when written (ems.c)
+        if self.ems_checked(s):
+            # EMS model: these segments' accesses are not guarded, so a load whose
+            # window may meet the frame has its pages copied in (rt_ems_seg). es-guard:
+            # a restore row's POP DS of the interrupted DS inside the timer handler
+            # copies nothing (rt_ems_restore: the handler's return puts the
+            # interrupted code's pages back). ems_write_bits: the entry says whether a
+            # store may go through the register before its next load (rt_ems_ds_w) or
+            # none can (rt_ems_ds_r), so the frame pages it meets are written back at a
+            # map only when written
             k = sum(1 for x in self.cold if x.startswith(f"{self.c.label}_es"))
             cold, back = f"{self.c.label}_es{k}", f"{self.c.label}_et{k}"
+            if EMS_WRITE_BITS:
+                entry = f"rt_ems_{s}_{'w' if self.c.ems_w & SEGBIT[s] else 'r'}"
+            else:
+                entry = "rt_ems_restore" if s == "ds" and self.c.ems_restore else "rt_ems_seg"
             self.e(f"cmp.w #$d001,{src}")
             self.e(f"bcc {cold}")
             self.at(back)
-            entry = f"rt_ems_{s}_{'w' if self.c.ems_w & SEGBIT[s] else 'r'}"
             self.cold += [f"{cold}:", f"\tjsr {entry}", f"\tbra {back}"]
             self.stats["EMS segment check"] += 1
         self.e(f"lsl.l #4,{src}")
@@ -414,9 +438,9 @@ class Lowering:
         self.e(f"suba.l {src},{SEGBASE[s]}")
 
     def ems_recheck(self) -> None:
-        """UW (emit.seg_liveness): at a return site, each register in ems_recheck
-        that meets the frame (D001h or above) gets its write bit, as its load's
-        rt_ems_ds_w gives it (the load's own bit left its routine's returns out).
+        """ems_write_bits (emit.seg_liveness): at a return site, each register in
+        ems_recheck that meets the frame (D001h or above) gets its write bit, as its
+        load's rt_ems_ds_w gives it (the load's own bit left its routine's returns out).
         A return site is a leader: no flag in the CCR (else a loud error)."""
         if self.c.ccr_in or self.c.x_in:
             raise LowerError(f"{self.c.label}: EMS return-site re-check with flags in the CCR")
@@ -431,15 +455,31 @@ class Lowering:
             self.cold += [f"{cold}:", f"\tjsr rt_ems_{s}_w", f"\tbra {back}"]
             self.stats["EMS return-site check"] += 1
 
+    def ems_checked(self, s: str) -> bool:
+        """The load of `s` copies frame pages in when its window meets the frame
+        (putseg: rt_ems_seg, rt_ems_restore)."""
+        if not EMS_GUARD:
+            return bool(self.c.ems)
+        return bool(self.c.ems) and s in ("ds", "ss") and not (s == "ds" and self.c.ems_ds)
+
     def putseg_repeat(self, s: str, src: str, clean: bool, value: str | None = None) -> None:
-        """R30 (annotations/seg-repeat.csv): a load of the value the segment holds
-        changes nothing (its base and the cell caches follow the value, D3), so
+        """A segment load listed in annotations/seg-repeat.csv: a load of the value it holds
+        changes nothing (its base and the cell caches follow the value), so
         compare first; the store, the cell-cache check and the base go out of
         line. `value`: a guest register holding the new value, copied into `src`
-        there."""
-        if self.c.ems:
-            # the equal branch skips the load: a write bit would stay the last load's
+        there. es-guard: not where the load has the EMS check: a repeat there still
+        brings pages in (DS back from listed code, ems-ds.csv, whose guarded accesses
+        leave them in the store), so the load stays whole. Not with ems_write_bits: the
+        equal branch would skip the load, and a write bit would stay the last load's."""
+        if EMS_WRITE_BITS and self.c.ems:
             raise LowerError(f"{self.c.label}: seg-repeat.csv with the EMS model's write bits")
+        if EMS_GUARD and self.ems_checked(s):
+            if value:
+                self.e(f"moveq #0,{src}")
+                self.e(f"move.w {value},{src}")
+            self.putseg(s, src, clean or bool(value))
+            self.stats["segment load not compared first (EMS check)"] += 1
+            return
         k = sum(1 for x in self.cold if x.startswith(f"{self.c.label}_gx"))
         cold, back = f"{self.c.label}_gx{k}", f"{self.c.label}_gr{k}"
         self.e(f"cmp.w {SEGSLOT[s]}(a6),{value or src}")
@@ -461,7 +501,7 @@ class Lowering:
         self.e(f"move.w {'#' + const if const is not None else src},-1(a2,d4.w)")
 
     def push_far(self, cs: str, ip: str) -> None:
-        """R29: CS then IP as one long (CS at the lower host address); a push
+        """CS then IP as one long (CS at the lower host address); a push
         across SS:0 (d4.w overflows) stores the two words out of line."""
         k = sum(1 for x in self.cold if x.startswith(f"{self.c.label}_pf"))
         cold, back = f"{self.c.label}_pf{k}", f"{self.c.label}_pr{k}"
@@ -484,7 +524,7 @@ class Lowering:
         self.e("subq.w #2,d4")
 
     def pop_far(self) -> None:
-        """R33: packed CS:IP in d7. Overflow guards SP wrapping between
+        """Packed CS:IP in d7. Overflow guards SP wrapping between
         the word pops; the slow path retains each original word access."""
         k = sum(x.startswith(f"{self.c.label}_rf") for x in self.cold)
         cold, back = f"{self.c.label}_rf{k}", f"{self.c.label}_rr{k}"
@@ -598,8 +638,8 @@ class Lowering:
                 raise LowerError(f"no lowering for {i}")
         if op in ("add", "adc", "sub", "sbb", "cmp", "and", "or", "xor", "test") \
                 and isinstance(i.operands[-1], Imm) and i.width == 16 and i.size - 2 in self.c.reloc:
-            # UW: a segment constant compared or added (`cmp word [bp-0Ch],5773h` at
-            # UW.EXE+14273): the immediate word is relocated, read as LOADSEG + it
+            # A segment constant compared or added (`cmp word [bp-0Ch],SEG`): the
+            # immediate word is relocated, read as LOADSEG + it
             v = i.operands[-1].value & 0xFFFF
             self.i = i = dataclasses.replace(i, operands=i.operands[:-1] + (
                 RtImm(16, f"#LOADSEG+{hx(v)}", 2),))
@@ -608,6 +648,12 @@ class Lowering:
             self.check_reloc(set())
         if self.c.ems_recheck:
             self.ems_recheck()
+        if self.c.ems and EMS_GUARD:
+            self.ems_guard("es")
+            if self.c.ems_ds:
+                self.ems_guard("ds")
+                if op in EMS_EXITS and not self.c.ems_far_inside:
+                    self.ems_exit()
         if self.c.vram and op not in STRING_OPS:
             for m in mem_dests(i):
                 self.vram_mark(m)
@@ -615,8 +661,8 @@ class Lowering:
         if ega is not None:
             self.ega_pre(ega)
         if self.c.frame_pop and op == "add":
-            # UW: add sp,imm discarding the innermost call's return IP (frame-pops.csv):
-            # its native frame goes with it, as op_pop's
+            # add sp,imm discarding the innermost call's return IP (frame-pops.csv): its
+            # native frame goes with it, as op_pop's
             self.e("addq.l #4,a7")
             self.stats["frame pop"] += 1
         fn()
@@ -628,12 +674,166 @@ class Lowering:
             for m in mem_dests(i):
                 if m.seg == "cs":
                     self.code_store(m)
+        if self.c.ems_exit_after and op not in ("jmp", "jmpf", "ret", "retf", "iret", "hlt"):
+            self.ems_exit(keep=True)
         self.out, compact_stats = compact(self.out)
         self.stats.update(compact_stats)
         return self.out
 
-    # -- VGA device lowering (from Secret Weapons of the Luftwaffe's EGA device
-    # lowering at b6fbf17): UW's video memory sites (annotations/vga-sites.csv,
+    # -- EMS model: the frame's pages are copied in on first access (ems.c) --
+    def ems_guard(self, seg: str) -> None:
+        """Before an instruction that accesses memory through `seg` (ES; DS in
+        listed code, Ctx.ems_ds): when it is D001h or above (its window may meet
+        the frame E0000h-EFFFFh), the runtime sets the segment's base register
+        for the access (rt_ems_es: a1, rt_ems_ds: a3; d7 = offset, d6 = bytes),
+        out of line: the base displaced onto the mapped page's store, or the
+        plain base with the frame pages copied in. A string instruction passes
+        the lowest of its operands through the segment (ES:DI, [SI] in its
+        segment) and the bytes from there to the last one's end (its size times
+        CX, REP, CX 0: one element, plus the distance between the two), or 0
+        with DF set: the whole window; one element through one operand
+        (LODS, STOS, SCAS, a MOVS or CMPS operand alone in the segment, no REP)
+        passes its own bytes, as an operand's access does, and checks the cache
+        inline whatever DF is. So the base is plain only while the
+        segment is below D001h; every access at or above runs right after its
+        guard (a label: no formation carries over it, reuse.py). Keeps every
+        other register, X, and the CCR where flags enter in it. Elsewhere DS
+        and SS are checked at their loads instead (putseg)."""
+        i = self.i
+        if i.op in ("lea", "nop"):
+            return
+        mems = [o for o in i.operands if isinstance(o, Mem) and o.seg == seg]
+        # the string operands through seg: ES:DI, and [SI] in seg (its override)
+        index = [r for r, on in (("a4", i.op in ("movs", "cmps", "lods") and (i.seg or "ds") == seg),
+                                 ("a5", seg == "es" and i.op in ("movs", "cmps", "stos", "scas")))
+                 if on]
+        string = bool(index)
+        single = string and not i.rep and len(index) == 1   # its bytes at the index
+        xlat = i.op == "xlat" and (i.seg or "ds") == seg
+        if not mems and not string and not xlat:
+            return
+        tag = "ex" if seg == "es" else "dx"
+        k = sum(1 for x in self.cold if x.startswith(f"{self.c.label}_{tag}"))
+        cold, back = f"{self.c.label}_{tag}{k}", f"{self.c.label}_{tag[0]}r{k}"
+        keep = bool(self.c.ccr_in)
+        # cmp and bcc keep X; emitted directly (the X whitelist has no branches)
+        if keep:
+            self.out.append("\tmove.w ccr,-(sp)")
+        self.out.append(f"\tcmp.w #$d001,{SEGSLOT[seg]}(a6)")
+        self.out.append(f"\tbcc {cold}")
+        self.out.append(f"{back}:")
+        if keep:
+            self.out.append("\tmove.w (sp)+,ccr")
+        hot, x_cf, self.out = self.out, self.x_cf, [f"{cold}:"]
+        reg = "a1" if seg == "es" else "a3"
+        cache = f"rt_ems_cache_{seg}"
+        if not keep:                      # X (the hot path saved a live CCR)
+            self.e("move.w ccr,-(sp)")
+        if not string or single:
+            # The one-entry cache's hit inline (rt_entry.s
+            # EMS_GUARD, ems.c rt_ems_cache_es/ds): the same segment and the
+            # access's bytes within the cached offsets give the cached base;
+            # a miss enters EMS_GUARD past its own cache check; d6 untouched.
+            n = i.width // 8 if single else 1 if xlat else max(1, mems[0].width // 8)   # far: 4
+            self.e("move.l d7,-(sp)")
+            if single:
+                self.e("moveq #0,d7")
+                self.e(f"move.w {index[0]},d7")
+            elif xlat:
+                self.e("moveq #0,d7")
+                self.e("move.b d0,d7")
+                self.e("add.w d3,d7")
+            else:
+                self.offset_d7_zx(mems[0])
+            self.e(f"movea.w {SEGSLOT[seg]}(a6),{reg}")
+            self.e(f"cmpa.w {cache},{reg}")
+            self.e(f"bne.s {cold}m")
+            self.e(f"cmp.w {cache}+2,d7")
+            self.e(f"bcs.s {cold}m")
+            self.e(f"addq.l #{n},d7")
+            self.e(f"cmp.l {cache}+4,d7")
+            self.e(f"bhi.s {cold}s")
+            self.e(f"movea.l {cache}+8,{reg}")
+            self.e(f"bra.s {cold}d")
+            self.out.append(f"{cold}s:")
+            self.e(f"subq.l #{n},d7")
+            self.out.append(f"{cold}m:")
+            self.e("move.l d6,-(sp)")
+            self.e(f"moveq #{n},d6")
+            self.e(f"jsr {'rt_ems_es_miss' if seg == 'es' else 'rt_ems_ds_miss'}")
+            self.e("move.l (sp)+,d6")
+            self.out.append(f"{cold}d:")
+            self.e("move.l (sp)+,d7")
+            if not keep:
+                self.e("move.w (sp)+,ccr")
+            self.e(f"bra {back}")
+            self.cold += self.out
+            self.out, self.x_cf = hot, x_cf
+            self.stats["EMS guard" if seg == "es" else "EMS DS guard"] += 1
+            self.stats["EMS guard cache inline"] += 1
+            return
+        self.e("movem.l d6-d7,-(sp)")
+        if string:
+            # d7 the lowest offset, d6 the bytes from it: one operand's size
+            # times the count, plus the distance between SI and DI for two
+            w = i.width // 8
+            self.e("moveq #0,d6")
+            self.e("tst.b G_DF(a6)")
+            self.e(f"bne.s {cold}w")         # DF set: the whole window
+            self.e("moveq #0,d7")
+            self.e(f"move.w {index[0]},d7")
+            if len(index) == 2:
+                self.e(f"move.w {index[1]},d6")
+                self.e("cmp.l d7,d6")
+                self.e(f"bcc.s {cold}o")
+                self.e("exg d6,d7")
+                self.out.append(f"{cold}o:")
+                self.e("sub.l d7,d6")        # the higher minus the lower
+            if i.rep:
+                self.e("move.l d1,-(sp)")
+                self.e("and.l #$ffff,d1")
+                self.e(f"bne.s {cold}n")
+                self.e("moveq #1,d1")        # CX 0: one element, as without REP
+                self.out.append(f"{cold}n:")
+                if w == 2:
+                    self.e("add.l d1,d1")
+                self.e("add.l d1,d6")
+                self.e("move.l (sp)+,d1")
+            else:
+                self.e(f"addq.l #{w},d6")
+            self.out.append(f"{cold}w:")
+        self.e(f"jsr {'rt_ems_es' if seg == 'es' else 'rt_ems_ds'}")
+        self.e("movem.l (sp)+,d6-d7")
+        if not keep:
+            self.e("move.w (sp)+,ccr")
+        self.e(f"bra {back}")
+        self.cold += self.out
+        self.out, self.x_cf = hot, x_cf
+        self.stats["EMS guard" if seg == "es" else "EMS DS guard"] += 1
+
+    def ems_exit(self, keep: bool = False) -> None:
+        """Before a transfer out of listed code (EMS_EXITS), and after a listed
+        range's last instruction where it falls through out of it: DS still at
+        D001h or above has its frame pages copied in and a3 set plain
+        (rt_ems_ds_leave, a counted fallback), so code that does not guard DS
+        finds them live. Keeps every register but a3, X, and the CCR where flags
+        enter in it (`keep`: always, after an instruction)."""
+        k = sum(1 for x in self.cold if x.startswith(f"{self.c.label}_dy"))
+        cold, back = f"{self.c.label}_dy{k}", f"{self.c.label}_dz{k}"
+        keep = keep or bool(self.c.ccr_in)
+        if keep:
+            self.out.append("\tmove.w ccr,-(sp)")
+        self.out.append("\tcmp.w #$d001,G_DS(a6)")
+        self.out.append(f"\tbcc {cold}")
+        self.out.append(f"{back}:")
+        if keep:
+            self.out.append("\tmove.w (sp)+,ccr")
+        self.cold += [f"{cold}:", "\tmove.w ccr,-(sp)", "\tjsr rt_ems_ds_leave",
+                      "\tmove.w (sp)+,ccr", f"\tbra {back}"]
+        self.stats["EMS DS exit check"] += 1
+
+    # -- VGA device lowering (an EGA device lowering extended to VGA): the
+    # video memory sites (annotations/vga-sites.csv,
     # Ctx.ega). Their ES/DS operands may address VGA memory (A0000h-AFFFFh);
     # CS and SS operands never do (code, stack). The model is vga.c. A segment from 9001h to AFFFh
     # may reach the window: the runtime's rt_ega_* entries then go through the
@@ -767,7 +967,7 @@ class Lowering:
         if keep:
             self.e("move d6,ccr")
 
-    # -- D3 cell caches: CS stores that may reach a self-modified region -----
+    # -- cell caches: CS stores that may reach a self-modified region -----
     def code_store(self, m: Mem) -> None:
         """After a CS-segment store: where it may reach a cell cache's bytes, the
         region's store hook (smc.py `_wb`/`_ww`, d6.w = 1 + region offset of the
@@ -834,7 +1034,7 @@ class Lowering:
             self.ccr = set()
             self.x_cf = False
 
-    # -- D9 display: the graphics driver's stores to video memory ------------
+    # -- display: the graphics driver's stores to video memory ------------
     def vram_mark(self, m: Mem) -> None:
         """Before a store to `m` in the graphics driver: if its segment is
         A000h, rt_vram_mark widens the changed rows (d7 = offset, d6 = bytes)."""
@@ -876,7 +1076,7 @@ class Lowering:
     def src_operand(self, o, *, areg: bool, mem: bool, scratch: str = "d7",
                     pos: int | None = None) -> str:
         """Second operand as a 68k source: data register, #imm, an address register
-        (`areg`), the memory operand itself (`mem`; words are native, D1) or
+        (`areg`), the memory operand itself (`mem`; words are native) or
         `scratch` it was loaded into."""
         if isinstance(o, Imm):
             return f"#{self.imm(o, pos)}"
@@ -946,7 +1146,7 @@ class Lowering:
         if isinstance(a, Reg) and HALF.get(a.name, ("", 0))[1] and self.high_byte(op, a, b, need):
             return
         if op in ("or", "and", "test") and areg(a) and isinstance(b, Reg) and b.name == a.name:
-            # R14g: SI/DI with itself: the value stays; move.w sets the logic flags
+            # SI/DI with itself: the value stays; move.w sets the logic flags
             if need or self.c.fuse:
                 self.e(f"move.w {GREG[a.name]},d6")
                 self.finish_flags("logic", ok, "d6")
@@ -969,14 +1169,14 @@ class Lowering:
             return
         if (isinstance(a, Mem) and not ({"AF", "PF"} & need) and op != "test"
                 and (writes or isinstance(b, Imm))):
-            # in place on memory (words are native, D1)
+            # in place on memory (words are native)
             s = self.src_operand(b, areg=False, mem=False, scratch="d6")
             self.e(f"{m68}.{sz} {s},{self.ea(a).at(w)}")
             self.finish_flags(flagkind, ok)
             return
         # on a copy in d6
         if isinstance(a, Mem) and not writes:
-            # R14c: cmp/test of memory: the operand straight into d6, then the source
+            # Cmp/test of memory: the operand straight into d6, then the source
             self.e(f"move.{sz} {self.ea(a).at(w)},d6")
             s = self.src_operand(b, areg=not (logic or af), mem=False)
             ones = (1 << w) - 1
@@ -1002,7 +1202,7 @@ class Lowering:
 
     def areg_add(self, op: str, r: str, b) -> None:
         """add/sub on SI/DI with dead flags, in place on the address register (only
-        its low word is the guest value, R4)."""
+        its low word is the guest value)."""
         if isinstance(b, Imm):
             v = (b.value if op == "add" else -b.value) & 0xFFFF
             if 1 <= v <= 8:
@@ -1057,7 +1257,7 @@ class Lowering:
         return True
 
     def high_byte(self, op: str, a: Reg, b, need: set) -> bool:
-        """R14a: AH-DH idioms on the word without moving the byte down. SUB/XOR
+        """AH-DH idioms on the word without moving the byte down. SUB/XOR
         r,r: the byte cleared, flags (CF OF SF 0, ZF PF 1, AF 0) from `moveq #0`;
         OR/AND/TEST r,r: the value stays, logic flags of the byte from a masked
         copy; AND/OR/XOR r,imm with dead flags: the word op with the shifted
@@ -1088,7 +1288,7 @@ class Lowering:
         return False
 
     def keep_x(self, mark: int) -> bool:
-        """R28: X held guest CF at out[mark] and the operand setup after it changed
+        """X held guest CF at out[mark] and the operand setup after it changed
         X. Keep it in d6 across the setup: `subx.b d6,d6` (0 or FFh, X unchanged)
         first, `add.b d6,d6` (X from bit 7) before the setup's first use of d6,
         when that use writes d6 without reading it, no earlier line of the
@@ -1112,7 +1312,7 @@ class Lowering:
     def carry_op(self, m68, kind, a, b, w) -> None:
         """adc sbb: addx/subx need X = CF and Z preset to 1. Order: addresses and the
         source first (they may change X), then X from the state block or kept
-        across them (R28), then X-safe moves of the destination."""
+        across them, then X-safe moves of the destination."""
         sz = SZ[w]
         mark, x_in = len(self.out), self.x_cf
         if isinstance(a, Mem):
@@ -1394,7 +1594,7 @@ class Lowering:
                     self.mul_flags(["move.w d0,d7", "ext.l d7", "cmp.l d0,d7"])
             self.ccr = set()
             return
-        # R14i: the divide error out of line (`cold`, placed after the run), so
+        # The divide error out of line (`cold`, placed after the run), so
         # the normal path falls through
         fault = f"{self.c.label}_dz"
         div = "divs" if signed else "divu"
@@ -1461,7 +1661,7 @@ class Lowering:
                 self.putseg_repeat(a.name, "d7", False)
             return
         if isinstance(b, Reg) and b.name in SEGBASE:
-            # straight into the word destination (no zero-extension, R4)
+            # straight into the word destination (no zero-extension)
             src = f"{SEGSLOT[b.name]}(a6)"
             if isinstance(a, Mem):
                 self.e(f"move.w {src},{self.ea(a).w}")
@@ -1547,6 +1747,22 @@ class Lowering:
             self.putreg(r.name, "d7")
         else:
             self.e(f"movea.l d7,{GREG[r.name]}")
+
+    def offset_d7_zx(self, m: Mem) -> None:
+        """d7 := the operand's offset, zero-extended (word arithmetic keeps the
+        upper word clear)."""
+        regs = [x for x in (m.base, m.index) if x]
+        if not regs:
+            self.e(f"move.l #{hx(m.disp & 0xFFFF)},d7")
+            return
+        self.e("moveq #0,d7")
+        self.e(f"move.w {GREG[regs[0]]},d7")
+        if regs[0] in MIRROR:
+            self.e("eori.w #$7fff,d7")
+        if len(regs) == 2:
+            self.e(f"add.w {GREG[regs[1]]},d7")
+        if m.disp:
+            self.e(f"add.w #{hx(m.disp)},d7")
 
     def offset_d7(self, m: Mem) -> None:
         """d7 := the operand's offset (low word)."""
@@ -1638,7 +1854,7 @@ class Lowering:
     def op_pop(self):
         o = self.i.operands[0]
         if self.c.frame_pop:
-            # UW: the popped word is the innermost call's return IP; its native
+            # The popped word is the innermost call's return IP; its native
             # frame goes with it, so a later ret returns from a caller further out
             self.e("addq.l #4,a7")
             self.stats["frame pop"] += 1
@@ -1759,8 +1975,8 @@ class Lowering:
         self.e("jsr __set_flags")
 
     def trap_tf(self):
-        """TF set in the FLAGS image in d7 stops loudly, out of line (open-work
-        26: the game never sets TF; no single-step delivery)."""
+        """TF set in the FLAGS image in d7 stops loudly, out of line (no
+        single-step delivery)."""
         stop = f"{self.c.label}_tf"
         self.e("btst #8,d7")
         self.e(f"bne {stop}")
@@ -1824,7 +2040,7 @@ class Lowering:
         i = self.i
         if self.c.rep_hook is not None:
             self.c.need |= set(STATUS)  # an original slice boundary can expose every defined flag
-        # R21: the forward path falls through. Both directions keep the same
+        # The forward path falls through. Both directions keep the same
         # bodies and checks; global continuations cross the cold-code scope.
         back, end = f"{self.c.label}_dfback", f"{self.c.label}_dfend"
         self.e("tst.b G_DF(a6)")
@@ -1876,7 +2092,7 @@ class Lowering:
             self.e(f"jsr rt_out{w}")
         else:  # cmps scas: d7 - d6
             self.compare_pair(f"{k}({src},d7.w)", f"{k}(a1,d6.w)")
-        if op in ("movs", "cmps", "lods", "outs"):     # low words (R4)
+        if op in ("movs", "cmps", "lods", "outs"):     # low words
             self.e(f"{add},a4")
         if op in ("movs", "cmps", "stos", "scas"):
             self.e(f"{add},a5")
@@ -1888,7 +2104,7 @@ class Lowering:
             self.e(f"bra {top}")
 
     def string_fast(self, src: str | None, slow: str, end: str) -> None:
-        """REP with DF = 0 and CX != 0 (D11): taken when no SI/DI range reaches
+        """REP with DF = 0 and CX != 0: taken when no SI/DI range reaches
         10000h (offset + size * CX < 10000h: no access wraps and SI/DI end
         without wrapping), else `slow` (the element body).
         SI/DI are host pointers in the loop (base + 8000h - offset: just above
@@ -1901,6 +2117,14 @@ class Lowering:
         op, w = i.op, i.width
         sz, n = SZ[w], w // 8
         uses_si = op in ("movs", "cmps")
+        if op in ("movs", "stos") and port.variant("lower_rep_short"):
+            # A short count runs the element body: below the fast path's fixed cost
+            # (REP MOVSW about 34 instructions and 2 per element against the body's
+            # 11: break-even 3.6 elements, DERIVED from the emitted code; 3.6 to 5
+            # over MOVSW, STOSW, STOSB).
+            self.e(f"cmp.w #{REP_SHORT},d1")
+            self.e(f"bls {slow}")
+            self.stats["string short count"] += 1
         self.e("moveq #0,d7")
         self.e("move.w d1,d7")
         if n == 2:
@@ -1938,15 +2162,15 @@ class Lowering:
         self.stats["string fast path"] += 1
 
     def string_pairs(self) -> None:
-        """REP STOSW / REPE CMPSW, two elements per long (R12). The long at
+        """REP STOSW / REPE CMPSW, two elements per long. The long at
         -(p) holds the guest-first element in its low word (higher host
-        address). STOSW: AX doubled (R24 below). CMPSW: CX/2 pairs by `cmp.l`;
+        address). STOSW: AX doubled (below). CMPSW: CX/2 pairs by `cmp.l`;
         in a mismatching pair the low words decide which element stopped; CX =
         the words of [ES:DI] after it; an odd last element alone; the flags of
         the last pair compared as the element body does."""
         loop, tail, fin = self.local(), self.local(), self.local()
         if self.i.op == "stos":
-            # R24: every store writes AX and the fast path has no poll or read,
+            # Every store writes AX and the fast path has no poll or read,
             # so the order is free: a first word where the pointer is not long
             # aligned, eight longs per pass (the remainder by a computed entry),
             # an odd last word after them. AX:AX in a0, the word count in d7.
@@ -1980,7 +2204,7 @@ class Lowering:
             self.e("clr.w d1")
             self.stats["string pairs"] += 1
             return
-        # R26: eight pairs per pass after the remainder pairs; the end of
+        # Eight pairs per pass after the remainder pairs; the end of
         # [ES:DI] in d7 gives CX (the fast path's range ends below 10000h). The
         # passes wait in d1's upper word; a0 may hold the source base.
         rem, pairs, found = self.local(), self.local(), self.local()
@@ -2041,7 +2265,7 @@ class Lowering:
         either, which equals the element order unless [ES:DI] starts 1-3
         bytes above [SI] (a4 - a5 in 1..3) and overwrites the second word
         before it is read: that case, and CX < 4, take the element loop.
-        Otherwise as R24: a first word where the destination is not long
+        Otherwise as above: a first word where the destination is not long
         aligned, eight longs per pass, an odd last word."""
         words, loop, fin, done = self.local(), self.local(), self.local(), self.local()
         self.e("cmp.w #4,d1")
@@ -2185,7 +2409,7 @@ class Lowering:
 
     def dispatch_near(self, how: str) -> None:
         """Target IP in d7: compare with the known targets, else the runtime table."""
-        # R22: a matched first walk call returns directly to the check.
+        # A matched first walk call returns directly to the check.
         # Keep every remaining target and fallback in an exact cold path.
         outline = how == "jsr" and bool(self.c.smc_targets)
         done = f"{self.c.label}_dispatchend" if outline else self.local() if how == "jsr" else None
@@ -2248,7 +2472,7 @@ class Lowering:
                 self.e(f"bra {done}")
             self.at(nxt)
         if self.c.program and self.c.complete:
-            # UW: a proved far table (the INT 0 thunk's code variable, code-vars.csv):
+            # A proved far table (a code variable, code-vars.csv):
             # any other target CS:IP (d6:d7) stops
             self.e("jmp rt_stop_unknown")
             self.stats["stop_unknown site"] += 1
@@ -2306,7 +2530,7 @@ class Lowering:
     def op_jmpf(self):
         f = self.far_operand()
         if self.c.driver_call:
-            # D9: the driver's retf comes back here; its outermost return
+            # The driver's retf comes back here; its outermost return
             # publishes the frame it drew (rt_vdrv_return), then returns to
             # the thunk's caller
             if not f:
@@ -2327,7 +2551,7 @@ class Lowering:
         self.push_far(self.c.cs, hx(i.next_ip))
         ret = i.next_ip + (2 if self.c.manager else 0)  # the manager skips `dw id`
         if self.c.driver_call:
-            # D9: a far call into a graphics driver (UW: none); its outermost
+            # A far call into a graphics driver; its outermost
             # return publishes what it drew (rt_vdrv_return keeps d7)
             self.e("addq.w #1,rt_vdrv_depth")
         if f:
@@ -2344,7 +2568,7 @@ class Lowering:
         lab = self.c.near(t) if self.c.near else None
         if lab:
             self.branch_cc(self.i.cc, lab)
-            # R14b: the fall-through keeps the CCR: what it held, or after a load
+            # The fall-through keeps the CCR: what it held, or after a load
             # the state block's image (it holds every live flag)
             if self.i.cc not in ("p", "np"):
                 loaded = not CC_READS[self.i.cc] <= self.c.ccr_in
@@ -2413,7 +2637,7 @@ class Lowering:
         self.ret(far=True)
 
     def ret(self, far: bool) -> None:
-        """Near IP in d7.w (R5); far CS:IP packed in d7.l (R33)."""
+        """Near IP in d7.w; far CS:IP packed in d7.l."""
         i = self.i
         if far:
             self.pop_far()
@@ -2422,7 +2646,7 @@ class Lowering:
         if i.operands:
             self.sub_const(i.operands[0].value, "d4")
         if far and self.c.far_jump:
-            # UW: push seg/push off/retf, a far jump: through the far rows, the native
+            # Push seg/push off/retf, a far jump: through the far rows, the native
             # frames untouched (the target's own return finds its caller's)
             for line in ("moveq #0,d6", "swap d7", "move.w d7,d6", "clr.w d7", "swap d7"):
                 self.e(line)
@@ -2486,10 +2710,10 @@ class Lowering:
         self.e("jsr rt_halt" if self.c.program else "jmp T_HALT")
 
 
-# Vectors the game installs handlers for (docs/external-surface.md); every other
-# software interrupt is a runtime service, which reads no guest flags and leaves
+# Vectors the game installs handlers for (port.GUEST_VECTORS: INT 21h AH=25h); every
+# other software interrupt is a runtime service, which reads no guest flags and leaves
 # those it does not define unchanged in the state block.
-GUEST_VECTORS = {0x00, 0x08, 0x0F, 0x15, 0x23, 0x24, 0x3F}  # AH=25h, docs/external-surface.md
+GUEST_VECTORS = frozenset(port.GUEST_VECTORS)
 
 
 def signed(v: int) -> int:
@@ -2565,6 +2789,7 @@ def reads(i: Insn, program: bool = False) -> set:
 
 
 STRING_OPS = ("movs", "cmps", "stos", "lods", "scas", "outs")
+REP_SHORT = 3   # string_fast, lower_rep_short: REP MOVS/STOS counts up to this run the element body
 DEST_WRITERS = ("mov", "add", "adc", "sub", "sbb", "and", "or", "xor", "inc", "dec", "neg", "not",
                 "rol", "ror", "rcl", "rcr", "shl", "shr", "sar", "pop")
 

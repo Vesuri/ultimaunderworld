@@ -1,8 +1,7 @@
-# Copied from Wing Commander 2 translator/reglive.py at bd4f356 (manifest/references.tsv).
 """Conservative DX liveness within one basic block.
 
 Unknown instructions/runtime boundaries read DX. The 186+ three-operand imul
-(X-Wing ec4a238) writes only its destination. All block entries/exits keep
+writes only its destination. All block entries/exits keep
 the ordinary register contract. No profile observations participate in proof.
 """
 from .decode import Mem, Reg

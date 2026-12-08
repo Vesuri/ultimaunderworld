@@ -1,4 +1,3 @@
-# Copied from Wing Commander 2 translator/interp.py at bd4f356 (manifest/references.tsv).
 """Host interpreter for the IR: the semantics under test in the x86 differential.
 
 Guest RAM is linear (seg*16 + off, A20 on, no 1 MiB wrap), byte-exact and

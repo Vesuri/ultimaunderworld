@@ -1,0 +1,2 @@
+module,offset,jump_module,jump_offset,drivers,reason
+UW.EXE,21812,UW.EXE,21828,SBFM.ADV SBDIG.ADV,"the sound drivers' call gate: AIL function number in AX, looked up in the driver's function table (uw_model.driver_table), jumped to by push dx/push ax/retf (far-jumps.csv +21828)"

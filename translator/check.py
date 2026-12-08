@@ -1,5 +1,4 @@
-# Copied from Wing Commander 2 translator/check.py at bd4f356 (manifest/references.tsv).
-"""Guardrails G1 (generated files) and G2 (hand-written code), translation-lessons.md.
+"""Guardrails G1 (generated files) and G2 (hand-written code).
 
   python3 -m translator.check gen [--regen]   every build/gen file has a
       valid header whose inputs digest matches the current translator,
@@ -7,9 +6,9 @@
       (no hand edits); --regen also regenerates to a temporary directory and
       requires byte-identical output.
   python3 -m translator.check lint [paths]    no guest-address-named symbol
-      in hand-written code (default: src/, amiga/), and in its C and C++ every
-      pointer to a custom-chip or CIA register volatile (plan rule 12; AmigaXDev
-      amiga-hardware.md: -O2 turned a blitter wait into `bra.s .`).
+      in hand-written code (default: the project's src and amiga directories), and in its C and C++
+      every pointer to a custom-chip or CIA register volatile (-O2 turns a blitter
+      wait on a non-volatile pointer into `bra.s .`).
 """
 
 from __future__ import annotations
@@ -24,7 +23,7 @@ from . import gen, image
 
 HAND = ("src", "amiga")
 SOURCES = {".c", ".cc", ".cpp", ".h", ".hpp", ".s", ".asm", ".i", ".inc"}
-# The root's name stands in while the scope is empty (port-plan P2).
+# The root's name stands in while the scope is empty.
 MODULES = "|".join(re.escape(m.split(".")[0])
                    for m in dict.fromkeys(image.SCOPE + image.M.OUT_OF_SCOPE + [image.M.ROOT]))
 # Identifiers that name a guest address: generated-label style, IDA/Ghidra style,
@@ -57,7 +56,7 @@ def check_gen(regen: bool, out: Path = gen.OUT) -> list[str]:
     for f in files:
         data = f.read_bytes()
         lines = data.split(b"\n", 4)
-        if len(lines) < 5 or not lines[0].startswith(b"; uw-gen"):
+        if len(lines) < 5 or not lines[0].startswith(b"; " + gen.VERSION.split()[0].encode()):
             bad.append(f"{f.name}: no generator header")
             continue
         module = lines[1].decode().removeprefix("; module ")

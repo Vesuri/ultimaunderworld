@@ -1,4 +1,3 @@
-# Copied from Wing Commander 2 translator/support.py at bd4f356 (manifest/references.tsv).
 """Translator-emitted 68020 support: state-block equates and the flag/BCD helpers
 the lowering calls (`jsr __name`). Generic x86 semantics, no guest routine.
 
@@ -9,11 +8,11 @@ other register; the CCR is clobbered.
 
 from __future__ import annotations
 
-from .lower import LOADSEG, STATE_EQU
+from .lower import STATE_EQU, segment_equates
 
 
 def equates() -> str:
-    lines = [f"LOADSEG\tequ\t${LOADSEG:04x}"]
+    lines = segment_equates()
     lines += [f"{n}\tequ\t{v}" for n, v in STATE_EQU]
     return "\n".join(lines) + "\n"
 

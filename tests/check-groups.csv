@@ -1,6 +1,6 @@
 group,inputs
 make,Makefile amiga/env.sh
-translator,translator/*.py tools/uw_model.py tools/bc_exe.py tests/uc.py @make
+translator,translator/**/*.py tools/uw_model.py tools/bc_exe.py tests/uc.py @make port/__init__.py annotations/modules.csv annotations/irq-gates.csv annotations/irq-handlers.csv annotations/irq-ivt.csv annotations/irq-ports.csv annotations/irq-stacks.csv
 runtime,src/runtime/* src/platform/host/* tests/host_run.py tests/memwatch.c tests/rep_replay.py
 amiga,src/main.cpp src/platform/amiga/**/* amiga/Makefile amiga/*.sh amiga/*.gdb
 toolchain,~/.local/opt/bin/m68k-amiga-elf-gcc ~/.local/vasmm68k_mot ~/.local/share/amiga/unicorn/lib/libunicorn.2.dylib
@@ -12,6 +12,6 @@ everything,@translator @runtime @amiga @toolchain tools/*.py tools/*.cpp tools/*
 map,tests/test_map.py tools/vroomm_check.py tools/sweep.py tools/code_writes.py tools/surface.py tools/hot_loops.py tools/uw_model.py tools/bc_exe.py translator/decode.py annotations/noreturn.csv annotations/code-vars.csv annotations/tables.csv annotations/self-modifying.csv annotations/entries.csv annotations/indirect.csv docs/external-surface.md docs/hot-loops.md reference/milestones.csv ref/dosbox/runs/ms-*/result.txt ref/dosbox/runs/hot-*/result.txt @make
 corpus,reference/milestones.csv ref/dosbox/runs/ms-*/result.txt
 hostlock,tests/irq_monitor.py tests/host_resume.py tests/host_cov.c tests/sync-set.csv tests/uc.py tools/reference.py tools/seeds.py reference/milestones.csv manifest/milestones.sha256 @translator @runtime @toolchain @annotations
-annotations,annotations/*.csv tests/audit.csv
+annotations,annotations tests/audit.csv
 decode-annotations,annotations/entries.csv annotations/indirect.csv annotations/noreturn.csv annotations/runtime.csv annotations/self-modifying.csv
 emit-annotations,annotations/align.csv annotations/bp-regions.csv annotations/driver-slots.csv annotations/ems-deferred.csv annotations/entries.csv annotations/far-jumps.csv annotations/flags.csv annotations/frame-calls.csv annotations/frame-pops.csv annotations/hle.csv annotations/indirect.csv annotations/irq-stops.csv annotations/jump-returns.csv annotations/noreturn.csv annotations/outline.csv annotations/push-calls.csv annotations/runtime.csv annotations/seg-repeat.csv annotations/self-modifying.csv annotations/vga-sites.csv build/gen/poll-points.csv build/gen/irq-hold.csv

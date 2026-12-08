@@ -1,22 +1,21 @@
-# Copied from Wing Commander 2 translator/smc.py at bd4f356 (manifest/references.tsv).
-"""D16: a self-modified region as a run-time cell walk (option c), with a
-cell cache (D3, open-work 32).
+"""A self-modified region as a run-time cell walk (option c), with a
+cell cache.
 
 The region's writers produce a closed set of cell forms
 (annotations/self-modifying.csv, kind `form`): opcode bytes fixed, `ww` a
 word operand patched at run time. The exact walk (`_x`) starts at the entry
-IP in d7, matches the guest bytes at each cell (descending in host memory,
-D1; a0 one byte below the cell's first byte, so its first word is (a0))
+IP in d7, matches the guest bytes at each cell (descending in host memory;
+a0 one byte below the cell's first byte, so its first word is (a0))
 against the forms, runs the matched form with its operand words read from
 guest RAM and returns at the planted RET; any other byte, or a cell past the
 region, stops (rt_stop_unknown). Each form's text is checked against the
 decoder, so the lowering below is the lowering of the decoded instruction
-with the run-time operand. Mov cells run as a counted run (R7): the mov
+with the run-time operand. Mov cells run as a counted run: the mov
 cells that fit before the bound are counted once, and each cell is still
 matched from guest RAM when it runs (one long read: opcode word low,
 operand word high); the first other cell leaves the run for the other forms.
 
-The walk itself runs cached cells (D3). A cell is matched once, from the
+The walk itself runs cached cells. A cell is matched once, from the
 guest bytes, when a walk first reaches it (`_decode`: mov and reload cells
 up to the bound, a cached cell, a RET or any other byte); its bytes are then
 covered (`_cov`: the first byte's value at a cell start, 1 inside). A mov
@@ -371,12 +370,12 @@ def exact(label: str, cs: str, first_ip: int, last_ip: int, forms: list[str],
     return lines
 
 
-# -- UW (S8): the exact walk over a region's listed cells --------------------------
+# -- the exact walk over a region's listed cells ------------------------------
 def vga_run(label: str, cs: str, first_ip: int, last_ip: int, st: str, stride: int) -> list[str]:
-    """UW (speed): a run of `movsb; add si,stride-1` cell pairs (4 code bytes each)
+    """A run of `movsb; add si,stride-1` cell pairs (4 code bytes each)
     from the walk's IP, in a copy where no flag is live, as one strided copy to one
-    VGA plane: the 3D view's row copy (UW.EXE+014EC) stores every fourth byte of a
-    view row to one plane. Entered at the walk's entry (`{st}_ip` set); falls into
+    VGA plane: a planar row copy that stores every fourth byte of a row to one
+    plane. Entered at the walk's entry (`{st}_ip` set); falls into
     `{label}_cell` with the IP, SI and DI past the pairs it ran, or unchanged.
     Each pair's bytes are matched from guest RAM (one long), so the run is the
     cells' own instructions: the MOVSB as lower.vga_byte stores it (DF clear,
@@ -416,8 +415,8 @@ def vga_run(label: str, cs: str, first_ip: int, last_ip: int, st: str, stride: i
 
 def cells(label: str, cs: str, first_ip: int, last_ip: int, forms: list[tuple[bytes, list[int], list]],
           stats=None, state: str | None = None, run: int = 0) -> list[str]:
-    """The exact walk over a region whose cells are whole instructions (UW's generated
-    scaler, UW.EXE+0283A..034B9: the 14 cells its generators emit, docs/map.md). Entered
+    """The exact walk over a region whose cells are whole instructions (a generated
+    routine: the closed set of cells its generators emit). Entered
     like `walk`: d7 = entry IP, the guest return IP pushed. Each cell is matched from
     guest RAM in the listed order (`forms`: its bytes, the positions of its fixed bytes
     and the lowering of its decoded instruction, which a byte operand reads from

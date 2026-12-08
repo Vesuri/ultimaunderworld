@@ -1,24 +1,21 @@
-# Adapted from AmigaXDev share/x86-translator/translator/irqcache.py at 2b22a80 (manifest/references.tsv).
 """A cache of the footprint proof's handler runs (build/irq-cache), keyed on all they read.
 
 A handler run (irq.Handler.run) is a pure function of:
-- the code that runs: the irq module, the modules its handler runs call into (sem, ir,
-  decode, image, cfg for the units' methods, this module), the Python version, and the
-  image model (tools/uw_model.py, tools/bc_exe.py: M.overlays, M.driver_table);
+- the code that runs: the irq module as loaded (canonical or lineage_b), the modules
+  it calls into (sem, ir, decode, image, port, cfg for the units' methods, this
+  module), the Python version, and the port's sources and image model (port.files);
 - the annotations: every file the irq module names in an `image.rows("...")` call
   (a call with any other argument disables the cache: it could read an unnamed file),
   and the root image file (image.overlays);
 - the program it is given, through View: only the attributes in VIEW (a read of any
   other fails, so a change in what the proof reads cannot go unkeyed), digested whole
   by value (`canon`: every field of every unit, instruction and module, recursively);
-- its arguments: the handler entry and the irq module's values from lower and emit
-  (`extra`: CC_READS, LOADSEG, DRIVER_SEG).
+- its arguments: the handler entry and the irq module's values from lower (`extra`).
 
 A hit is the stored footprint of the same key: the run it replaces would read the
 same inputs, so it would give the same footprint (the analyses do not depend on the
 hash seed or on what ran before them). An entry whose stored key differs, or that
-fails to load, is a miss, and so is a program with no stable encoding. UW_IRQ_CACHE=0
-disables the cache (UW: the generator's own switch, X86TR_IRQ_CACHE in the shared tree).
+fails to load, is a miss. X86TR_IRQ_CACHE=0 disables the cache.
 """
 from __future__ import annotations
 
@@ -29,7 +26,7 @@ import re
 import sys
 from pathlib import Path
 
-from . import image
+from . import image, port
 
 VIEW = ("units", "succ", "hle", "dispatch", "indirect")
 KEEP = 4                 # entries kept per handler (the newest)
@@ -38,7 +35,7 @@ NAMED = re.compile(r"\bimage\.rows\(\"([^\"]+)\"\)")
 
 
 def enabled() -> bool:
-    return os.environ.get("UW_IRQ_CACHE", "1") != "0"
+    return os.environ.get("X86TR_IRQ_CACHE", "1") != "0"
 
 
 def directory() -> Path:
@@ -127,16 +124,18 @@ def code_digest(irq_module) -> str | None:
     if len(ROWS.findall(text)) != len(names):
         return None
     h = hashlib.sha256(f"python {sys.version}\0".encode())
-    for mod in (irq_module, sem, ir, decode, image, cfg, sys.modules[__name__]):
+    for mod in (irq_module, sem, ir, decode, image, port, cfg, sys.modules[__name__]):
         f = Path(mod.__file__)
         h.update(f"{mod.__name__}\0".encode() + f.read_bytes() + b"\0")
-    for f in (image.REPO / "tools/uw_model.py", image.REPO / "tools/bc_exe.py"):
+    for f in port.files():
         h.update(f"{f.name}\0".encode() + f.read_bytes() + b"\0")
     for name in sorted(set(names)):
         f = image.ANNOTATIONS / name
         h.update(f"{name}\0".encode() + (f.read_bytes() if f.exists() else b"(absent)") + b"\0")
-    root = image.M.REF / image.M.ROOT     # M.overlays reads the root's file
-    h.update(b"root\0" + (root.read_bytes() if root.exists() else b"(absent)"))
+    root = image.M.image_file()     # the root's load image, or its file
+    if not isinstance(root, (bytes, bytearray)):
+        root = Path(root).read_bytes() if Path(root).exists() else b"(absent)"
+    h.update(b"root\0" + bytes(root))
     return h.hexdigest()
 
 
