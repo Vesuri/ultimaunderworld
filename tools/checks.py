@@ -24,6 +24,20 @@ outside it (tool binaries), and @group names from tests/check-groups.csv. A glob
 matches nothing is an error, so a declaration cannot silently go empty. Tier 0 is the
 per-edit set, tier 1 the per-commit set; tier 2 is `run --fresh` of everything plus an
 audit.
+
+Every run logs what its Python processes open under WATCH (tools/check_reads, a
+sitecustomize put first on PYTHONPATH; NAME.reads beside the stamp), and the run fails red on
+
+  an annotation it read but does not declare (annotations/X.csv, and tests/audit.csv), and
+  generated code or a build of it (GENERATED: opened, or named to a subprocess) read by a
+  check that declares neither that file nor every annotation: the generator reads them
+  all, so its output stands for all of them (tools/affected.py and the stamp audit cover
+  the rest). A declared build/gen file is digested with whether build/gen is current
+  (gen_fresh: every module header's inputs digest is the generator's for the current
+  inputs), so a stale build/gen never shows a check green.
+
+So a check names the annotations it reads instead of the whole directory, and an annotation
+edit stales only the checks that read it.
 """
 
 from __future__ import annotations
@@ -41,6 +55,13 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
+TRACER = Path(__file__).resolve().parent / "check_reads"
+ANNOTATIONS = "annotations/"
+AUDIT = "tests/audit.csv"     # the generator's audit counts: read like an annotation
+# the generator's output and what is built from it (build/gen's modules, the host objects
+# and lockstep image, the Amiga objects and images)
+GENERATED = ("build/gen/", "build/host/", "build/amiga", "amiga/obj/", "amiga/out/", "tmp/rep-host/")
+WATCH = (ANNOTATIONS, AUDIT) + GENERATED
 
 
 class Registry:
@@ -48,6 +69,7 @@ class Registry:
                  store: Path | None = None):
         self.root = root
         self.store = store or root / "tmp/checks"
+        self._fresh: bool | None = None
         with (groups or root / "tests/check-groups.csv").open() as f:
             self.groups = {r["group"]: r["inputs"].split() for r in csv.DictReader(f)}
         with (checks or root / "tests/checks.csv").open() as f:
@@ -85,10 +107,31 @@ class Registry:
 
     def digest(self, name: str) -> str:
         h = hashlib.sha256(self.command(name).encode() + b"\0")
-        for f in self.files(name):
+        files = self.files(name)
+        for f in files:
             rel = str(f.relative_to(self.root)) if f.is_relative_to(self.root) else str(f)
             h.update(rel.encode() + b"\0" + hashlib.sha256(f.read_bytes()).digest())
+        if any(f.is_relative_to(self.root / "build/gen") for f in files):
+            h.update(b"build/gen " + (b"fresh" if self.gen_fresh() else b"stale"))
         return h.hexdigest()
+
+    def gen_fresh(self) -> bool:
+        """build/gen generated from the current inputs: each G1 file's `; inputs` line is
+        translator.gen's inputs_digest of its module now."""
+        if self._fresh is None:
+            sys.path.insert(0, str(self.root))
+            try:
+                from translator import gen
+            finally:
+                sys.path.remove(str(self.root))
+            self._fresh = True
+            for f in sorted((self.root / "build/gen").glob("*.s")):
+                head = f.read_text(errors="replace").split("\n", 4)[:4]
+                if len(head) < 4 or not head[1].startswith("; module ") or not head[2].startswith("; inputs "):
+                    continue
+                if head[2].split()[2] != gen.inputs_digest(head[1].split()[2]):
+                    self._fresh = False
+        return self._fresh
 
     def stamp(self, name: str) -> dict | None:
         p = self.store / f"{name}.json"
@@ -102,15 +145,38 @@ class Registry:
             return "stale", d
         return ("green" if s["ok"] else "red"), d
 
+    def undeclared(self, name: str, reads: list[str]) -> list[str]:
+        """What a run read that its declaration does not cover (the module docstring)."""
+        declared = {str(f.relative_to(self.root)) for f in self.files(name) if f.is_relative_to(self.root)}
+        every = {str(f.relative_to(self.root)) for f in (self.root / ANNOTATIONS).glob("*.csv")}
+        every |= {AUDIT} if (self.root / AUDIT).is_file() else set()
+        out = sorted({p for p in reads if (p.startswith(ANNOTATIONS) and p.endswith(".csv") or p == AUDIT)
+                      and p not in declared and (self.root / p).is_file()})
+        built = sorted({p for p in reads if (p + "/").startswith(GENERATED) and p not in declared})
+        if built and not every <= declared:
+            out.append(f"{built[0]} (generated: needs every annotation, {len(built)} paths)")
+        return out
+
     def run(self, name: str) -> bool:
         d = self.digest(name)
         t = time.time()
-        r = subprocess.run(["/bin/bash", "-c", self.command(name)], cwd=self.root, text=True,
-                           capture_output=True)
-        ok = r.returncode == 0
         self.store.mkdir(parents=True, exist_ok=True)
+        trace = self.store / f"{name}.reads"
+        trace.unlink(missing_ok=True)
+        real = self.root.resolve()      # the processes' own paths are resolved ones
+        env = dict(os.environ, UW_CHECK_READS=str(trace), UW_CHECK_ROOT=str(real),
+                   UW_CHECK_WATCH=":".join(str(real / w) for w in WATCH),
+                   PYTHONPATH=os.pathsep.join([str(TRACER)] + ([os.environ["PYTHONPATH"]]
+                                                               if os.environ.get("PYTHONPATH") else [])))
+        r = subprocess.run(["/bin/bash", "-c", self.command(name)], cwd=self.root, text=True,
+                           capture_output=True, env=env)
+        reads = sorted({line.split(" ", 1)[1] for line in trace.read_text().splitlines()}) \
+            if trace.exists() else []
+        extra = self.undeclared(name, reads)
+        ok = r.returncode == 0 and not extra
         log = self.store / f"{name}.log"
-        log.write_text(r.stdout + r.stderr)
+        log.write_text(r.stdout + r.stderr + "".join(f"CHECKS FAIL: {name} read an undeclared input: {x}\n"
+                                                   for x in extra))
         # Stamped under the inputs seen before the run: an input the check itself rewrites
         # leaves it stale, never falsely green.
         (self.store / f"{name}.json").write_text(json.dumps(

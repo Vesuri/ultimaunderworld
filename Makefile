@@ -162,7 +162,7 @@ t-sab-image-proof:
 	$(call RUN,sabotage-image-proof,python3 tests/test_image_proof.py)
 
 # --- The translator, its tests and the builds (Wing Commander 2 bd4f356, docs/upstream.md) ---
-.PHONY: gen gen-check lint test test-sabotage host amiga smoke size test-amiga-speech amiga-play perf-freeze perf-turn t-resume-plants t-sab-resume test-amiga-music
+.PHONY: gen gen-check lint test test-sabotage host amiga smoke size test-amiga-speech amiga-play perf-freeze perf-turn t-resume-plants t-sab-resume test-amiga-music t-amiga-music
 
 PYTHON ?= python3
 gen:
@@ -396,6 +396,7 @@ test-amiga-speech: amiga
 	@$(ENV) $(NICE) $(PYTHON) tests/amiga_speech.py
 test-amiga-music: amiga
 	@$(ENV) $(NICE) $(PYTHON) tests/amiga_music.py
+t-amiga-music: test-amiga-music
 
 # The turning bench (docs/open-work.md, Speed; tools/ab_runs.py turn): freeze the built tree
 # as an arm (ARM=tmp/s13/arms/NAME, a new directory), then run the arms interleaved on the
@@ -454,7 +455,7 @@ check-audit: gen-check build/host/uw.elf
 # Every check target the Makefile runs (tests/test_checks.py holds the registry to it).
 print-checks:
 	@echo $(TESTS) $(SAB_TESTS) $(DOS_TESTS) t-map t-sab-map $(HOST_MILESTONES:%=t-host-%) t-sab-host-m01-title t-sab-host-m05-level1 t-sab-host-m07-save \
-		$(FM_MILESTONES:%=t-fm-paula-%) t-sab-fm-paula
+		t-resume-plants t-sab-resume t-amiga-music $(FM_MILESTONES:%=t-fm-paula-%) t-sab-fm-paula
 
 # --- The release (S12: the 0.1 pre-alpha; docs/release.md, docs/whdload.md) ---
 # Adapted from X-Wing's Makefile at 871ea0a and Wing Commander 2's at bd4f356

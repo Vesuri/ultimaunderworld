@@ -111,7 +111,9 @@ From Wing Commander 2 `bd4f356` (and SWOTL before it), unchanged:
   re-records once; every milestone runs only at a phase gate.
 - `make status` first: a green check for unchanged declared inputs stands (`tools/checks.py`,
   `tests/checks.csv`). A new check gets its registry row, with every input it reads, in the
-  commit that adds it; the stamp audit (`make check-audit`) at each gate is the control.
+  commit that adds it: the runner's read log fails a run that reads an annotation, or
+  generated code, its row does not declare; the stamp audit (`make check-audit`) at each
+  gate is the control for the rest.
 - Before building a runtime surface, harness feature or translator feature, check the
   donors' newer commits (Wing Commander 2, X-Wing, SWOTL) and start from theirs.
 

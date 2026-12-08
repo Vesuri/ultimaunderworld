@@ -8,12 +8,17 @@
      declaration;
   4. control: the audit of honest checks passes;
   5. plant: an input glob that matches nothing is an error, not an empty declaration;
-  6. tests/checks.csv lists exactly the checks the Makefile runs (make print-checks).
+  6. tests/checks.csv lists exactly the checks the Makefile runs (make print-checks);
+  7. plants: a run that reads an annotation it does not declare, or generated code without
+     declaring every annotation (opened, or named to a subprocess), is red; controls green;
+  8. build/gen's freshness for a declared generated file: current after make gen; plant: a
+     changed inputs digest makes it stale.
 """
 
 from __future__ import annotations
 
 import contextlib
+import csv
 import io
 import sys
 import tempfile
@@ -81,10 +86,51 @@ def main() -> int:
         if rc == 0 or "leaky" not in out:
             bad.append(f"plant undeclared input: the stamp audit passed: {out}")
 
+        # 7. the read log: an annotation read but not declared fails the run red, and so
+        # does generated code read by a check that does not declare every annotation
+        # (through a Python open and through a subprocess argument); the controls declare
+        # what they read
+        (root / "annotations").mkdir()
+        (root / "build/gen").mkdir(parents=True)
+        for f in ("annotations/one.csv", "annotations/two.csv", "build/gen/UW.EXE.s"):
+            (root / f).write_text("x\n")
+        py = "python3 -c 'open(\"{}\").read()'"
+        with (root / "tests/checks.csv").open("w", newline="") as f:
+            csv.writer(f).writerows([
+                ("name", "tier", "inputs", "command"),
+                ("ann-declared", 1, "annotations/one.csv", py.format("annotations/one.csv")),
+                ("ann-undeclared", 1, "annotations/one.csv", py.format("annotations/two.csv")),
+                ("gen-declared", 1, "annotations/*.csv", py.format("build/gen/UW.EXE.s")),
+                ("gen-undeclared", 1, "annotations/one.csv", py.format("build/gen/UW.EXE.s")),
+                ("gen-argument", 1, "annotations/one.csv",
+                 "python3 -c 'import subprocess; subprocess.run([\"true\", \"-Ibuild/gen\"], check=True)'")])
+        rc, out = call(reg(), "run")
+        for n, want in (("ann-declared", "green"), ("ann-undeclared", "red"), ("gen-declared", "green"),
+                        ("gen-undeclared", "red"), ("gen-argument", "red")):
+            st = reg().state(n)[0]
+            if st != want:
+                bad.append(f"{'control' if want == 'green' else 'plant'} read log: {n} is {st}, not {want}")
+        log = (root / "tmp/checks/ann-undeclared.log").read_text()
+        if "undeclared input: annotations/two.csv" not in log:
+            bad.append(f"plant read log: the failure does not name the file: {log!r}")
+
         (root / "tests/checks.csv").write_text("name,tier,inputs,command\nempty,0,nothing/*.c,true\n")
         rc, out = call(reg(), "status")
         if rc == 0 or "matches no file" not in out:
             bad.append(f"plant empty glob: status accepted it: {out}")
+    # 8. build/gen's freshness (a declared generated file's digest carries it): the real
+    # tree is current after make gen; plant: a generator whose inputs digest differs
+    if (checks.REPO / "build/gen/UW.EXE.s").exists():
+        if not checks.Registry().gen_fresh():
+            bad.append("control: build/gen is not current for its inputs (run make gen first)")
+        sys.path.insert(0, str(checks.REPO))
+        from translator import gen
+        real, gen.inputs_digest = gen.inputs_digest, lambda m: "planted"
+        try:
+            if checks.Registry().gen_fresh():
+                bad.append("plant gen freshness: a changed inputs digest left build/gen fresh")
+        finally:
+            gen.inputs_digest = real
     # 6. the registry lists every check the Makefile runs, and only those
     import subprocess
     made = subprocess.run(["make", "-s", "print-checks"], cwd=checks.REPO, text=True,
