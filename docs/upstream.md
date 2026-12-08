@@ -256,6 +256,7 @@ upstream (`up`), is this port's only (`uw`) or is a rename (`ren`).
 | `tests/test_irq_cache.py` on the shared translator's proof (`Proof(gen=True)`, `proof_program()`), with a plant: a changed driver segment changes the cache key (the gap found in 9df10bd, fixed in AmigaXDev 58c5b88) | `tests/test_irq_cache.py` | uw |
 | `make gen-check` runs `x86tr verify` first: a local edit of `translator/` fails it | `Makefile` | uw |
 | `tools/affected.py` passes `x86affected.record` and `plan` a list of generated directories (the shared interface's `gens`) | `tools/affected.py` | uw |
+| `assemble` writes the `.s` and `.bin` under this process's own names and renames them into place (WC2 `121328d`'s): a reader of the shared cache never takes a partial image (MEASURED: six racing processes, 2 partial reads in 48 before, none after) | `tests/m68k_diff.py` | up |
 
 Still WC2's facts in the imported code, re-derived in their step: the cost model's
 coefficients (`tools/cost_model.json`, S9f).
