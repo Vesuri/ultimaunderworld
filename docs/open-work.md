@@ -310,7 +310,16 @@ checks are green for the current inputs.
      loop saved). Left, unpriced: the five-register save once a record (the registers a
      declined record puts back), the fillers' per-line edge steps through the frame and
      their three divides (the original's).
-  5. Copy-free EMS (donor item 1 below; owner order 2026-12-07, second).
+  5. Copy-free EMS (donor item 1 below; owner order 2026-12-07, second). The copies are
+     5.5% (`copy`) and `rt_ems_segments` 0.7% of the owner's scene on the 68030 (MEASURED
+     2026-12-09, the PC profile), about 0.8% in the turning bench's windows. Few of them
+     repeat bytes (host m09-turn resumed, MEASURED 2026-12-09, a scratch hook on `copy`
+     comparing its pages): 47 of 2,316 copies in leave the frame page as it was, 202 of 295
+     write-backs the store, so skipping those saves at most a tenth of the copies (about
+     0.5% of the scene, DERIVED). `copy` is already eight long moves a loop; a page's
+     16 KiB exceed the data cache, so it is bound by the memory (INFERRED, not measured).
+     What remains is the copy model itself, and the guarded model priced against it lost
+     (below): not pursued until a model that guards less is found.
   6. The changed-block present (donor item 2 below; approved 2026-12-07, third) is already
      the present's form: the c2p converts only the 32-pixel groups written since the last
      present (`rt_vga_rows`) and the pointer's box. In host m09-turn (MEASURED 2026-12-08,
