@@ -184,7 +184,7 @@ UNIT_TESTS = test_align test_align_convergence test_amiga_input test_block_bound
 	test_m68k_assembly test_next_branch test_oracle_boundary test_oracle_exception_writes \
 	test_reglive test_rep_lowering test_rep_replay test_replay_chords test_replay_events \
 	test_replay_run_isolation test_smc_flow test_sync_set test_irq_footprint test_vga_rows \
-	test_irq_ring test_display_palette test_sb_play test_audio test_affected
+	test_irq_ring test_display_palette test_sb_play test_audio test_affected test_irq_cache
 # The differential corpora: "forms" and "blocks" come from the game's code (S8: UW.EXE and
 # both drivers in scope); "space" and "boundary" are synthetic.
 X86_SHARDS = forms.0/8 forms.1/8 forms.2/8 forms.3/8 forms.4/8 forms.5/8 forms.6/8 forms.7/8 \

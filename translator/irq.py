@@ -70,10 +70,11 @@ facts, and private stacks (STACKS) with the interrupted SS:SP saved in module me
 from __future__ import annotations
 
 import re
+import sys
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 
-from . import image
+from . import image, irqcache
 from .decode import Far, Imm, Mem, Reg
 from .ir import FLAG_KINDS, T, mask
 from .lower import CC_READS, LOADSEG
@@ -2740,13 +2741,49 @@ def merge(fps) -> Footprint:
     return out
 
 
+def cache_extra():
+    """The values the handler runs take from lower and emit (irqcache's `extra`)."""
+    from .emit import DRIVER_SEG
+    return (CC_READS, LOADSEG, DRIVER_SEG)
+
+
+def footprints(prog, handlers, cached):
+    """{entry: footprint} of the handlers, each run or, with `cached` (gen's proof),
+    from translator/irqcache.py when nothing its run reads changed (AmigaXDev 2b22a80's
+    footprints, sequential here); and a note for gen's output."""
+    if not (cached and irqcache.enabled()):
+        return {h.entry: h.run() for h in handlers}, ""
+    code = irqcache.code_digest(sys.modules[__name__])
+    try:
+        program = irqcache.program_digest(irqcache.View(prog)) if code else None
+    except TypeError as e:
+        return {h.entry: h.run() for h in handlers}, f"irq cache: off ({e})"
+    if program is None:
+        return {h.entry: h.run() for h in handlers}, "irq cache: off (an unnamed image.rows)"
+    out, reused = {}, 0
+    for h in handlers:
+        k = irqcache.key(code, program, h.entry, cache_extra())
+        fp = irqcache.load(h.entry, k)
+        if fp is None:
+            fp = h.run()
+            irqcache.store(h.entry, k, fp)
+        else:
+            reused += 1
+        out[h.entry] = fp
+    return out, f"irq cache: {reused} of {len(handlers)} handler runs reused"
+
+
 class Proof:
-    def __init__(self, prog, compute_rows=None):
+    """`cached`: gen's proof, its handler runs through translator/irqcache.py."""
+
+    def __init__(self, prog, compute_rows=None, cached=False):
         self.prog = prog
         self.entries = handler_entries()
-        self.handlers = [Handler(prog, e) for e in sorted(self.entries)]
+        # UW (AmigaXDev 2b22a80): the handlers see the program through irqcache.View,
+        # the parts the cache key covers, cached or not
+        self.handlers = [Handler(irqcache.View(prog), e) for e in sorted(self.entries)]
         self.handler = self.handlers[0]
-        self.fps = {h.entry: h.run() for h in self.handlers}
+        self.fps, self.cache_note = footprints(prog, self.handlers, cached)
         self.fp = merge(self.fps.values())
         self.main = Main(prog, self.entries).run()
         self.compute_rows = prog.compute_rows if compute_rows is None else compute_rows
@@ -3073,7 +3110,10 @@ class Proof:
                 + "main accesses " + ", ".join(f"{k} {v}" for k, v in sorted(c.items())))
 
 
-def prove(prog) -> Proof:
-    p = Proof(prog)
+def prove(prog, cached=False) -> Proof:
+    """The proof of prog; `cached`: gen's (footprints)."""
+    p = Proof(prog, cached=cached)
+    if p.cache_note:
+        print(p.cache_note)
     p.raise_errors()
     return p
