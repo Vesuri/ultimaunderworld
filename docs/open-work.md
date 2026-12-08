@@ -297,29 +297,19 @@ checks are green for the current inputs.
      the same columns), FM 0.7% (`fm_field`), the speech conversion only while speech plays
      (cutscenes): at X-Wing's 0.73 us a byte, 0.8–1.6% of that time at 11–22 kHz, 60% of
      it saved by long-at-a-time conversion (DERIVED; no reference holds a sound trace).
-  4. The natives tightened (owner, 2026-12-07, first): the shading pass's per-record setup
-     and its pixel loops, which still carry the x86's register pairs and index sums (BH/BL,
-     `not.w` into reversed guest memory: a transliteration by the native rule), as native 68k
-     (working values at full width, pixels a long at a time where the run allows); then the
-     fillers' setup and span loops the same way; `test_shade_pass`, `test_tex_fill`,
-     `test_table_fill` and their plants the oracle. The shading pass's first form lost
-     (2026-12-08, MEASURED, `make perf-turn`, three pairs): 234 and 235 3D frames against
-     the parent's 238 and 239, ranges disjoint. Its graded runs' fast form (both
-     accumulators complemented, bytes by predecrement, a pair loop) took the loop from 156
-     to 122 samples in the PC profile of the owner's scene, but the per-run range checks
-     (`sg_fit`, a multiply each, 29) and the extra calls and setup cost more (the graded
-     part 355 samples against 319): the runs are short. The per-record setup's changes saved
-     nothing (`sp_rec` 388 against 389). In the loop that is left, the table read and byte
-     store per pixel take most samples (122 of 174), and both forms do one each. Next for the
-     shading pass: the per-record setup itself (the five-register save, the record's words),
-     and a fast form only where a run is long enough to pay for its check.
-     The fillers' first tightening kept (2026-12-08, MEASURED, `make perf-turn`, three
-     pairs): 241 and 243 3D frames against the parent's 238 and 239, ranges disjoint;
-     `tex_fill` alone 240 and 240 against 239 and 239, overlapping. Both look a scanline's
-     row up once and keep the span's ends in registers instead of pushes; `tex_fill`'s texel
-     loop is 10 instructions (AX complemented: the mask's OR and AX's SUBX take the place of
-     the AND and the NOT). Left in both: the per-line edge steps through the frame (six
-     loads and six adds to memory) and the three divides, the original's.
+  4. The natives tightened (owner, 2026-12-07, first), `test_shade_pass`, `test_tex_fill`,
+     `test_table_fill` and their plants the oracle. Kept (MEASURED, `make perf-turn` on the
+     68030, interleaved pairs): the fillers (2026-12-08: 241 and 243 3D frames against 238
+     and 239, both ranges disjoint), a scanline's row looked up once, the span's ends in
+     registers, `tex_fill`'s texel loop in 10 instructions; the shading pass's per-record
+     setup (2026-12-09, six pairs: window 1 241-244 against 240-242, overlapping, medians
+     242 and 243 against 241; window 2 245-246 against 241-244, disjoint), its temporaries
+     in registers instead of the stack (the run-end check, DI, the step, the counts, SI),
+     the view buffer's EMS test once a call. Not kept: the graded runs' fast form (234 and
+     235 against 238 and 239: the runs are short, its per-run checks cost more than the
+     loop saved). Left, unpriced: the five-register save once a record (the registers a
+     declined record puts back), the fillers' per-line edge steps through the frame and
+     their three divides (the original's).
   5. Copy-free EMS (donor item 1 below; owner order 2026-12-07, second).
   6. The changed-block present (donor item 2 below; approved 2026-12-07, third) is already
      the present's form: the c2p converts only the 32-pixel groups written since the last
