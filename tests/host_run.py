@@ -366,8 +366,11 @@ SABOTAGE = {
                  "at once; fires only if rt_int takes it)",
     "idle-stack": "the console wait's SP two bytes lower at its first rt_idle (RT_IDLE_DEPTH)",
     "stall": "the code at R_0FA8F (a poll point m1 reaches) replaced by a 68k bra.s *: the guest "
-             "spins with no service or interrupt (the run's watchdog, at 20 s)",
+             "spins with no service or interrupt (the run's watchdog, at 20 CPU s)",
+    "limit": "the time limit at LIMIT_PLANT CPU s, far short of the milestone: the run stops as a "
+             "named failure, not a pass",
 }
+LIMIT_PLANT = 5
 # Plants that are caught only by their own check (the first problem's text): a
 # milestone without speech has no DSP block, one without keys no keyboard
 # interrupt, so they are left out there. hook-cf's key never reaches the BIOS
@@ -381,7 +384,7 @@ SABOTAGE_CATCH = {"ems-written": "EMS write-back skipped", "ems-load": "EMS writ
                   "dsp-status": "the model's 2a", "key-hook": "keyboard intercept",
                   "hook-cf": "svc_ret int 16", "int16-zf": "zf=", "pit": "PIT",
                   "idle": "console read with no key buffered", "idle-stack": "idle wait: stack",
-                  "stall": "stalled: no service event",
+                  "stall": "stalled: no service event", "limit": "time limit",
                   "write": "differs from the reference's at"}
 SPEECH = ("sb-block", "dsp-status")
 KEYED = ("key-hook", "hook-cf", "int16-zf")
@@ -504,7 +507,8 @@ class Host:
         self.stopped_at: str | None = None
         self.early: str | None = None     # the problem that stopped the run (stop_early)
         self.stalled: str | None = None
-        self.stall = 300                  # seconds without progress (run's watchdog)
+        self.stall = 300                  # CPU seconds without progress (run's watchdog)
+        self.timed_out: str | None = None
         self.stubs = {self.syms[n]: n for n in ("plat_alloc", "plat_free", "plat_open", "plat_create", "plat_read", "plat_write",
                                                 "plat_delete", "plat_seek",
                                                 "plat_calendar_date", "plat_file_stamp", "plat_close", "plat_make_dir", "plat_dir_names", "plat_file_info", "plat_timer_rate", "plat_pit_count", "plat_mouse", "plat_present", "plat_palette",
@@ -1818,34 +1822,44 @@ class Host:
         self.e.reg_write(U.M68K["a7"], STACK_TOP)
         self.halted = False
         # watchdog: a problem the checks will report stops the run at once, and so
-        # does a stall (no service event and no replayed interrupt for self.stall s)
+        # does a stall (no service event and no replayed interrupt for self.stall CPU s)
+        # and the time limit (`timeout` CPU s). Both count the process's CPU time, not the
+        # wall clock, so load from other work cannot fail a run (an 1800 s wall-clock limit
+        # failed passing runs of m03-m07 under load, MEASURED 2026-12-04). Not emulated
+        # instructions: Unicorn's instruction count hooks every instruction, m01-title
+        # 72.5 CPU s against 29.0 without it (MEASURED 2026-12-08).
         done = threading.Event()
+        cpu0 = time.process_time()
 
         def watchdog():
-            last, since = None, time.monotonic()
+            last, since = None, time.process_time()
             while not done.wait(1.0):
                 why = self.problem_now()
                 if why:
                     self.early = self.early or why
                     self.e.stop()
                     return
+                cpu = time.process_time()
+                if cpu - cpu0 > timeout:
+                    self.timed_out = f"time limit: {timeout} CPU s of emulation " \
+                                     f"(service events {len(self.services)}, interrupts replayed {self.irq_i})"
+                    self.e.stop()
+                    return
                 now = (len(self.services), self.irq_i)
                 if now != last:
-                    last, since = now, time.monotonic()
-                elif time.monotonic() - since > self.stall:
-                    self.stalled = f"stalled: no service event or replayed interrupt for {self.stall} s " \
+                    last, since = now, cpu
+                elif cpu - since > self.stall:
+                    self.stalled = f"stalled: no service event or replayed interrupt for {self.stall} CPU s " \
                                    f"(service events {now[0]}, interrupts replayed {now[1]})"
                     self.e.stop()
                     return
 
         guard = threading.Thread(target=watchdog, daemon=True)
         guard.start()
-        deadline = time.monotonic() + timeout
         begin = self.entry
         try:
             while True:
-                left = max(1, int((deadline - time.monotonic()) * 1_000_000))
-                err = self.e.start(begin, 0xFFFFFFFF, timeout_us=left)
+                err = self.e.start(begin, 0xFFFFFFFF)
                 if not err and self.save_due:       # at the resume point: save, go on there
                     self.save_due = False
                     begin = self.r("pc")
@@ -2314,14 +2328,15 @@ def main(argv=None) -> int:
     global TABLE
     ap = argparse.ArgumentParser()
     ap.add_argument("--milestone", default="m1")
-    ap.add_argument("--timeout", type=int, default=1800, help="seconds of emulation before failing")
+    ap.add_argument("--timeout", type=int, default=1800,
+                    help="CPU seconds of emulation before failing (the process's, not the wall clock)")
     ap.add_argument("--stale-polls", action="store_true",
                     help="diagnostic: run on a reference recorded with other poll points (never passes)")
     ap.add_argument("--collect-sync", action="store_true",
                     help="diagnostic: main accesses meeting the footprint do not stop the run; "
                          "the monitor lists the irq-sync.csv rows they need (never passes)")
     ap.add_argument("--stall", type=int, default=300,
-                    help="seconds without a service event or replayed interrupt before failing")
+                    help="CPU seconds without a service event or replayed interrupt before failing")
     ap.add_argument("--amiga", type=Path, help="also check this A1200-model capture")
     ap.add_argument("--label", action="store_true", help="print the milestone's label and exit")
     ap.add_argument("--sabotage", action="store_true",
@@ -2380,7 +2395,8 @@ def main(argv=None) -> int:
             if not args.plants and name == "write" and not {r["name"]: r for r in csv.DictReader(
                     TABLE.open())}[args.milestone]["files"]:
                 continue    # no file the reference wrote to compare
-            problems = check(args.milestone, args.timeout, None, name, stall=args.stall)
+            problems = check(args.milestone, LIMIT_PLANT if name == "limit" else args.timeout, None, name,
+                             stall=args.stall)
             catch = SABOTAGE_CATCH.get(name, "")
             hit = [p for p in problems if catch in p]
             print(f"sabotage {name:12} ({what}): {len(problems)} problems, first: "
@@ -2692,11 +2708,15 @@ def check(milestone: str, timeout: int, amiga: Path | None, sabotage: str | None
         script["save"] = step
         h.record()
     t0 = time.monotonic()
+    c0 = time.process_time()
     h.run(script, timeout)
-    print(f"host run: {time.monotonic() - t0:.0f} s{' (resumed)' if h.resumed else ''}")
+    print(f"host run: {time.monotonic() - t0:.0f} s, {time.process_time() - c0:.0f} CPU s"
+          f"{' (resumed)' if h.resumed else ''}")
     w = h.watch
     print(f"memory watch: {w.seen[0]} reads, {w.seen[1]} writes; {w.passed[0]} and {w.passed[1]} "
           f"passed to the Python hooks")
+    if h.timed_out:
+        problems.append(h.timed_out)
     if h.stalled:
         problems.append(h.stalled)
     elif h.early:
