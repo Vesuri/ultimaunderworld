@@ -302,7 +302,17 @@ checks are green for the current inputs.
      `not.w` into reversed guest memory: a transliteration by the native rule), as native 68k
      (working values at full width, pixels a long at a time where the run allows); then the
      fillers' setup and span loops the same way; `test_shade_pass`, `test_tex_fill`,
-     `test_table_fill` and their plants the oracle.
+     `test_table_fill` and their plants the oracle. The shading pass's first form lost
+     (2026-12-08, MEASURED, `make perf-turn`, three pairs): 234 and 235 3D frames against
+     the parent's 238 and 239, ranges disjoint. Its graded runs' fast form (both
+     accumulators complemented, bytes by predecrement, a pair loop) took the loop from 156
+     to 122 samples in the PC profile of the owner's scene, but the per-run range checks
+     (`sg_fit`, a multiply each, 29) and the extra calls and setup cost more (the graded
+     part 355 samples against 319): the runs are short. The per-record setup's changes saved
+     nothing (`sp_rec` 388 against 389). In the loop that is left, the table read and byte
+     store per pixel take most samples (122 of 174), and both forms do one each. Next for the
+     shading pass: the per-record setup itself (the five-register save, the record's words),
+     and a fast form only where a run is long enough to pay for its check.
   5. Copy-free EMS (donor item 1 below; owner order 2026-12-07, second).
   6. The changed-block present (donor item 2 below; approved 2026-12-07, third).
   7. Natives of the three hottest translated routines (owner, 2026-12-07, authorized; held
