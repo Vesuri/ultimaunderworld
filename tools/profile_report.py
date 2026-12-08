@@ -12,7 +12,8 @@ the window. Shares are self time.
 
 Attribution: generated code to the guest instruction whose label precedes
 the PC (`R_xxxxx`, `RPL_xxxxx`, ...: module + offset), grouped into guest
-routines at the targets of generated calls; other .text to its C/asm symbol;
+routines at the targets of generated calls, stub cells, indirect calls and entries
+(routine_entries); other .text to its C/asm symbol;
 Kickstart, the IRQ marker and PCs outside the first hunk by address class.
 Generated 68k instructions are also classed by role (poll point, return
 check, flag traffic, byte swap, segment base, other) from the disassembly.
@@ -26,6 +27,7 @@ real hardware too), and execution counts are not known.
 """
 import argparse
 import bisect
+import csv
 from collections import Counter, defaultdict
 from pathlib import Path
 import re
@@ -224,17 +226,72 @@ def roles(objdump, elf):
     return role
 
 
-def routine_entries(gen):
-    """Generated direct call targets; never silently report an empty map."""
+CALL = re.compile(r"^\s*(?:jsr|bsr)(?:\.[swl])?\s+(\w+)\s*(?:;.*)?$")
+JMP = re.compile(r"^\s*jmp\s+(\w+)\s*(?:;.*)?$")
+CELL = re.compile(r"^(\w+_cell):")
+TARGET = re.compile(r"([A-Z0-9]+\.[A-Z]+)\+0x([0-9a-fA-F]+)")
+DEFAULT_ANNOTATIONS = Path(__file__).resolve().parents[1] / "annotations"
+
+
+def routine_entries(gen, annotations=DEFAULT_ANNOTATIONS):
+    """Guest routine starts, {module: sorted offsets}; never silently an empty map:
+    - generated direct call targets (`jsr`/`bsr R_xxxxx`);
+    - overlay entries reached through a VROOMM stub cell some generated code calls
+      (`jsr R_xxxxx_cell`): the cell's `jmp` to the entry;
+    - indirect call targets: annotations/indirect.csv rows of a `call` or `lcall`, their
+      switch and traced targets (a `jmp` row's targets stay inside their routine);
+    - annotations/entries.csv's seeds other than continuations (`after ...`: a far
+      return's or a fault's resume site): driver functions, far pointers in data,
+      interrupt handlers, startup tables.
+    Without the last three, code reached by a far call through a stub, an indirect call
+    or an interrupt is counted under the routine before it."""
     entries = defaultdict(set)
+    cells, called = {}, set()
+
+    def add(mod, off):
+        if mod in TAG:
+            entries[mod].add(off)
+
     for source in Path(gen).glob("*.s"):
+        cell = None
         for line in source.read_text().splitlines():
-            m = re.match(r"^\s*(?:jsr|bsr)(?:\.[swl])?\s+(\w+)\s*(?:;.*)?$", line)
-            g = GUEST.fullmatch(m.group(1)) if m else None
-            if g:
-                entries[PREFIX[g.group(1)]].add(int(g.group(2), 16))
+            m = CELL.match(line)
+            if m:
+                cell = m.group(1)
+                continue
+            if line[:1] not in ("", "\t", " ", ";") and not (cell and line.startswith(cell + "_")):
+                cell = None
+            m = CALL.match(line)
+            if m:
+                if m.group(1).endswith("_cell"):
+                    called.add(m.group(1))
+                    continue
+                g = GUEST.fullmatch(m.group(1))
+                if g and not g.group(3):
+                    add(PREFIX[g.group(1)], int(g.group(2), 16))
+                continue
+            m = JMP.match(line) if cell else None
+            if m and cell not in cells:
+                g = GUEST.fullmatch(m.group(1))
+                if g and not g.group(3):
+                    cells[cell] = (PREFIX[g.group(1)], int(g.group(2), 16))
+    for c in called:
+        if c in cells:
+            add(*cells[c])
     if not entries:
         raise ValueError(f"no generated guest call targets in {gen}")
+    ann = Path(annotations)
+    if (ann / "indirect.csv").is_file():
+        with (ann / "indirect.csv").open() as f:
+            for r in csv.DictReader(f):
+                if r["instruction"].split()[0] in ("call", "lcall"):
+                    for mod, off in TARGET.findall(f"{r['switch_targets']} {r['traced_targets']}"):
+                        add(mod, int(off, 16))
+    if (ann / "entries.csv").is_file():
+        with (ann / "entries.csv").open() as f:
+            for r in csv.DictReader(f):
+                if not r["reason"].startswith("after "):
+                    add(r["module"], int(r["offset"], 16))
     return {k: sorted(v) for k, v in entries.items()}
 
 
@@ -340,7 +397,7 @@ def main():
     print("\n## Generated 68k instructions by role")
     for k, c in rolec.most_common():
         print(f"{pct(c)}  {k}")
-    print(f"\n## Guest routines (self, entry = generated call target; top {args.top})")
+    print(f"\n## Guest routines (self, entry = routine_entries; top {args.top})")
     for (mod, off), c in routine.most_common(args.top):
         print(f"{pct(c)}  {mod}+{off:05X}  calls {routine_calls.get((mod, off), 0)}")
     print(f"\n## Guest instructions (top {args.top})")

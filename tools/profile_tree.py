@@ -8,7 +8,7 @@
 
 Inputs: captures of `monitor profile N "" FILE` (tools/profile_report.py) and
 the exact ELF and generated `.s` that ran. A scope opens at a guest routine
-entry (generated call target) or a .text symbol start reached with A7 four
+entry (profile_report.routine_entries) or a .text symbol start reached with A7 four
 below the previous user-mode record (jsr/bsr) and closes at the first
 user-mode record with A7 above it. Supervisor-stack records (hardware
 interrupts) are not charged to a scope; a guest interrupt delivery (`rt_irq`

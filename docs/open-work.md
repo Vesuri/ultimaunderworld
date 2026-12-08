@@ -281,9 +281,10 @@ checks are green for the current inputs.
   range checks; the plain run's loop about 0.5%; `sp_grad` 5.1%), the fillers about 12%
   (`tf_go1` 4.9%, a third of it on its span loop's texel read and byte store; `tl_go1`
   3.7%), the c2p 10.2%, the port reads about 7.7% (3DAh, the DSP status), the EMS copies
-  about 6.2%. `tools/profile_report.py` groups a routine only at a direct generated call's
-  target (`calls 0` rows): code reached by a far, stub or indirect call joins the routine
-  before it, so a row may hold several; to fix before a translated routine is priced.
+  about 6.2%. Routines are grouped at direct generated call targets, the overlay entries
+  behind called stub cells, the indirect call targets and the entry seeds
+  (`routine_entries`, `test_profile_entries`); regrouped, one row of the top 30 moves
+  (UW.EXE+21812 to +2182A, 0.54%), the rest stand (MEASURED).
 
   The plan, biggest win first. Each step is measured on the cycle-exact 68030 against its
   parent (the turning bench, `make perf-turn`, [perf method](perf-method.md): 3D frames in
@@ -305,8 +306,8 @@ checks are green for the current inputs.
   5. Copy-free EMS (donor item 1 below; owner order 2026-12-07, second).
   6. The changed-block present (donor item 2 below; approved 2026-12-07, third).
   7. Natives of the three hottest translated routines (owner, 2026-12-07, authorized; held
-     until 4–6, being under 8% of the owner's scene together): named from a profile with
-     the routine grouping fixed.
+     until 4–6, being under 8% of the owner's scene together): UW.EXE+06A59 4.2%, +1FCA5
+     1.9%, +0CF99 1.8% on the owner's scene, grouped at every routine entry (MEASURED).
 
   From the donors' newer work ([upstream](upstream.md#the-donors-after-their-pins-read-2026-12-01)),
   each priced on UW's own profile before it is taken:
