@@ -260,7 +260,13 @@ tl_go:
 
 ; ---- a scanline: checked first, no guest state changed ----
 tl_line:
+	move.w	#$7ffe-ROWS,d7
+	sub.w	(F_Y,sp),d7
+	sub.w	(F_Y,sp),d7		; 7FFEh - (2 Y + 95Eh), at 16 bits
+	move.w	(a3,d7.w),d7		; the row's offset
 	move.w	(F_E+E_XL,sp),d6	; SI
+	add.w	d6,d7
+	movea.w	d7,a0			; DI, for the scanline (a5 the guest's until it is taken)
 	move.w	(F_E+E_XR,sp),d7
 	sub.w	d6,d7			; CX
 	beq.s	.nodiv
@@ -274,14 +280,8 @@ tl_line:
 .nodiv:	addq.w	#1,d7
 	ble	tl_go1			; no span
 	and.l	#$ffff,d7		; the count
-	move.w	(F_Y,sp),d6
-	add.w	d6,d6
-	add.w	#ROWS,d6
-	neg.w	d6
-	add.w	#$7ffe,d6
-	move.w	(a3,d6.w),d6		; the row's offset
-	add.w	(F_E+E_XL,sp),d6	; DI (16 bits)
-	and.l	#$ffff,d6
+	moveq	#0,d6
+	move.w	a0,d6			; DI (16 bits)
 	add.l	d7,d6
 	cmp.l	#$10000,d6
 	bhi	tl_out			; the span past ES's end
@@ -301,16 +301,9 @@ tl_line:
 
 ; ---- the scanline, the original's ----
 tl_go1:	st	(F_DONE,sp)
-	move.w	(F_Y,sp),d7
-	add.w	d7,d7
-	add.w	#ROWS,d7
-	neg.w	d7
-	add.w	#$7ffe,d7
-	move.w	(a3,d7.w),d7		; DI = the row's offset
 	move.w	(F_E+E_XL,sp),d6
 	movea.w	d6,a4			; SI = [7B7h]
-	add.w	d6,d7
-	movea.w	d7,a5			; DI + SI
+	movea.l	a0,a5			; DI = the row's offset + SI
 	move.w	(F_E+E_XR,sp),d1
 	sub.w	d6,d1			; CX
 	beq	.skip
@@ -354,22 +347,25 @@ tl_go1:	st	(F_DONE,sp)
 	jsr	rt_ems_seg_read		; the table's frame pages, as its load copies them in (read only)
 	move.w	(sp)+,G_DS(a6)
 .ems:	movem.l	d4/a1-a3,-(sp)
-	move.w	a4,-(sp)		; SI at the span's start
-	move.w	a5,-(sp)		; DI
-	move.w	d1,-(sp)		; the count
-	movea.l	(F_TAB+22,sp),a3	; DS the table (- 8000h)
-	move.w	(F_MASK+22,sp),d4	; the mask
-	move.w	(F_DXS+22,sp),d6	; DX's step
-	movea.w	(F_BPS+22,sp),a0	; BP's step
+	movea.l	(F_TAB+16,sp),a3	; DS the table (- 8000h)
+	move.w	(F_MASK+16,sp),d4	; the mask
+	move.w	(F_DXS+16,sp),d6	; DX's step
+	movea.w	(F_BPS+16,sp),a0	; BP's step
 	moveq	#0,d7
-	move.w	(4,sp),d7		; SI
-	lea	($7fff,a2),a4
+	move.w	a4,d7			; SI
+	exg	a2,a4
+	lea	($7fff,a4),a4
 	addq.l	#1,a4
 	suba.l	d7,a4			; SS:SI + 1 for the predecrement
-	move.w	(2,sp),d7		; DI
-	lea	($7fff,a1),a5
+	add.w	d1,d7
+	movea.w	d7,a2			; SI + count (a2 free in the loop, restored after)
+	move.w	a5,d7			; DI
+	exg	a1,a5
+	lea	($7fff,a5),a5
 	addq.l	#1,a5
 	suba.l	d7,a5			; ES:DI + 1
+	add.w	d1,d7
+	movea.w	d7,a1			; DI + count (a1 likewise)
 	eori.w	#$7fff,d5		; BP
 	subq.w	#1,d1			; the passes - 1 (DBF)
 .pass:	move.w	d2,d3
@@ -385,13 +381,8 @@ tl_go1:	st	(F_DONE,sp)
 	move.b	(a5),d0			; AL the last byte stored
 	clr.w	d1			; CX 0
 	eori.w	#$7fff,d5
-	move.w	(sp)+,d6		; the count
-	move.w	(sp)+,d7
-	add.w	d6,d7
-	movea.w	d7,a5			; DI + count
-	move.w	(sp)+,d7
-	add.w	d6,d7
-	movea.w	d7,a4			; SI + count
+	movea.l	a1,a5			; DI + count
+	movea.l	a2,a4			; SI + count
 	movem.l	(sp)+,d4/a1-a3		; DS back (SS:[7D4h])
 tl_edges:
 	subq.w	#1,(F_Y,sp)		; DEC [7CFh]

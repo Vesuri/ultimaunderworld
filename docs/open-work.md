@@ -313,6 +313,13 @@ checks are green for the current inputs.
      store per pixel take most samples (122 of 174), and both forms do one each. Next for the
      shading pass: the per-record setup itself (the five-register save, the record's words),
      and a fast form only where a run is long enough to pay for its check.
+     The fillers' first tightening kept (2026-12-08, MEASURED, `make perf-turn`, three
+     pairs): 241 and 243 3D frames against the parent's 238 and 239, ranges disjoint;
+     `tex_fill` alone 240 and 240 against 239 and 239, overlapping. Both look a scanline's
+     row up once and keep the span's ends in registers instead of pushes; `tex_fill`'s texel
+     loop is 10 instructions (AX complemented: the mask's OR and AX's SUBX take the place of
+     the AND and the NOT). Left in both: the per-line edge steps through the frame (six
+     loads and six adds to memory) and the three divides, the original's.
   5. Copy-free EMS (donor item 1 below; owner order 2026-12-07, second).
   6. The changed-block present (donor item 2 below; approved 2026-12-07, third).
   7. Natives of the three hottest translated routines (owner, 2026-12-07, authorized; held

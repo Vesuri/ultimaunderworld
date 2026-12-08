@@ -213,7 +213,13 @@ tf_go:
 
 ; ---- a scanline: checked first, no guest state changed ----
 tf_line:
+	move.w	#$7ffe-ROWS,d7
+	sub.w	(F_Y,sp),d7
+	sub.w	(F_Y,sp),d7		; 7FFEh - (2 Y + 95Eh), at 16 bits
+	move.w	(a3,d7.w),d7		; the row's offset
 	move.w	(F_E+E_XL,sp),d6	; SI
+	add.w	d6,d7
+	movea.w	d7,a0			; DI, for the scanline (a5 the guest's until it is taken)
 	move.w	(F_E+E_XR,sp),d7
 	sub.w	d6,d7			; CX
 	beq.s	.nodiv
@@ -230,14 +236,8 @@ tf_line:
 	bra.s	tf_go1			; CX + 1 is 0: the end, no span
 .nodiv:	addq.w	#1,d7
 	ble.s	tf_go1			; the end, no span
-	move.w	(F_Y,sp),d6
-	add.w	d6,d6
-	add.w	#ROWS,d6
-	neg.w	d6
-	add.w	#$7ffe,d6
-	move.w	(a3,d6.w),d6		; the row's offset
-	add.w	(F_E+E_XL,sp),d6	; DI (16 bits)
-	and.l	#$ffff,d6
+	moveq	#0,d6
+	move.w	a0,d6			; DI (16 bits)
 	and.l	#$ffff,d7
 	add.l	d7,d6
 	cmp.l	#$10000,d6
@@ -247,14 +247,7 @@ tf_line:
 tf_go1:	st	(F_DONE,sp)
 	move.w	(F_E+E_XL,sp),d6
 	movea.w	d6,a4			; SI = [7B7h]
-	move.w	(F_Y,sp),d7
-	add.w	d7,d7
-	add.w	#ROWS,d7
-	neg.w	d7
-	add.w	#$7ffe,d7
-	move.w	(a3,d7.w),d7
-	add.w	d6,d7
-	movea.w	d7,a5			; DI
+	movea.l	a0,a5			; DI
 	move.w	(F_E+E_XR,sp),d1
 	sub.w	d6,d1			; CX
 	beq	.skip
@@ -312,39 +305,39 @@ tf_go1:	st	(F_DONE,sp)
 	jsr	rt_ems_seg_read		; the texture's frame pages, as its load copies them in (read only)
 	move.w	(sp)+,G_DS(a6)
 .ems:	movem.l	d4/a2-a3,-(sp)
-	move.w	a5,-(sp)		; DI at the span's start
-	move.w	d1,-(sp)		; the count
-	movea.l	(F_TEX+16,sp),a3	; DS the texture (- 8000h)
-	move.w	(F_MASK+16,sp),d4	; the mask
-	move.w	(F_AXS+16,sp),d6	; AX's step
-	movea.w	(F_BPS+16,sp),a2	; BP's step
-	movea.w	(F_DXS+16,sp),a0	; DX's step
+	movea.l	(F_TEX+12,sp),a3	; DS the texture (- 8000h)
+	move.w	(F_MASK+12,sp),d4
+	not.w	d4			; NOT the mask
+	move.w	(F_AXS+12,sp),d6	; AX's step
+	movea.w	(F_BPS+12,sp),a2	; BP's step
+	movea.w	(F_DXS+12,sp),a0	; DX's step
+	moveq	#0,d7
+	move.w	a5,d7			; DI
 	lea	($7fff,a1),a5
 	addq.l	#1,a5			; ES:DI + 1 for the predecrement
-	moveq	#0,d7
-	move.w	(2,sp),d7		; DI
 	suba.l	d7,a5
+	add.w	d1,d7
+	movea.w	d7,a4			; DI past the span (a4 free in the loop)
 	eori.w	#$7fff,d5		; BP
+	not.w	d0			; NOT AX: NOT (AX and mask) = NOT AX or NOT mask
 	subq.w	#1,d1			; the passes - 1 (DBF); d7's upper word 0
 .pass:	move.w	d0,d7
-	and.w	d4,d7			; AX and the mask
+	or.w	d4,d7			; NOT (AX and the mask)
 	move.w	d2,d3
 	lsr.w	#8,d3			; BX = DH
-	add.w	d3,d7			; SI
-	not.w	d7			; FFFFh - SI: the texture's byte SI at a3 + that
+	sub.w	d3,d7			; NOT SI: the texture's byte SI at a3 + that
 	move.b	(a3,d7.l),-(a5)		; MOVSB
 	add.w	a0,d2			; DX += step
 	add.w	a2,d5			; BP += step: X the carry
-	addx.w	d6,d0			; AX += step + carry
+	subx.w	d6,d0			; NOT AX -= step + carry: NOT (AX + step + carry)
 	dbf	d1,.pass
 	clr.w	d1			; CX 0
 	eori.w	#$7fff,d5
+	not.w	d0			; AX
 	not.w	d7
 	addq.w	#1,d7
+	movea.l	a4,a5			; DI: the start + count
 	movea.w	d7,a4			; SI past the last texel
-	move.w	(sp)+,d7		; the count
-	add.w	(sp)+,d7
-	movea.w	d7,a5			; DI: the start + count
 	movem.l	(sp)+,d4/a2-a3		; DS back (SS:[7D4h])
 	subq.w	#1,(F_Y,sp)		; DEC [7CFh]
 	EDGE_STEP	E_UL
