@@ -137,6 +137,28 @@ def check_time():
     print('DOS time: four live AX/CX/DX and midnight-consumption cases match')
 
 
+def check_date(rows=None, plant=None):
+    """UW: AH=2Ah against the reference DOS (capture_date): the calendar set in the
+    runtime's dos_calendar as AH=2Bh sets the oracle's; the midnight flag consumed by AH=2Ch
+    only. plant: 'weekday' shifts AL, 'flag' advances the date at AH=2Ah too."""
+    rows = close_oracle.capture_date() if rows is None else rows
+    h = machine.machine()
+    for case, expected in zip(close_oracle.DATE_CASES, rows):
+        date, roll = case if isinstance(case[0], tuple) else (case, None)
+        h.e.write(h.syms['dos_calendar'], struct.pack('>I', date[0] << 16 | date[1] << 8 | date[2]))
+        if roll:
+            machine.write_guest(h, 0x470, b'\1')
+            if roll == 'time' or plant == 'flag':
+                service(h, 0x2c00)
+        service(h, 0x2a00)
+        ax, cx, dx = struct.unpack('>HHH', h.mem(h.syms['rt_r'], 6))
+        if plant == 'weekday':
+            ax = ax & 0xff00 | (ax + 1) % 7
+        assert (ax, cx, dx) == expected, (case, (ax, cx, dx), expected)
+    print(f'DOS date: {len(rows)} live AX/CX/DX cases match, the midnight flag by AH=2Ch only')
+    return rows
+
+
 def sabotage_close(rows):
     original = service
     for plant in ('read-stamp-lost', 'seek-keeps-write', 'stamp-dropped'):
@@ -206,6 +228,7 @@ if __name__ == '__main__':
     header = (H.REPO / 'src/platform/amiga/FileDate.h').read_text()
     check_conversion(rows, header)
     check_time()
+    date_rows = check_date()
     close_rows = close_oracle.check_clocks()
     check_close_runtime(close_rows)
     for date in [(1992, 2, 28), (2000, 2, 28), (2100, 2, 28)]:
@@ -213,6 +236,13 @@ if __name__ == '__main__':
     check_runtime(rows, close_rows)
     if args.sabotage:
         sabotage_close(close_rows)
+        for plant in ('weekday', 'flag'):
+            try:
+                check_date(date_rows, plant)
+            except AssertionError:
+                print(f'DOS date: {plant} fault caught')
+            else:
+                raise AssertionError(f'DOS date: {plant} escaped detection')
         for old, new in [('ticks / 100', 'ticks / 50'),
                          ('year % 100 != 0', 'year % 100 == 0'),
                          ('days + 1', 'days')]:

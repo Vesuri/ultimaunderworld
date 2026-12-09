@@ -693,6 +693,21 @@ static uint32_t dos_centiseconds(void)
     return t;
 }
 
+/* AH=2Ah: the DOS date, AL the weekday (Sunday 0), CX the year, DX month:day (X-Wing
+ * dos.c get_date at 37b2b71). The calendar is the platform's date at start-up (the
+ * player's clock on the Amiga, which the game's conversation code reads, UW.EXE+0F74B,
+ * m24-talk), advanced only by AH=2Ch's midnight flag, as the reference's DOS: AH=2Ah
+ * leaves the flag alone (MEASURED, tests/dosbox_close_dates.py capture_date). */
+static void get_date(void)
+{
+    uint32_t y = dos_calendar >> 16, m = (dos_calendar >> 8) & 255, d = dos_calendar & 255;
+    static const uint8_t offsets[12] = {0, 3, 2, 5, 0, 3, 5, 1, 4, 6, 2, 4};
+    uint32_t yy = m < 3 ? y - 1 : y;
+    SET_AL(rt_r.ax, (yy + yy / 4 - yy / 100 + yy / 400 + offsets[m - 1] + d) % 7);
+    rt_r.cx = (uint16_t)y;
+    rt_r.dx = (uint16_t)(m << 8 | d);
+}
+
 static void get_time(void)
 {
     uint8_t midnight = rd8(0x470);
@@ -932,6 +947,7 @@ void rt_int21(uint16_t cs, uint16_t ip)
         wr16(AL(rt_r.ax) * 4, rt_r.dx);
         wr16(AL(rt_r.ax) * 4 + 2, G_DS);
         break;
+    case 0x2a: get_date(); break;
     case 0x2c: get_time(); break;
     case 0x30:
         if (AL(rt_r.ax) == 0) {

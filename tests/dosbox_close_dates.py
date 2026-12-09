@@ -147,6 +147,38 @@ def capture_time():
     return list(struct.iter_unpack('<HHHH', data))
 
 
+# UW: AH=2Ah after AH=2Bh sets each date; the last two set the day before a change
+# and set the midnight flag, read after AH=2Ch and without it.
+DATE_CASES = [(1980, 1, 1), (1991, 1, 1), (1992, 2, 29), (1992, 4, 1), (1999, 12, 31),
+              (2000, 2, 29), (2024, 3, 3), (2026, 12, 9), (2099, 12, 31),
+              ((1992, 2, 28), 'time'), ((1999, 12, 31), 'flag')]
+
+
+def capture_date():
+    """The reference DOS's AX, CX and DX after AH=2Ah for each DATE_CASES row."""
+    from test_dos_search import capture as run_original
+    code = bytearray.fromhex('1e 07 bf 00 10')
+    for case in DATE_CASES:
+        date, roll = case if isinstance(case[0], tuple) else (case, None)
+        code.extend(bytes.fromhex('b9') + struct.pack('<H', date[0]) + bytes.fromhex('ba') +
+                    struct.pack('<H', date[1] << 8 | date[2]) + bytes.fromhex('b8 00 2b 57 cd 21 5f'))
+        if roll:
+            code.extend(bytes.fromhex('31 c0 8e c0 26 c6 06 70 04 01 1e 07'))
+            if roll == 'time':
+                code.extend(bytes.fromhex('b8 00 2c 57 cd 21 5f'))
+        code.extend(bytes.fromhex('b8 00 2a 57 cd 21 5f ab 89 c8 ab 89 d0 ab'))
+    code.extend(bytes.fromhex('ba 00 06 31 c9 b8 00 3c cd 21 89 c3 ba 00 10 b9'))
+    code.extend(struct.pack('<H', len(DATE_CASES) * 6))
+    code.extend(bytes.fromhex('b4 40 cd 21 b4 3e cd 21 b8 00 4c cd 21'))
+    assert len(code) < 0x500, len(code)
+    code.extend(bytes(0x500 - len(code)))
+    code.extend(b'RESULT.BIN\0')
+    with tempfile.TemporaryDirectory(prefix='uw-dos-date-') as tmp:
+        data = run_original(Path(tmp), code)
+    assert len(data) == len(DATE_CASES) * 6
+    return list(struct.iter_unpack('<HHH', data))
+
+
 def check_clocks():
     # Source-of-truth DOS paths were measured before instrumenting host time.
     # The two host-clock paths have a distinct noon input, not DOS close time.
