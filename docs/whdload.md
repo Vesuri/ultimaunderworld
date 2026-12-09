@@ -30,7 +30,7 @@ Test: `tools/test_whdload.py`. Packaging: [release.md](release.md).
   - no `STACKSIZE` (kick31's A600 patch);
   - an empty `slv_config`, as X-Wing's: no Custom options (Wing Commander 2's Custom1
     analog joystick is not taken; this game is played with the mouse and keyboard);
-  - `slv_info` "Version 0.1 alpha (02.12.2026)", `$VER: UltimaUnderworld.slave 0.1 (02.12.2026)`.
+  - `slv_info` "Version 0.1 alpha (09.12.2026)", `$VER: UltimaUnderworld.slave 0.1 (09.12.2026)`.
 - **Quit key:** Help (`$5f`), which has no entry in `Input.cpp`'s key table.
 - **Caches:** `CACHE`. `_bootdos` reads CACR and, if the instruction cache is off (WHDLoad
   without the MMU), sets `CACHECHIP`'s value.

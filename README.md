@@ -9,7 +9,7 @@ repository's static translator; there is no x86 emulator. The game runs as the o
 VGA version (320×200, 256 colours) on AGA, set up as on a PC with a Sound Blaster: its
 music and sound effects play on Paula.
 
-Current Amiga release: **0.1 (02.12.2026), a pre-alpha**.
+Current Amiga release: **0.1 (09.12.2026), an alpha**.
 
 ## What to expect from 0.1
 

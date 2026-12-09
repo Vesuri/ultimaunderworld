@@ -3,7 +3,7 @@
 Adapted from X-Wing's `docs/release.md` at `871ea0a` and Wing Commander 2's at `bd4f356`
 (`manifest/references.tsv`; the imported files are in [upstream](upstream.md)). The release
 set is plan step S12, without gate 6 (owner, 2026-12-01, [design](design.md)), with X-Wing's
-released pipeline as its donor: 0.1, a pre-alpha dated 02.12.2026 (owner, 2026-12-02). The slave and the release
+released pipeline as its donor: 0.1, an alpha dated 09.12.2026 (owner, 2026-12-09; the published pre-alpha was dated 02.12.2026). The slave and the release
 matrix (plan rule 12) are described in [whdload.md](whdload.md).
 
 The Amiga release ships no game data. The user installs it from their own four-floppy DOS
@@ -39,7 +39,7 @@ Not yet:
 
 - **Version:**
   - `VERSION` holds `0.1`.
-  - The literal version and date 02.12.2026 appear in the game's `$VER`
+  - The literal version and date 09.12.2026 appear in the game's `$VER`
     (`src/platform/amiga/version.s`), in the slave's `slv_info` and `$VER`, in the helper's
     `$VER` (`tools/install-data/install_config.h`), in `Install`'s `$VER`, in the ReadMe's
     History and in the archive's LHA date stamp.
@@ -61,7 +61,7 @@ Not yet:
     `UltimaUnderworldInstallData`, `Install`, `Install.info`, `ReadMe`, `ReadMe.info` and
     `LICENSE.LGPL.txt`, under `UltimaUnderworld Install/` with the drawer icon;
   - packs them with AmigaXDev's `amigaxdev.release`: LH5, level-0 headers, sorted members
-    and the DOS stamp of 02.12.2026;
+    and the DOS stamp of 09.12.2026;
   - refuses any member whose SHA-256 is an original's: `release/originals.sha256` (the
     four images and their archive) and every manifest that pins original or byte-derived
     material (`originals`, `dos-disks`, `dos-disk-files`, `dos-lha-members`,

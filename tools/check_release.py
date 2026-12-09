@@ -21,8 +21,8 @@ import subprocess
 from pathlib import Path
 from package_release import ORIGINAL_HASHES, PREFIX, ROOT, archive_name, crc16, members
 
-DATE = '02.12.2026'
-STAMP = (((2026 - 1980) << 9) | (12 << 5) | 2) << 16
+DATE = '09.12.2026'
+STAMP = (((2026 - 1980) << 9) | (12 << 5) | 9) << 16
 INSTALL = Path(os.environ.get('UW_INSTALLED', ROOT / 'tmp/dos/installed/UW'))
 IMAGES = Path(os.environ.get('UW_IMAGES', ROOT / 'tmp/dos/disks'))
 CHIP, EXP = 0xC0000, 0x700000 + 0x80000     # the slave's BaseMem; ExpMem: game plus Kickstart
