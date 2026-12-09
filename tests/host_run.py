@@ -342,7 +342,8 @@ SABOTAGE = {
     "irq-offset": "rt_irq_async starts the private stack at 7FFEh, not IRQ_SP (the relocated compare)",
     "keyon": "rt_out8 counts no AdLib key-on edge (its addq dropped)",
     "overlay": "the overlay stub table zeroed (machine.c overlay_row finds no overlay CS)",
-    "pit": "the sixth PIT latch answered one above the fifth: a full period gone, STRAX's delay loop ends 5 latches early",
+    "pit": "the sixth PIT latch answered one above the fifth: a full period gone (no target in UW: "
+           "its references read no PIT counter, m01, m05, m09 and m16 MEASURED)",
     "irq-footprint": "the monitor's footprint without the INT 08h handler's busy-word write row (I3)",
     "irq-sync": "the monitor's footprint without sync rows (I3)",
     "irq-bounds": "the monitor's irq-bounds.csv bounds one lower at their top (I3)",
@@ -365,7 +366,7 @@ SABOTAGE = {
     "int-short": "INT 33h's and 67h's short path services nothing (machine.c rt_int_short_c returns 0 "
                  "at once; fires only if rt_int takes it)",
     "idle-stack": "the console wait's SP two bytes lower at its first rt_idle (RT_IDLE_DEPTH)",
-    "stall": "the code at R_0FA8F (a poll point m1 reaches) replaced by a 68k bra.s *: the guest "
+    "stall": "the code at R_20A20 (the video mode query before INT 10h AH=0Fh, which m01 reaches; no trigger or interrupt hooks it) replaced by a 68k bra.s *: the guest "
              "spins with no service or interrupt (the run's watchdog, at 20 CPU s)",
     "limit": "the time limit at LIMIT_PLANT CPU s, far short of the milestone: the run stops as a "
              "named failure, not a pass",
@@ -641,8 +642,9 @@ class Host:
             self.idle_entry = idle_entry     # kept alive for the hook
             e.hook_range(U.HOOK_CODE, idle_entry, self.syms["rt_idle"], self.syms["rt_idle"])
         if sabotage == "keyon":  # addq.b #1,(a0,d7.w) -> nop; nop
-            a = self.syms["rt_out8"]
-            code = e.read(a, 0x100)
+            # UW: in opl_keyon, the edge's tail just before rt_out8 (rt_entry.s)
+            a = self.syms["rt_out8"] - 0x40
+            code = e.read(a, 0x140)
             e.write(a + code.index(bytes.fromhex("52307000")), bytes.fromhex("4e714e71"))
         if sabotage == "overlay":
             n = int.from_bytes(e.read(self.syms["overlay_count"], 4), "big")
@@ -899,7 +901,7 @@ class Host:
                     for k, b in enumerate(data):
                         self.e.write(TOP - psp - off - k, bytes([b]))
             if self.sabotage == "stall":     # before the code is translated
-                self.e.write(self.syms["R_0FA8F"], b"\x60\xfe")
+                self.e.write(self.syms["R_20A20"], b"\x60\xfe")
             if self.sabotage == "psp":
                 a = TOP - (0x8120 + 0x5d)
                 self.e.write(a, bytes([self.mem(a, 1)[0] ^ 0x20]))
