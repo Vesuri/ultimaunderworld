@@ -1,7 +1,7 @@
 # Copied from Wing Commander 2 tests/test_interrupt_frame_mask.py at bd4f356 (manifest/references.tsv).
 """Ownership of the existing dead-stack mask; no expansion of its bounds.
 
-The c28-c30 reference failures leave one runtime-written interrupt FLAGS
+WC2's c28-c30 reference failures leave one runtime-written interrupt FLAGS
 byte unmasked. Exercise the real compiled frame writer and generated PUSH,
 with a non-frame runtime write as a control against ignoring all runtime code.
 """
@@ -16,9 +16,9 @@ SABOTAGE = None
 
 def watching():
     h = H.Host(H.image.M.REF)
-    h.run({'keys': [], 'snapshots': [H.trigger('WC2.EXE+0')],
+    h.run({'keys': [], 'snapshots': [H.trigger('UW.EXE+0EC50')],
            'irqs': [], 'releases': []}, 30)
-    assert h.stopped_at == 'R_00000'
+    assert h.stopped_at == H.emit.label('UW.EXE', 0x0EC50), h.stopped_at
     h.halted = False
     if SABOTAGE == 'frame':
         h.frame_writer = (0, 0)  # Reintroduce runtime-frame mask removal.
@@ -46,8 +46,8 @@ class FrameMaskTests(unittest.TestCase):
         g = h.guest_regs(0)
         top = g['ss'] * 16 + g['sp']
         h.masked = set(range(top - H.DEAD_STACK, top))
-        # Execute a generated PUSH BP (WC2.EXE+00275), stopping before MOV BP,SP.
-        err = h.e.start(h.syms['R_00275'], h.syms['R_00276'], timeout_us=1_000_000)
+        # Execute a generated PUSH BP (UW.EXE+00073), stopping before MOV BP,SP.
+        err = h.e.start(h.syms['R_00073'], h.syms['R_00074'], timeout_us=1_000_000)
         self.assertFalse(err)
         self.assertEqual(h.gmem(top - 2, 2), struct.pack('<H', g['bp']))
         self.assertEqual(h.masked, set(range(top - H.DEAD_STACK, top - 2)))

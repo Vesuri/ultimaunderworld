@@ -146,7 +146,7 @@ def check_copy(hook, target, body, broken=False):
 def check_generation(body, sabotage):
     normal = emit.Program()
     # A recorded key/snapshot trigger in the middle of a production block.
-    node = ('WC2.EXE', 0x276)   # mov bp,sp after push bp at +00275
+    node = ('UW.EXE', 0x74)   # mov bp,sp after push bp at +00073
     assert node not in normal.leaders
     diagnostic = emit.Program(normal.units, diagnostic_hooks={node: 7})
     assert diagnostic.loop_heads == normal.loop_heads
@@ -162,11 +162,12 @@ def check_generation(body, sabotage):
     normal_lines, _ = normal.module_text(node[0])
     assert not any('rt_replay_point' in line for line in normal_lines)
     print(f'replay generation: {hooks} entries hooked, original poll points unchanged, normal output has no hooks')
-    # WC2 chooses no BP regions yet (a profile choice, P7): a fixture row whose
-    # component holds a loop head gives the guarded copy its hook
+    # UW chooses no BP regions (R6 not taken, docs/upstream.md): a fixture row whose
+    # component holds a loop head (UW.EXE+00003's, the head at +00014) gives the
+    # guarded copy its hook
     rows = emit.image.rows
     def fixture(name):
-        return [{'module': 'STRAX.DRV', 'writer': '0x009d7'}] if name == 'bp-regions.csv' else rows(name)
+        return [{'module': 'UW.EXE', 'writer': '0x00003'}] if name == 'bp-regions.csv' else rows(name)
     with mock.patch.object(emit.image, 'rows', fixture):
         normal = emit.Program(normal.units)
         copied = set().union(*(nodes for _, _, nodes, _ in normal.comps))

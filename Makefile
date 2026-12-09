@@ -187,7 +187,13 @@ UNIT_TESTS = test_align test_align_convergence test_amiga_input test_block_bound
 	test_reglive test_rep_lowering test_rep_replay test_replay_chords test_replay_events \
 	test_replay_run_isolation test_smc_flow test_sync_set test_irq_footprint test_vga_rows \
 	test_irq_ring test_display_palette test_sb_play test_audio test_affected test_irq_cache \
-	test_profile_entries
+	test_profile_entries test_irq_in_service test_dos_sda test_keyboard_prefix test_dos_search \
+	test_key_chords test_far_return_protocol test_host_launch test_interrupt_frame_mask \
+	test_mouse_irq test_file_dates test_undefined_flags test_replay_hooks test_profile_tools test_ems
+# The unit tests with plants (each takes --sabotage)
+SAB_UNIT_TESTS = test_dos_sda test_keyboard_prefix test_dos_search test_key_chords \
+	test_far_return_protocol test_host_launch test_interrupt_frame_mask test_file_dates \
+	test_replay_hooks test_profile_tools test_ems
 # The differential corpora: "forms" and "blocks" come from the game's code (S8: UW.EXE and
 # both drivers in scope); "space" and "boundary" are synthetic.
 X86_SHARDS = forms.0/8 forms.1/8 forms.2/8 forms.3/8 forms.4/8 forms.5/8 forms.6/8 forms.7/8 \
@@ -206,7 +212,7 @@ test: gen-check build/host/uw.elf
 SAB_TESTS = t-sab-x86 t-sab-m68k t-sab-host-smoke t-sab-smoke t-sab-irq t-sab-vga-rows \
 	t-sab-irq-ring t-sab-amiga-input t-sab-display-queue \
 	t-sab-display-palette t-sab-sb-play t-sab-audio t-sab-tex-fill t-sab-table-fill t-sab-shade-pass t-sab-edge-walk t-sab-view-copy t-sab-compute-contract \
-	t-sab-file-buffer
+	t-sab-file-buffer $(SAB_UNIT_TESTS:%=t-sab-unit-%)
 # One at a time: the x86 and 68020 plants each run UW_JOBS processes themselves.
 test-sabotage: gen-check build/host/uw.elf
 	@$(MAKE) -s -k $(SAB_TESTS)
@@ -231,6 +237,8 @@ t-m68k-boundary.0-of-1:
 		--record tmp/test/x86-side-boundary.pkl)
 t-unit-%:
 	$(call RUN,$*,$(PYTHON) tests/$*.py)
+t-sab-unit-%:
+	$(call RUN,sabotage-$*,$(PYTHON) tests/$*.py --sabotage)
 t-sab-x86:
 	$(call RUN,sabotage-x86,$(PYTHON) tests/x86_sabotage.py)
 t-sab-m68k:

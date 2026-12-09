@@ -431,11 +431,6 @@ checks are green for the current inputs.
   shown frame equals the reference's logo frame in every pixel and colour, at the start
   addresses the game's page flips write, with plants for the line stride, a 5-bit DAC and
   an early exit. Here, a shown frame against m01-title's.
-- **`tests/test_ems.py` unregistered** (WC2's EMS model against DOSBox-X): its frame dumps,
-  write-backs, aliases and the sliding window agree and its seven plants are caught, but the
-  free-page counts differ (A4h against BCh: S9a raised `RT_EMS_PAGES` for UW's reference
-  machine, the oracle still runs WC2's `memsize=4`; MEASURED 2026-12-04). The oracle's
-  memory as UW's reference, then a `checks.csv` row and the Makefile's unit list.
 - **The route past m36** (owner decision: the reference set stops at m36 for now). The
   player loses hit points at every stage from m25 (34 at m24, 4 at m35) and meets a ranged
   creature (object 218, item 77) in m37's corridor south of the third door: with 4 left,
@@ -456,11 +451,12 @@ checks are green for the current inputs.
 
 - **S9.** P5, the vertical slice, after the pre-alpha: host lockstep from the entry to the
   3D view and past it passes (`make test-host`: m01–m09 against host references recorded once with the
-  sync set of `tests/sync-set.csv`, the footprint proof on, its plants caught). Left: the
+  sync set of `tests/sync-set.csv`, the footprint proof on, its plants caught), and the host
+  tests WC2's import deferred to S9 are in `make test` on UW's own sites, vectors and rows,
+  with `test_ems` (14, eleven with plants; [upstream](upstream.md)). Left: the
   Amiga replay to the 3D view drawn by generated code, lazy EMS pages measured, the first
   profile on six workloads (standing, walking, turning, combat, inventory, a cut scene)
-  and the cost meter's baseline; the host tests deferred to S9 in [upstream](upstream.md)
-  into `make test`, `test_undefined_flags` with UW's own rows; WC2's host plants that do
+  and the cost meter's baseline; WC2's host plants that do
   not fit UW (`keyon`, `overlay`, `pit`, `stall` at R_0FA8F) adapted; the guards' and the
   cell walks' cost in the profile.
 

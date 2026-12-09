@@ -7,6 +7,7 @@ from pathlib import Path
 
 sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parents[1])]
 import host_run as H
+import uw_model
 
 U = H.U
 
@@ -37,13 +38,13 @@ def machine():
 
 
 def check_irq():
-    # WC2's reference vector F000:CFA0 (machine.c MOUSE_INT74_*, MEASURED: host-m0 IVT)
-    for seg, off in [(0xf000, 0xcfa0), (0xf000, 0xcfa1), (0xf001, 0xcfa0)]:
+    # UW's reference vector F000:D000 (machine.c MOUSE_INT74_*, MEASURED: the m00-entry IVT)
+    for seg, off in [(0xf000, 0xd000), (0xf000, 0xd001), (0xf001, 0xd000)]:
         h = machine()
         write_guest(h, 0x74 * 4, struct.pack('<HH', off, seg))
         h.post(0x74)
         result = call(h, 'rt_irq_c', 0x08220000, 0x100)
-        if (seg, off) == (0xf000, 0xcfa0):
+        if (seg, off) == (0xf000, 0xd000):
             assert result == 0 and not h.halted and h.mem(H.G_IRQ, 1) == b'\0', (result, h.log)
         else:
             assert h.halted and any('hardware interrupt vector' in x for x in h.log), h.log
@@ -75,11 +76,14 @@ def check_irq():
 
 
 def check_reference():
-    # Positive controls over WC2's mouse surface in the m2 reference (gate 1, run a):
-    # reset, set position and the position poll with motion and both button states;
-    # WC2 reads no motion counters (AX=0Bh) and takes no IRQ12 there (MEASURED).
-    trace = H.REPO / 'tmp/pc-runs/ref-m2-a/trace'
-    calls, positions, buttons, pending = set(), set(), set(), []
+    # Positive controls over UW's mouse surface in the m09-turn reference (from boot):
+    # one reset, the position poll with moved positions and both button states, and the
+    # motion counters (AX=0Bh) with motion read; UW sets no position (AX=4) and takes no
+    # IRQ12 there (MEASURED).
+    runs = uw_model.runs('reference:m09-turn')
+    assert runs, 'no reference m09-turn: make dos-reference'
+    trace = runs[0]
+    calls, positions, buttons, motion, pending = {}, set(), set(), set(), []
     for kind, regs in H.reference_services(trace):
         if kind == 'svc':
             pending.append(regs)
@@ -87,15 +91,17 @@ def check_reference():
             entry = pending.pop()
             if entry['vector'] != 0x33:
                 continue
-            calls.add(entry['ax'])
+            calls[entry['ax']] = calls.get(entry['ax'], 0) + 1
             if entry['ax'] == 3:
                 positions.add((regs['cx'], regs['dx']))
                 buttons.add(regs['bx'])
-    assert calls == {0, 3, 4}, calls
+            elif entry['ax'] == 0x0b:
+                motion.add((regs['cx'], regs['dx']))
+    assert set(calls) == {0, 3, 0x0b} and calls[0] == 1, calls
     assert len(positions) > 1 and buttons == {0, 1}, (positions, buttons)
+    assert len(motion - {(0, 0)}) > 0, motion
     assert not any(v == 0x74 for _, _, _, v in H.reference_inputs(trace)[0])
-    print('mouse reference: reset, set position, moved positions and both button states covered')
-
+    print('mouse reference: reset, moved positions, both button states and motion read covered')
 
 if __name__ == '__main__':
     check_irq()

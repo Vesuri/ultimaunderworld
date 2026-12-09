@@ -2,7 +2,7 @@
 """INT 67h EMS mapping (src/runtime/ems.c) against a live DOSBox-X oracle.
 
 One operation list drives both: a generated .COM program on DOSBox-X
-(memsize=4, the reference machine) and the host runtime. Results: every
+(memsize=4, XMS off: the reference machine) and the host runtime. Results: every
 call's AX (and BX/DX where the function returns them) and the whole 64 KB
 page frame at each dump. Covers allocation, filling every logical page
 through a frame page, write-back on remap, the game's sliding four-page
@@ -135,7 +135,8 @@ def oracle(operations):
         root = Path(tmp)
         (root / 'EMS.COM').write_bytes(program(operations))
         conf = root / 'oracle.conf'
-        conf.write_text('[sdl]\noutput=surface\n[dosbox]\nmemsize=4\n'
+        # UW's reference machine (tools/dos_reference.py MACHINE): XMS off, EMS on
+        conf.write_text('[sdl]\noutput=surface\n[dosbox]\nmemsize=4\n[dos]\nxms=false\nems=true\n'
                         '[cpu]\ncore=normal\ncputype=386\ncycles=max\n'
                         '[mixer]\nnosound=true\n[log]\nlogfile=dosbox.log\n')
         with (root / 'console.log').open('wb') as log:

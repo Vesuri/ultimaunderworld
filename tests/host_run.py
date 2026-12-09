@@ -2524,13 +2524,13 @@ def reference_clocks(trace):
         y, m, d = map(int, detail['dos_date'].split('-'))
         calendar = y << 16 | m << 8 | d
     # UW: the date patch fixes the DOS date; pc_run.py's UW_FIXED_FILE_CLOCK stamps every
-    # file the guest writes 1991-01-01 12:00 local (dosbox-x-uw-host-clock.patch)
+    # file the guest writes 1992-04-01 12:00 local (dosbox-x-uw-game.patch on host-clock's)
     fields = json.loads((trace.parent / 'clock-inputs.json').read_text())
     assert fields['basis'] == 'tools/patches/dosbox-x-uw-date.patch', fields['basis']
     if calendar is None:
         y, m, d = map(int, fields['dos_date'].split('-'))
         calendar = y << 16 | m << 8 | d
-    clock = time.mktime((1991, 1, 1, 12, 0, 0, 0, 0, -1))
+    clock = time.mktime((1992, 4, 1, 12, 0, 0, 0, 0, -1))
     return calendar, clock
 
 

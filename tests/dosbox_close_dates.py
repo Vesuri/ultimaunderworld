@@ -156,9 +156,12 @@ def check_clocks():
         if name == 'open':
             assert (row['time'], row['date'], row['size']) == (2048, 21025, 3)
         else:
-            time = 24576 if name in ('create', 'seek-after-write') else \
+            # The host-stamped closes take the pinned host file clock, UW's 1992-04-01
+            # 12:00 (dosbox-x-uw-game.patch); the others the program's DOS date, 1991-01-01.
+            host = name in ('create', 'seek-after-write')
+            time = 24576 if host else \
                 21 if name in ('read-after-write', 'read-write-again') else 28
-            assert (row['time'], row['date']) == (time, 5665), (name, row)
+            assert (row['time'], row['date']) == (time, 6273 if host else 5665), (name, row)
             assert row['size'] == (0 if name in ('create', 'truncate') else 3)
     # Turning the host pin off must leave the measured DOS-clock paths alone.
     natural = capture(False)

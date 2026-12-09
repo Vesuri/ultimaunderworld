@@ -26,9 +26,12 @@ def service(h, ax, dx=0, cx=0, bx=0):
 
 def check_runtime(rows, close_rows=None):
     close_rows = close_oracle.capture() if close_rows is None else close_rows
-    fixed_host = time.mktime((1991, 1, 1, 12, 0, 0, 0, 0, -1))
-    with patch.object(H.time, 'time', return_value=fixed_host):
+    # The runtime's DOS calendar from the host date at rt_start: the oracle program's
+    # DOS date, 1991-01-01 (AH=2Bh there); its closes then take UW's pinned host file
+    # clock, 1992-04-01 12:00 local (dosbox-x-uw-game.patch), as check_close_runtime.
+    with patch.object(H.time, 'time', return_value=time.mktime((1991, 1, 1, 12, 0, 0, 0, 0, -1))):
         h = machine.machine()
+    fixed_host = time.mktime((1992, 4, 1, 12, 0, 0, 0, 0, -1))
     with tempfile.TemporaryDirectory(prefix='swotl-dta-date-') as tmp:
         h.root = Path(tmp)
         for k, (name, (days, minutes, ticks, _time, _date)) in enumerate(rows.items()):
@@ -80,7 +83,7 @@ def check_close_runtime(rows, initial_date=(1991, 1, 1), midnight=0):
             patch.object(H.time, 'time', return_value=fixed_host):
         h = machine.machine()
         h.root = Path(tmp)
-        fixed_host = time.mktime((1991, 1, 1, 12, 0, 0, 0, 0, -1))
+        fixed_host = time.mktime((1992, 4, 1, 12, 0, 0, 0, 0, -1))  # the reference's host file clock
         H.time.time.return_value = fixed_host
         h.e.write(H.TOP + 1, struct.pack('>H', 0x4000))
         service(h, 0x1a00, 0x600)

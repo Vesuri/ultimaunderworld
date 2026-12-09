@@ -66,7 +66,8 @@ def check_delivery(corrupt_check=False):
                 if corrupt_check:
                     # Make the saved expected frame match the corrupt return.
                     # The positive controls must still pass; negative ones fail.
-                    h.e.write(h.r("a7") + 4, struct.pack(">HH", actual_cs, actual_ip))
+                    # UW: past the return address, EMS_SAVE's 8 bytes (rt_entry.s)
+                    h.e.write(h.r("a7") + 12, struct.pack(">HH", actual_cs, actual_ip))
 
             h.e.hook_range(U.HOOK_CODE, callback, target, target)
             h.e.reg_write(U.M68K["d7"], cs << 16 | ip)
