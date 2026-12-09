@@ -34,7 +34,7 @@ its binding rules: [speed-plan.md](speed-plan.md).
   the production image with the owner's save, `ref/saves/owner-past-locked-door/SAVE2`,
   each file checked against `manifest/owner-saves.sha256`: loaded from the menu to its last
   file, WEAPONS.DAT (field 1229), the pointer put on the view, then two 500-field windows
-  from field 1300 with the left button held for 490 of each, turning: the music plays in
+  from field 1400 with the left button held for 490 of each, turning: the music plays in
   field time from the start, so an absolute start gives every arm the same passage; an arm
   that reaches the first mark late fails. Only this bench measures a speed step (owner,
   2026-12-09): the scene the PC profiles are taken in, the owner's). Per window

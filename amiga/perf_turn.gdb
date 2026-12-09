@@ -1,5 +1,5 @@
 # Speed fixture (docs/open-work.md, Speed): the turning bench. With the key script of
-# perf_turn.keys (the owner's save loaded from the menu to its last file, WEAPONS.DAT, then two 500-field windows from field 1300
+# perf_turn.keys (the owner's save loaded from the menu to its last file, WEAPONS.DAT, then two 500-field windows from field 1400
 # with the left button held on the view, turning; three `shot` marks), prints at each mark the PAL field, the frames shown, the 3D view's copies to the
 # shown page (UW.EXE+0145D's entries), the I/O windows (amiga_io_begin) and the files
 # opened (plat_open, in images with and without the read-ahead); tools/ab_runs.py turn

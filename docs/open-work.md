@@ -336,7 +336,13 @@ checks are green for the current inputs.
      in window 1, 176 to 177 against 170 to 172 in window 2, both disjoint): the row
      `edge_walk` to the shading pass's CALL, `test_edge_walk` and its plants the oracle; its
      five loop heads left the sync set, and the synced host references were re-recorded
-     once (owner, 2026-12-09). Next: +1FCA5, then +0CF99.
+     once (owner, 2026-12-09). Not kept: +0CF99's vertex projection loop (+0CFC8..+0CFFC,
+     where most of its samples fall; the head kept in the sync set) as a native equal to
+     the original on 71 cases with 43 plants caught, 2026-12-09, MEASURED, five pairs: 181
+     to 183 3D frames against 180 to 182 in window 1, 173 to 174 against 173 to 174 in
+     window 2, both overlapping. Skipped (owner, 2026-12-09): +1FCA5, whose 116 samples
+     are spread over about 70 of its labels across 1.8 KiB with no loop among them. The
+     step is closed.
 
   From the donors' newer work ([upstream](upstream.md#the-donors-after-their-pins-read-2026-12-01)),
   each priced on UW's own profile before it is taken:
