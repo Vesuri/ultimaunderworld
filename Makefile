@@ -44,6 +44,7 @@ help:
 	@echo 'make host           the host image for Unicorn 68020: build/host/uw.elf'
 	@echo 'make test-host      gate 5: host lockstep m01-m05 against the host references, and its plants'
 	@echo '                   (each from its save when nothing before it changed; HOST_RESUME= from boot)'
+	@echo 'make test-amiga-replay  gate 5: the Amiga replay of m01 and m05 from generated code, and its plant'
 	@echo 'make t-resume-plants, t-sab-resume  the resume'"'"'s refusals and its planted saves'
 	@echo 'make amiga          the Amiga image amiga/out/Uw.exe; make smoke boots and quits it'
 	@echo 'make amiga-play     play it in an FS-UAE window (AMIGA_CPU=68040)'
@@ -340,6 +341,21 @@ t-sab-resume: t-host-$(RESUME_MILESTONE)
 		else echo "FAIL  plant $$p: not resumed or no failure ($$log)"; tail -n 5 $$log; exit 1; fi; done
 t-sab-host-%:
 	$(call RUN,sabotage-host-$*,$(PYTHON) tests/host_run.py --milestone $* --sabotage --plants $(HOST_PLANTS_$*))
+# Gate 5 (S9b): the Amiga diagnostic replay (tests/amiga_replay.py) on FS-UAE's 68030, the
+# image generated code only, against the host references: registers, RAM, DAC, shown pixels
+# and the service history at the milestone; its plant expects the second SB block one byte
+# longer and must stop on it.
+AMIGA_REPLAY_MILESTONES = m01-title m05-level1
+t-amiga-replay-%:
+	$(call RUN,amiga-replay-$*,AMIGA_CPU=68030 $(PYTHON) tests/amiga_replay.py --milestone $*)
+t-sab-amiga-replay-m01-title:
+	@mkdir -p tmp/test; log=tmp/test/sabotage-amiga-replay-m01-title.log; \
+	if $(ENV) AMIGA_CPU=68030 $(NICE) $(PYTHON) tests/amiga_replay.py --milestone m01-title --sabotage sb-block > $$log 2>&1; \
+	then echo "FAIL  plant sb-block not caught ($$log)"; exit 1; \
+	elif grep -q '"replay SB block differs' $$log; then echo "ok    plant sb-block caught"; \
+	else echo "FAIL  plant sb-block: another failure ($$log)"; tail -n 5 $$log; exit 1; fi
+test-amiga-replay:
+	@$(MAKE) -s -k $(AMIGA_REPLAY_MILESTONES:%=t-amiga-replay-%) t-sab-amiga-replay-m01-title
 test-host: host
 	@$(MAKE) -s -k -j$(JOBS) $(HOST_MILESTONES:%=t-host-%) t-sab-host-m01-title t-sab-host-m05-level1 t-sab-host-m07-save
 # Change-scoped verification (tools/affected.py): the host milestones whose reference ran a
@@ -474,7 +490,7 @@ check-audit: gen-check build/host/uw.elf
 # Every check target the Makefile runs (tests/test_checks.py holds the registry to it).
 print-checks:
 	@echo $(TESTS) $(SAB_TESTS) $(DOS_TESTS) t-map t-sab-map $(HOST_MILESTONES:%=t-host-%) t-sab-host-m01-title t-sab-host-m05-level1 t-sab-host-m07-save \
-		t-resume-plants t-sab-resume t-amiga-music $(FM_MILESTONES:%=t-fm-paula-%) t-sab-fm-paula
+		t-resume-plants t-sab-resume $(AMIGA_REPLAY_MILESTONES:%=t-amiga-replay-%) t-sab-amiga-replay-m01-title t-amiga-music $(FM_MILESTONES:%=t-fm-paula-%) t-sab-fm-paula
 
 # --- The release (S12: the 0.1 pre-alpha; docs/release.md, docs/whdload.md) ---
 # Adapted from X-Wing's Makefile at 871ea0a and Wing Commander 2's at bd4f356

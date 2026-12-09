@@ -91,4 +91,38 @@ What follows:
   with native ones. That is the lever here: the texture-mapped wall and floor spans and
   the chunky-to-planar copy, priced in S7j.
 - The numbers come from two scenes and one donor ratio. They give an order of magnitude,
-  not a bar. The donors' first profile on the target (plan S9) replaces them.
+  not a bar. The first profile on the target (below) replaces them.
+
+## The first profile on the target (S9)
+
+The production image on the cycle-exact 68030 (FS-UAE, `AMIGA_CPU=68030`), the PC sampler
+(`amiga/pc_profile.sh`, [perf method](perf-method.md)), one 500-field window from field 1400
+of the owner's save (`owner-past-locked-door`, loaded from the menu as the turning bench
+does); the cut scene from the introduction's CS000.N02 without the save. Shares of wall-time
+samples (MEASURED 2026-12-09):
+
+| Workload | Runtime and platform | Generated code | c2p | Frames shown | Entry guards | Cell walks |
+|---|---|---|---|---|---|---|
+| Standing | 46.9% | 42.5% | 10.4% | 167 | 1.21% | 0.83% |
+| Walking | 51.8% | 35.7% | 12.2% | 196 | 1.42% | 1.03% |
+| Turning | 52.4% | 35.8% | 11.6% | 181 | 1.34% | 0.67% |
+| Combat (an attack every 40 fields) | 45.8% | 43.5% | 10.4% | 166 | 1.31% | 0.95% |
+| Inventory (the pull chain every 40 fields) | 71.0% | 22.4% | 5.8% | 82 | 0.64% | 0.54% |
+| Cut scene (CS000.N02) | 29.4% | 58.2% | 11.2% | 384 | 0 | 0 |
+
+- The runtime's largest items in play are the EMS model's page copies (`copy`, 4–8%) and
+  the span and texture fillers' runtime halves (`sp_rec`, `sp_grad`, `tf_go1`, `tl_go1`,
+  3–7% each). The inventory is the EMS model's: `written` 16.1%, `rt_ems_segments` 15.5%,
+  `expose` 5.4%, `ems_load` 3.6%: a lead for the speed work, not priced.
+- Of the generated code, the state block (flags and segments) is 2.75% of all samples
+  standing, return checks 1.56%, segment bases 0.42%, polls 0.16%.
+- The entry guards of the self-modified regions cost 0.6–1.4% and the scaler's exact cell
+  walks 0.5–1.0%. Most guard samples fall in the fallback forms (57 of 74 standing): testing
+  the common form first is a lead.
+- Interrupts: the sampler cannot see the level-6 path. The exact profile of the turn
+  (aprof, 121 fields, [speed plan](speed-plan.md#6-cost-model)) gives the runtime's
+  interrupt functions 0.9% and Kickstart 0.5% of the cycles; the guest's own handlers run
+  as generated code and count there (MEASURED). UW never reads the PIT counter (m01, m05,
+  m09, m16).
+- The cut scene's last frame is black (N02's fade), but 384 frames were shown in the
+  window, so the animation ran.

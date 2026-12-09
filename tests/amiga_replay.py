@@ -16,6 +16,7 @@ after its own host run. Generated hooks, tables and captures stay in tmp/; no re
 is re-recorded.
 """
 import argparse
+import contextlib
 import json
 import os
 import signal
@@ -29,7 +30,7 @@ from pathlib import Path
 sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parents[1])]
 import host_run as H  # noqa: E402
 import rep_replay  # noqa: E402
-from translator import cfg, emit, gen  # noqa: E402
+from translator import cfg, emit, gen, image  # noqa: E402
 from translator.lower import LOADSEG  # noqa: E402
 
 ROOT = H.REPO
@@ -89,6 +90,21 @@ def stream_array(name, data):
         ','.join(map(str, data[k:k + 32])) + ',\n' for k in range(0, len(data), 32)) + '0};\n'
 
 
+@contextlib.contextmanager
+def generated_only():
+    """annotations/hle.csv without its compute rows while the replay image is built (UW)."""
+    rows = image.rows
+
+    def without_compute(name):
+        got = rows(name)
+        return [r for r in got if r.get('kind') != 'compute'] if name == 'hle.csv' else got
+    image.rows = without_compute
+    try:
+        yield
+    finally:
+        image.rows = rows
+
+
 def prepare(name, out, trace, sabotage=None, hash_step=HASH_STEP):
     script = H.milestone_script(name)
     irqs, releases = H.reference_inputs(trace, exact_releases=True)
@@ -100,7 +116,7 @@ def prepare(name, out, trace, sabotage=None, hash_step=HASH_STEP):
     services = H.reference_services(trace)
     retrace = H.port_runs(trace, (0x3DA,))
     pit = H.port_runs(trace, (0x40,))
-    dsp = [H.port_runs(trace, (port,)) for port in (0x22C, 0x22E)]
+    dsp = [H.port_runs(trace, (port,)) for port in (0x22C, 0x22E, 0x228)]   # UW: and the OPL status
     points = sorted({t[0] for t, _ in script['keys']} |
                     {t[0] for t in script['snapshots']} | {lab for _, lab, _, _ in irqs} | {c.label for c in reps})
     ids = {lab: i for i, lab in enumerate(points)}
@@ -109,22 +125,33 @@ def prepare(name, out, trace, sabotage=None, hash_step=HASH_STEP):
     # DOS's idle wait (H.IDLE) is the runtime's point rt_idle_poll, not generated code
     hooks = {nodes[lab]: ids[lab] for lab in points if lab != H.IDLE}
     rep_hooks = {nodes[c.label]: ids[c.label] for c in reps}
-    program = emit.Program(units, diagnostic_hooks=hooks, diagnostic_reps=rep_hooks)
-    assert all(nodes[lab] in program.loop_heads for _, lab, _, _ in irqs if lab != H.IDLE)
-    out.mkdir(parents=True, exist_ok=True)
-    gen.generate(out / 'gen', program=program)
+    # UW (gate 5: generated code only): the image runs without the hand natives
+    # (annotations/hle.csv kind compute), each range its generated translation of the
+    # original; the translator admits no diagnostic hook at a row's head (compute.validate),
+    # and the reference takes interrupts there (m05-level1: 516 at tex_fill's +00B7E)
+    with generated_only():
+        program = emit.Program(units, diagnostic_hooks=hooks, diagnostic_reps=rep_hooks)
+        assert not program.compute_bodies, 'replay image with native compute rows'
+        assert all(nodes[lab] in program.loop_heads for _, lab, _, _ in irqs if lab != H.IDLE)
+        out.mkdir(parents=True, exist_ok=True)
+        gen.generate(out / 'gen', program=program)
     # undefined-flag bits (annotations/undefined-flags.csv) are not compared at the
     # INT of their site and its return, as host_run.ServiceCheck: (event, word, mask)
     keys = H.REGS + ('es', 'ss', 'ds', 'vector')
-    flag_masks, masks, entry = H.undefined_flags(), [], []
+    # UW: and a register the service neither reads nor sets (annotations/dead-inputs.csv,
+    # by the entry's vector and AH, as host_run.ServiceCheck)
+    flag_masks, dead, masks, entry = H.undefined_flags(), H.dead_inputs(), [], []
     hashes, digest = [], 2166136261
     for k, (kind, r) in enumerate(services):
         if kind == 'svc':
-            entry.append(r.get('site'))
-            site = entry[-1]
+            entry.append(r)
+            at = r
         else:
-            site = entry.pop() if entry else None
-        mask = flag_masks.get(site, {})
+            at = entry.pop() if entry else {}
+        mask = dict(flag_masks.get(at.get('site'), {}))
+        for n, m in {**dead.get((at.get('vector'), None), {}),
+                     **dead.get((at.get('vector'), at.get('ax', 0) >> 8), {})}.items():
+            mask[n] = mask.get(n, 0) | m
         values = [r[n] & ~mask.get(n, 0) & 0xffff for n in keys]
         masks += [(k, i, mask[n]) for i, n in enumerate(keys) if mask.get(n)]
         values += [r['flags'] & 0x600, int(kind == 'svc_ret')]
@@ -179,6 +206,7 @@ def prepare(name, out, trace, sabotage=None, hash_step=HASH_STEP):
             f'#define REPLAY_RETRACE {len(retrace)}u\n#define REPLAY_VGA_READS {reads}u\n'
             f'#define REPLAY_PIT {len(pit)}u\n#define REPLAY_PIT_READS {pit_reads}u\n'
             f'#define REPLAY_DSP_WRITE {len(dsp[0])}u\n#define REPLAY_DSP_DATA {len(dsp[1])}u\n'
+            f'#define REPLAY_DSP_OPL {len(dsp[2])}u\n'
             f'#define REPLAY_DSP_READS {sum(n for runs in dsp for _, _, n in runs)}u\n')
     stream = rep_stream(rep_replay.compact(reps), ids)
     text += ('struct replay_rep { uint32_t service, hits; uint16_t point, cx, si, di, end_cx, end_si, end_di, restart, repeat; };\n'
@@ -193,6 +221,7 @@ def prepare(name, out, trace, sabotage=None, hash_step=HASH_STEP):
     # an empty table still needs a row (the count says none)
     text += array('struct replay_retrace', 'replay_dsp_write', dsp[0] or [(0, 0, 0)])
     text += array('struct replay_retrace', 'replay_dsp_data', dsp[1] or [(0, 0, 0)])
+    text += array('struct replay_retrace', 'replay_dsp_opl', dsp[2] or [(0, 0, 0)])
     text += array('struct replay_block', 'replay_blocks', blocks or [(0, 0, 0)])
     text += ('struct replay_mask { uint32_t event, word, mask; };\n'
              f'#define REPLAY_MASKS {len(masks)}u\n')
@@ -256,6 +285,7 @@ def run(name, out, trace, work, timeout=TIMEOUT):
         '*(unsigned *)($sp+8), *(unsigned *)($sp+12), replay_services, replay_interrupts, replay_steps, '
         'replay_rep_index, replay_vga_reads, replay_pit_reads, replay_sb_blocks\n'
         '  p/x rt_r\n'
+        '  p/x replay_last_words\n'
         '  printf "UW_REPLAY_REP service=%u hits=%u point=%u cx=%x end_cx=%x restart=%u repeat=%u offset=%u\\n", '
         'rep_record.service, rep_record.hits, rep_record.point, rep_record.cx, rep_record.end_cx, '
         'rep_record.restart, rep_record.repeat, replay_rep_offset\n'

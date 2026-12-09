@@ -14,8 +14,8 @@ and the map (S7, gate 2): the recursive descent, code writes, external surface, 
 drivers and hot loops over the reference set (`make map`, `test-map`; `docs/map.md`), and
 semantics and backend (S8, gates 3 and 4): UW.EXE, SBFM.ADV and SBDIG.ADV generated whole,
 the self-modified regions as entry guards and the scaler's exact cell walk; host lockstep
-from the entry to the 3D view (S9a, `make test-host`, the sync set fixed in
-`tests/sync-set.csv`), the Amiga image playable live from the entry through character creation
+from the entry to the 3D view and the Amiga replay of it from generated code (S9, gate 5,
+`make test-host`, `test-amiga-replay`, the sync set fixed in `tests/sync-set.csv`), the Amiga image playable live from the entry through character creation
 into the first level (walking, turning, the panels), keys through IRQ 1 to the game's own
 handler, and the
 0.1 pre-alpha (S12, without gate 6 by the owner's decision; published with `make publish`): the release tooling, the slave's

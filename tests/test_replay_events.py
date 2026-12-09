@@ -21,6 +21,7 @@ DATA = '''
 #define REPLAY_PIT_READS 0u
 #define REPLAY_DSP_WRITE 0u
 #define REPLAY_DSP_DATA 0u
+#define REPLAY_DSP_OPL 0u
 #define REPLAY_DSP_READS 0u
 struct replay_point_info { uint32_t cs, ip, slot; };
 struct replay_irq { uint32_t service, point, hits, vector; };
@@ -38,6 +39,7 @@ static const uint8_t replay_retrace_stream[] = {0};
 static const uint8_t replay_pit_stream[] = {0};
 static const struct replay_retrace replay_dsp_write[] = {{0,0,0}};
 static const struct replay_retrace replay_dsp_data[] = {{0,0,0}};
+static const struct replay_retrace replay_dsp_opl[] = {{0,0,0}};
 static const struct replay_block replay_blocks[] = {{0,0,0}};
 static const struct replay_mask replay_masks[] = {{0,0,0}};
 #define REPLAY_HASH_STEP 1u

@@ -5,14 +5,14 @@ budget and reason; items carry its [step IDs](port-plan.md#step-ids) and close a
 donor's phase gates ([phases](phases.md)). Decisions D1 and D2 are made ([design](design.md));
 S1–S8 are done (the reference milestones, `make dos-reference`; the frame cost,
 [feasibility](feasibility.md); the import, [upstream](upstream.md); the map, [map](map.md),
-`make test-map`; the whole program generated, `make gen`, `make test`, `make test-sabotage`). S11 is done: the display, the input, the music, the speech and the effects re-hosted live
+`make test-map`; the whole program generated, `make gen`, `make test`, `make test-sabotage`). S9 is done (gate 5): host lockstep m01–m09 (`make test-host`) and the Amiga replay of m01-title and m05-level1, the 3D view, from generated code on the 68030 (`make test-amiga-replay`); the first profile on six workloads ([feasibility](feasibility.md)) and the cost meter's baseline on UW's own weights ([speed plan](speed-plan.md#6-cost-model)). S11 is done: the display, the input, the music, the speech and the effects re-hosted live
 (S11d not taken, owner 2026-12-01; [design](design.md)). S12 is done: the 0.1
 alpha, labelled without gate 6 (owner, 2026-12-01; [release](release.md), [whdload](whdload.md)
 for its release matrix). S13 runs at the owner's approval; S14 waits for the owner. `make status` shows which
 checks are green for the current inputs.
 
 - **0.1 pre-alpha and alpha** (owner decisions 2026-11-25 and 2026-12-01, [design](design.md)):
-  both before S10 and the rest of S9. The Amiga image plays live under FS-UAE from generated
+  both before S10. The Amiga image plays live under FS-UAE from generated
   code (MEASURED, 68060): the sync image (`make -C amiga SYNC=1`) and the production image
   run unattended from the entry through the title, the main menu and the whole character
   creation into the first level's 3D view (a key script of `uOPSCR.BYT:esc`,
@@ -448,19 +448,6 @@ checks are green for the current inputs.
 
   Acceptance: m37–m39 in the reference set, their scenes in `reference/scenes.csv` held
   with the player alive, `make test-map` green over the set with them.
-
-- **S9.** P5, the vertical slice, after the pre-alpha: host lockstep from the entry to the
-  3D view and past it passes (`make test-host`: m01–m09 against host references recorded once with the
-  sync set of `tests/sync-set.csv`, the footprint proof on, its plants caught), and the host
-  tests WC2's import deferred to S9 are in `make test` on UW's own sites, vectors and rows,
-  with `test_ems` (14, eleven with plants; [upstream](upstream.md)). Left: the
-  Amiga replay to the 3D view drawn by generated code, lazy EMS pages measured, the first
-  profile on six workloads (standing, walking, turning, combat, inventory, a cut scene)
-  and the cost meter's baseline; WC2's host plants that do
-  not fit UW (`keyon`, `overlay`, `pit`, `stall` at R_0FA8F) adapted; the guards' and the
-  cell walks' cost in the profile.
-
-  Acceptance: gate 5.
 
 - **S10.** P6, the whole game in lockstep: the milestone chain to the end of the game, each
   link under 30 minutes and seeded from pinned saves; DOS file writes for saves, EMS, the

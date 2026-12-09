@@ -59,15 +59,18 @@ static void rep_next(void)
 volatile uint32_t replay_services, replay_interrupts, replay_steps;
 volatile uint32_t replay_cs, replay_ip;
 volatile uint32_t replay_vga_reads, replay_pit_reads, replay_dsp_reads, replay_sb_blocks;
+/* the last service event's hashed words (the fixture prints them at a stop; UW) */
+volatile uint16_t replay_last_words[14];
 /* The 3DAh and 40h read runs (replay_data.h streams, amiga_replay.py run_stream):
  * the current run and the reads used of it. */
 struct run_stream { const uint8_t *p; uint32_t left, service, value, repeat, used; };
 static struct run_stream retrace_runs = {replay_retrace_stream, REPLAY_RETRACE, 0, 0, 0, 0};
 static struct run_stream pit_runs = {replay_pit_stream, REPLAY_PIT, 0, 0, 0, 0};
-/* the DSP status ports' runs (22Ch, 22Eh): next row, reads used of it */
-static const struct replay_retrace *const dsp_runs[2] = {replay_dsp_write, replay_dsp_data};
-static const uint32_t dsp_count[2] = {REPLAY_DSP_WRITE, REPLAY_DSP_DATA};
-static uint32_t dsp_index[2], dsp_used[2];
+/* the DSP status ports' runs (22Ch, 22Eh; UW: and the OPL status at 228h, ports.c
+ * opl_status): next row, reads used of it */
+static const struct replay_retrace *const dsp_runs[3] = {replay_dsp_write, replay_dsp_data, replay_dsp_opl};
+static const uint32_t dsp_count[3] = {REPLAY_DSP_WRITE, REPLAY_DSP_DATA, REPLAY_DSP_OPL};
+static uint32_t dsp_index[3], dsp_used[3];
 static uint32_t service_hash = 2166136261u, step_hits;
 /* A key's release (tests/host_run.py KeyRelease; X-Wing c737385): at its service
  * event, after skip visits of the next step's point in that interval (skip < 0: at
@@ -123,9 +126,9 @@ static void service(const uint32_t *r, uint32_t vector, unsigned returning)
         ++mask_index;
     }
     for (unsigned i = 0; i < 12; ++i)
-        hash_word(v[i]);
-    hash_word((G_DF ? 0x400 : 0) | (G_IF ? 0x200 : 0));
-    hash_word(returning);
+        hash_word(replay_last_words[i] = v[i]);
+    hash_word(replay_last_words[12] = (G_DF ? 0x400 : 0) | (G_IF ? 0x200 : 0));
+    hash_word(replay_last_words[13] = (uint16_t)returning);
     if (replay_services >= REPLAY_SERVICES)
         fail("replay service count", replay_services, service_hash);
     ++replay_services;
@@ -383,11 +386,11 @@ uint8_t replay_vga_status(void)
                     &replay_vga_reads);
 }
 
-/* The reference's next read of DSP status port 22Ch or 22Eh, in the same
- * service-event interval. */
+/* The reference's next read of DSP status port 22Ch or 22Eh, or of the OPL
+ * status at 228h (UW), in the same service-event interval. */
 uint8_t replay_dsp_status(uint32_t port)
 {
-    uint32_t k = port == 0x22e;
+    uint32_t k = port == 0x22e ? 1 : port == 0x228 ? 2 : 0;
     if (port != 0x22c && !k) fail("replay DSP port", port, replay_services);
     while (dsp_index[k] < dsp_count[k] && dsp_used[k] == dsp_runs[k][dsp_index[k]].repeat) {
         ++dsp_index[k];

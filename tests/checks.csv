@@ -180,3 +180,6 @@ sab-unit-test_profile_tools,1,tests/test_profile_tools.py tools/profile_report.p
 unit-test_ems,1,tests/test_ems.py tests/test_mouse_irq.py @everything @annotations build/gen/* @dosbox,,
 sab-unit-test_ems,1,tests/test_ems.py tests/test_mouse_irq.py @everything @annotations build/gen/* @dosbox,,
 sab-unit-test_oracle_exception_writes,1,tests/test_oracle_exception_writes.py tests/x86_diff.py @everything,,
+amiga-replay-m01-title,2,@hostlock @amiga tests/amiga_replay.py tests/amiga_replay.c tests/amiga_replay.s tests/test_replay_events.py ref/dosbox/runs/host-*-m01-title/trace/* build/gen/*,,1
+amiga-replay-m05-level1,2,@hostlock @amiga tests/amiga_replay.py tests/amiga_replay.c tests/amiga_replay.s tests/test_replay_events.py ref/dosbox/runs/host-*-m05-level1/trace/* build/gen/*,,1
+sab-amiga-replay-m01-title,2,@hostlock @amiga tests/amiga_replay.py tests/amiga_replay.c tests/amiga_replay.s tests/test_replay_events.py ref/dosbox/runs/host-*-m01-title/trace/* build/gen/*,,1
