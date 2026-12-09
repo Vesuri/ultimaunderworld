@@ -13,17 +13,14 @@ Blaster music and speech, animating cut scenes (`manifest/dos-installed.sha256`;
 [source inventory](source-inventory.md), "The installed tree"), `DATA/UW.CFG` included:
 speech on, narrated on Paula ([design](design.md)).
 
-## State (2026-12-09)
+## State (2026-12-10)
 
 Built and tested (MEASURED):
 
-- `make release` at `1f2a5d6`: `dist/UltimaUnderworld-0.1.lha`, 756,124 bytes,
-  SHA-256 `9f0ab260…7ca66cf5`. The audit passes: 10 members, and no original block among
-  443,268, forward or reversed. The archive dated 02.12.2026 is in `.replaced/dist-20261209`.
-- `tools/package_preinstalled.py`: `dist/UltimaUnderworld-0.1-preinstalled.lha`, 5,850,372
-  bytes, the drawer real Installer 43 installed from that archive in FS-UAE from the owner's
-  floppy images (`test_release_installer.py fresh --archive --keep`); the owner's copy only,
-  never published.
+- `make release` at `d66d1c5`: `dist/UltimaUnderworld-0.2.lha`, 756,263 bytes,
+  SHA-256 `85a33dab…d6189c28`. The audit passes: 10 members, and no original block among
+  443,268, forward or reversed. The release image runs under WHDLoad on the 68030
+  (`test_whdload.py --mode run`).
 - Real Installer 43 installs that archive in FS-UAE (`test_release_installer.py fresh
   --archive`), the save drawers `SAVE0`–`SAVE4` included. The release image runs under
   WHDLoad on the 68030 (`test_whdload.py --mode run`).
