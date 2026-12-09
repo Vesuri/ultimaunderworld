@@ -412,9 +412,9 @@ static void cia_key(void)
         return;
     }
     UWORD sr;
+    rt_irq0_running = 1;    /* before the level drops: a nested tick posts, not takes the key */
     __asm__ volatile("move.w %%sr,%0" : "=d"(sr) : : "memory");
     __asm__ volatile("move.w %0,%%sr" : : "d"((UWORD)((sr & ~0x0700) | 0x0200)) : "memory");
-    rt_irq0_running = 1;
     ++amiga_keys_async;
     rt_irq1_interrupt();
     __asm__ volatile("move.w %0,%%sr" : : "d"(sr) : "memory");
@@ -435,11 +435,14 @@ static ULONG cia_tick(void)
         UWORD sr;
         exter_ack();
         __asm__ volatile("move.w %%sr,%0" : "=d"(sr) : : "memory");
-        __asm__ volatile("move.w %0,%%sr" : : "d"((UWORD)((sr & ~0x0700) | 0x0200)) : "memory");
         for (;;) {
+            /* Claimed at this level, run at level 2, the next decided back at
+             * this level: a nested tick never sees a decided run unclaimed. */
             rt_irq0_running = 1;
             ++amiga_ticks_async;
+            __asm__ volatile("move.w %0,%%sr" : : "d"((UWORD)((sr & ~0x0700) | 0x0200)) : "memory");
             rt_irq_interrupt();
+            __asm__ volatile("move.w %0,%%sr" : : "d"(sr) : "memory");
             if (rt_irq0_take()) {
                 continue;
             }
@@ -449,7 +452,6 @@ static ULONG cia_tick(void)
             }
             break;
         }
-        __asm__ volatile("move.w %0,%%sr" : : "d"(sr) : "memory");
         if (current) {
             cia_key();
             return 0;
@@ -558,9 +560,9 @@ static void sb_deliver(void)
 {
     UWORD sr;
     exter_ack();
+    rt_irq0_running = 1;    /* before the level drops, as cia_key */
     __asm__ volatile("move.w %%sr,%0" : "=d"(sr) : : "memory");
     __asm__ volatile("move.w %0,%%sr" : : "d"((UWORD)((sr & ~0x0700) | 0x0200)) : "memory");
-    rt_irq0_running = 1;
     rt_irq7_interrupt();
     __asm__ volatile("move.w %0,%%sr" : : "d"(sr) : "memory");
 }
