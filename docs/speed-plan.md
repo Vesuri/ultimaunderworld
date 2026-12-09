@@ -489,6 +489,20 @@ weights: §4.
 The meter's runtime is the host run's (the reference's interrupts
 replayed); the frames capture adds the CIA timer at its own rate.
 
+UW (S9f): the weights in `tools/cost_model.json` are fitted on an aprof profile of the
+production image turning from the owner's save (cycle-exact 68030, MMU off, 121 fields
+from the first mark; `tools/cost_meter.py --calibrate PROFILE ELF --aprof-text BASE`, BASE
+the runtime address of the ELF's `.text`). aprof gives exact cycles and executions per PC.
+Taken transfers are derived from the ELF's flow: every unconditional transfer, and a
+conditional branch's executions less its fall-through's. A branch whose fall-through
+another branch also reaches is left out of the fit. Fit on 42,509 generated PCs, 24.4M
+executions: **cycles ≈ 0.10 × instructions + 1.16 × bytes + 0.89 × cached loop bytes +
+0.48 × reads + 2.92 × writes + 3.76 × taken + 27.1 × mul/div** (R² 0.886; the generated
+code's total −8.9%, the runtime's, not fitted, −7.8%; MEASURED 2026-12-09). A misaligned
+base (+2) gives R² 0.806 and −30%: R² alone separates poorly, the totals do. The baseline:
+m09-turn 107.4M model cycles, generated code and walks 31.5M (2.34M guest instructions,
+13.5 cycles each), runtime 75.3M (`tools/cost_meter.py m09-turn`, 2026-12-09).
+
 ## 7. Step index
 
 Kept steps, one row each (names cited in code comments; M1 is the meter and label A/B,

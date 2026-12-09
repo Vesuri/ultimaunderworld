@@ -259,10 +259,11 @@ upstream (`up`), is this port's only (`uw`) or is a rename (`ren`).
 | UW's pinned host file clock, 1992-04-01 12:00 (`dosbox-x-uw-game.patch`), in the close oracle, the date tests and the host run's file clock; the DOS calendar of the oracle's program (1991-01-01) set apart from it (MEASURED: the reference DOSBox-X stamps `create` 6273, not WC2's 5665) | `tests/dosbox_close_dates.py`, `tests/test_file_dates.py`, `tests/host_run.py` | uw |
 | The EMS oracle on the reference machine's XMS off (`tools/dos_reference.py` MACHINE): 188 free pages as the runtime's (MEASURED: A4h with XMS on) | `tests/test_ems.py` | uw |
 | WC2's host plants on UW (S9): `keyon` finds its `addq` in `opl_keyon`, below `rt_out8`; `stall` spins at R_20A20 (INT 10h AH=0Fh's setup, which no trigger or replayed interrupt hooks: at the menu site R_20A8A the spin counted the snapshot's visits and ended the run as reached); `keyon`, `overlay` and `stall` in m01-title's plants; `pit` has no target, UW's references read no PIT counter (m01, m05, m09, m16; MEASURED) | `tests/host_run.py`, `Makefile` | uw |
+| The cost model calibrated from an aprof profile (S9f): `--aprof-text BASE` reads `amigaxdev.aprof`'s exact cycles and executions per PC, relocated by BASE, and derives the taken transfers from the ELF's flow (a branch whose fall-through another branch reaches left out of the fit); the window's fields from its `vsyncs`; the weights UW's own; `test_cost_meter`'s long-arithmetic controls price the instruction weight (WC2's fit gave it 0), and `AprofCounts` with a wrong-base plant | `tools/cost_meter.py`, `tools/cost_model.json`, `tests/test_cost_meter.py` | uw |
 | From X-Wing `793fec3`: an oracle store outside its mapped RAM is the run's error, not a crash (the write hook records stores below `Oracle.MAPPED` only, the engine reopened after any Unicorn error; the block cases and the walks that must run report the oracle's error as a difference), with `test_oracle_exception_writes`'s unmapped controls and their plant | `tests/x86_diff.py`, `tests/m68k_blocks.py`, `tests/test_oracle_exception_writes.py` | up |
 
-Still WC2's facts in the imported code, re-derived in their step: the cost model's
-coefficients (`tools/cost_model.json`, S9f).
+The cost model's coefficients (`tools/cost_model.json`) are UW's own since S9f (an aprof
+profile of the turn, [speed plan](speed-plan.md#6-cost-model)).
 
 ## The donors after their pins (read 2026-12-01)
 

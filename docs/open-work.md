@@ -178,7 +178,7 @@ checks are green for the current inputs.
   through the element body at CX ≤ 3 (WC2 `20179c2`) +14,537 cycles, +0.013% (MEASURED:
   UW's REP counts are long). Each is under the turning bench's one frame (0.43%).
   The census (`tools/cost_meter.py m09-turn`, the lockstep check metered, then
-  `tools/overhead_census.py`; DERIVED: the model's weights are still WC2's, S9f): m09's
+  `tools/overhead_census.py`; DERIVED, under WC2's weights before UW's own, [speed plan](speed-plan.md#6-cost-model)): m09's
   500 polls of the 3D view, 6.78M guest instructions, 122.1M model cycles; of the
   generated and walk cycles the guest's own work 77.5%, address arithmetic 8.4%, flags
   6.6% (most in +00BE9..+00BEE and +01132..+01136), the sync image's polls 6.3%

@@ -125,6 +125,54 @@ class PollTests(unittest.TestCase):
                                "runtime": {"cycles": 4 + 4 + 10.0, "tests": 4, "taken": 1}})
 
 
+class AprofCounts(unittest.TestCase):
+    """UW (S9f): an aprof profile's absolute PCs relocated onto the ELF, and the taken
+    transfers derived from executions."""
+    BASE = 0x100000
+
+    def profile(self, tmp, rows):
+        units = sum(u for _, u, _ in rows)
+        text = "APROF 1\nunits %d\nvsyncs 5\ncycleunit 4\nCYCLE_UNIT 512\ngap 0\n" % units
+        text += "".join("P %x %d %d\n" % (pc, u, n) for pc, u, n in rows)
+        text += "N 0 0 0 0 %d 1\n" % units
+        path = Path(tmp) / "p.aprof"
+        path.write_text(text)
+        return path
+
+    def test_relocated_counts_and_derived_taken(self):
+        import tempfile
+        p = Program().prog()
+        b = self.BASE
+        rows = [(b + 0x1000, 40, 1), (b + 0x1004, 24, 1), (b + 0x1006, 48, 3),
+                (b + 0x1008, 96, 3), (b + 0x100a, 80, 1), (b + 0x1010, 64, 1)]
+        with tempfile.TemporaryDirectory() as tmp:
+            cyc, cnt, tak, fields, known = M.aprof_counts(p, self.profile(tmp, rows), b)
+            i = {a: k for k, a in enumerate(p.addrs.tolist())}
+            self.assertEqual(fields, 5)
+            self.assertEqual(cyc[i[0x1008]], 24)            # units / cycleunit
+            self.assertEqual(cnt[i[0x1006]], 3)
+            self.assertEqual(tak[i[0x1008]], 2)              # 3 visits, 1 fall-through
+            self.assertEqual(tak[i[0x100a]], 1)              # jsr: every visit
+            self.assertTrue(known.all())
+            # Plant: a profile taken at another base matches nothing.
+            cyc, cnt, *_ = M.aprof_counts(p, self.profile(tmp, rows), b + 0x10000)
+            self.assertEqual(cnt.sum(), 0)
+
+    def test_fall_through_reached_elsewhere_is_unknown(self):
+        import tempfile
+        dis = ("    1000:\t6602\tbne.s 1004 <x>\n    1002:\t4e71\tnop\n"
+               "    1004:\t4e71\tnop\n    1006:\t67fa\tbeq.s 1002 <x>\n"
+               "    1008:\t4e75\trts\n")
+        p = M.Program.__new__(M.Program)
+        p.init(dis, [(0x1000, "R_00000")], set())
+        with tempfile.TemporaryDirectory() as tmp:
+            rows = [(0x1000, 4, 2), (0x1002, 4, 2), (0x1004, 4, 2), (0x1006, 4, 2), (0x1008, 4, 1)]
+            *_, known = M.aprof_counts(p, self.profile(tmp, rows), 0)
+        i = {a: k for k, a in enumerate(p.addrs.tolist())}
+        self.assertFalse(known[i[0x1000]])                   # 1002 is beq's target
+        self.assertTrue(known[i[0x1006]])
+
+
 class Fit(unittest.TestCase):
     def test_recovers_non_negative_weights(self):
         rng = np.random.default_rng(1)
@@ -383,7 +431,7 @@ class LongArithmetic(unittest.TestCase):
                     f[2], f[1] = f[1], 0
                 with self.subTest(op=op, args=args, cached=cached):
                     want = 4.125 if measured else (
-                        4 * coef["loop_bytes" if cached else "bytes"] +
+                        coef["insns"] + 4 * coef["loop_bytes" if cached else "bytes"] +
                         M.accesses(op, args)[0] * coef["reads"] + coef["muldiv"])
                     self.assertAlmostEqual(M.model_cycles(f, 3, 0, coef), 3 * want)
                     self.assertEqual(f[1] + f[2], 4)  # raw byte accounting survives

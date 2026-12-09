@@ -4,7 +4,7 @@
 
   cost_meter.py [MILESTONE] [--out JSON] [--trace DIR]
   cost_meter.py --compare A.json B.json
-  cost_meter.py --calibrate CAPTURE ELF [--write]
+  cost_meter.py --calibrate CAPTURE ELF [--write] [--aprof-text HEX]
   cost_meter.py --plant-check BASE_JSON --plant-label LABEL [--plant-nops N]
 
 Run (UW, after X-Wing 0605741): the host lockstep check of the milestone
@@ -641,13 +641,55 @@ def fit(X: np.ndarray, y: np.ndarray, names: list[str]) -> dict:
     return coef
 
 
-def calibrate(capture: Path, elf: Path, objdump: str, write: bool) -> None:
+UNCONDITIONAL = re.compile(r"^(bra|bsr|jsr|jmp|rts|rte|rtr|rtd)(\.[swl])?$")
+
+
+def aprof_counts(prog: Program, path: Path, text_base: int):
+    """UW (S9f): per-PC cycles and executions of an aprof profile (amigaxdev.aprof,
+    `monitor aprof start` / `stop FILE`; absolute PCs, .text relocated to text_base),
+    and the taken transfers derived from the ELF's flow: every execution of an
+    unconditional transfer; a conditional branch's executions less its fall-through's,
+    where nothing else reaches the fall-through (no direct branch targets it); the rest
+    are not derivable and left out of the fit (`known` False)."""
+    sys.path.insert(0, str(Path.home() / ".local/share/amiga/pylib"))
+    from amigaxdev import aprof
+    header, pcs, _ = aprof.parse_profile(Path(path).read_text())
+    unit = header["cycleunit"]
+    delta = text_base - P.SECTION_RANGE[".text"][0] if ".text" in P.SECTION_RANGE else text_base
+    addrs = prog.addrs.tolist()
+    cyc, cnt, tak = (np.zeros(len(addrs)) for _ in range(3))
+    known = np.ones(len(addrs), dtype=bool)
+    for i, a in enumerate(addrs):
+        v = pcs.get(a + delta)
+        if v:
+            cyc[i], cnt[i] = v[0] / unit, v[1]
+    targets = {t for a in addrs if (t := prog.branch_target(a)) is not None}
+    index = {a: i for i, a in enumerate(addrs)}
+    for i, a in enumerate(addrs):
+        op = prog.mn[a][0]
+        if UNCONDITIONAL.match(op):
+            tak[i] = cnt[i]
+        elif BRANCH.match(op):
+            f = index.get(a + prog.size[a])
+            if f is None or (a + prog.size[a]) in targets:
+                known[i] = False
+            else:
+                tak[i] = max(cnt[i] - cnt[f], 0)
+    fields = int(header.get("vsyncs", 0))
+    return cyc, cnt, tak, fields, known
+
+
+def calibrate(capture: Path, elf: Path, objdump: str, write: bool, text_base: int | None = None) -> None:
     prog = Program(elf, objdump)
-    cyc, cnt, tak, fields = capture_counts(prog, capture)
+    if text_base is not None:
+        cyc, cnt, tak, fields, known = aprof_counts(prog, capture, text_base)
+    else:
+        cyc, cnt, tak, fields = capture_counts(prog, capture)
+        known = np.ones(len(cnt), dtype=bool)
     prog.set_loops(dict(zip(prog.addrs.tolist(), tak)))
     rows, y = [], []
     for i, a in enumerate(prog.addrs.tolist()):
-        if cnt[i] and prog.cls[a] in ("generated", "walk"):
+        if cnt[i] and known[i] and prog.cls[a] in ("generated", "walk"):
             f = prog.feat[a]
             row = [cnt[i] * value for value in cost_features(f)]
             row[5], row[6] = (0, tak[i]) if f[2] else (tak[i], 0)
@@ -693,6 +735,8 @@ def main(argv=None) -> int:
     ap.add_argument("--objdump", default=OBJDUMP)
     ap.add_argument("--calibrate", nargs=2, type=Path, metavar=("CAPTURE", "ELF"))
     ap.add_argument("--write", action="store_true", help="with --calibrate: write cost_model.json")
+    ap.add_argument("--aprof-text", type=lambda v: int(v, 16), metavar="HEX",
+                    help="with --calibrate: CAPTURE is an aprof profile, .text loaded at HEX (UW, S9f)")
     ap.add_argument("--compare", nargs=2, type=Path, metavar=("A", "B"))
     ap.add_argument("--plant-check", type=Path, metavar="BASE_JSON",
                     help="meter the base's image with NOPs at --plant-label against BASE_JSON")
@@ -706,7 +750,7 @@ def main(argv=None) -> int:
     if args.plant_check:
         return plant_check(args.plant_check, args.objdump, args.plant_label, args.plant_nops)
     if args.calibrate:
-        calibrate(*args.calibrate, args.objdump, args.write)
+        calibrate(*args.calibrate, args.objdump, args.write, args.aprof_text)
         return 0
     host = REPO / "build/host"
     blocks, taken_blocks, meta, elf = run(args.milestone, args.timeout, args.trace)
