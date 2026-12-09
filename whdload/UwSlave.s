@@ -49,10 +49,10 @@ slv_DontCache dc.b "(UltimaUnderworld)",0
 slv_name dc.b "Ultima Underworld",0
 slv_copy dc.b "1992 Origin Systems, Blue Sky Productions",0
 slv_info dc.b "Amiga port by Vesuri",10
-        dc.b "Version 0.1 alpha (09.12.2026)",10
+        dc.b "Version 0.2 alpha (10.12.2026)",10
         dc.b "Help quits",0
 slv_config dc.b 0                 ; no Custom options
-        dc.b "$VER: UltimaUnderworld.slave 0.1 (09.12.2026)",0
+        dc.b "$VER: UltimaUnderworld.slave 0.2 (10.12.2026)",0
 _program dc.b "UltimaUnderworld",0
 _args_line dc.b 10,0              ; an empty argument line, as a Shell passes it
         IFD KEYS

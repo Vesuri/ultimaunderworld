@@ -49,7 +49,8 @@
    have been tested in the first level only. Keep copies of saved games
    you care about.
  - Machines: tested in an emulated A1200 with a 68030, 68040 and 68060,
-   started directly and with WHDLoad. Not yet tested on real hardware.
+   started directly and with WHDLoad, and on a real A1200 with a 68040,
+   started directly.
  - Memory: the game runs in 8 MB Fast RAM, started directly or with
    WHDLoad.
  - Sound: the music and sound effects are those of the PC version with a
@@ -125,6 +126,9 @@
 
  History:
  --------
+ version 0.2 (10.12.2026):
+ - talking to people in the Abyss no longer stops the game
+
  version 0.1 (09.12.2026):
  - first release, an alpha: from the start into the first level,
    saving and loading there, with music, sound effects and speech, partly

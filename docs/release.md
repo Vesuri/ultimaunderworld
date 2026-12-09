@@ -3,7 +3,7 @@
 Adapted from X-Wing's `docs/release.md` at `871ea0a` and Wing Commander 2's at `bd4f356`
 (`manifest/references.tsv`; the imported files are in [upstream](upstream.md)). The release
 set is plan step S12, without gate 6 (owner, 2026-12-01, [design](design.md)), with X-Wing's
-released pipeline as its donor: 0.1, an alpha dated 09.12.2026 (owner, 2026-12-09; the published pre-alpha was dated 02.12.2026). The slave and the release
+released pipeline as its donor: 0.2, an alpha dated 10.12.2026 (owner, 2026-12-10; 0.1 was dated 09.12.2026). The slave and the release
 matrix (plan rule 12) are described in [whdload.md](whdload.md).
 
 The Amiga release ships no game data. The user installs it from their own four-floppy DOS
@@ -41,15 +41,15 @@ Not yet:
 ## Pipeline
 
 - **Version:**
-  - `VERSION` holds `0.1`.
-  - The literal version and date 09.12.2026 appear in the game's `$VER`
+  - `VERSION` holds `0.2`.
+  - The literal version and date 10.12.2026 appear in the game's `$VER`
     (`src/platform/amiga/version.s`), in the slave's `slv_info` and `$VER`, in the helper's
     `$VER` (`tools/install-data/install_config.h`), in `Install`'s `$VER`, in the ReadMe's
     History and in the archive's LHA date stamp.
   - Nothing is stamped at build time, so `tools/check_release.py` asserts all of them.
 - **Label:** alpha (owner, 2026-12-09): the slave's `slv_info` and the ReadMe's notice; the
-  archive's name (`UltimaUnderworld-0.1.lha`) carries none, as X-Wing's and Comanche's; the
-  audit refuses a pre-alpha notice or slave info left. The published 0.1 is the pre-alpha. No speed figure: the ReadMe says in words that a 50 MHz 68030 plays
+  archive's name (`UltimaUnderworld-<version>.lha`) carries none, as X-Wing's and Comanche's; the
+  audit refuses a pre-alpha notice or slave info left. No speed figure: the ReadMe says in words that a 50 MHz 68030 plays
   it acceptably (the owner's play), and the audit refuses a rate or timing figure in it.
 - **Release image:**
   - `make amiga-release` builds `build/amiga-release` with `RELEASE=1` (`UW_RELEASE`: the
@@ -64,7 +64,7 @@ Not yet:
     `UltimaUnderworldInstallData`, `Install`, `Install.info`, `ReadMe`, `ReadMe.info` and
     `LICENSE.LGPL.txt`, under `UltimaUnderworld Install/` with the drawer icon;
   - packs them with AmigaXDev's `amigaxdev.release`: LH5, level-0 headers, sorted members
-    and the DOS stamp of 09.12.2026;
+    and the DOS stamp of 10.12.2026;
   - refuses any member whose SHA-256 is an original's: `release/originals.sha256` (the
     four images and their archive) and every manifest that pins original or byte-derived
     material (`originals`, `dos-disks`, `dos-disk-files`, `dos-lha-members`,
@@ -121,10 +121,10 @@ Not yet:
   audits that archive again.
 
 - **Preinstalled copy (the owner's test machine only):** `tools/test_release_installer.py
-  fresh --archive dist/UltimaUnderworld-0.1.lha --keep tmp/preinstalled/UltimaUnderworld` installs the release
+  fresh --archive dist/UltimaUnderworld-<version>.lha --keep tmp/preinstalled/UltimaUnderworld` installs the release
   archive with real Installer 43 in FS-UAE and keeps the drawer; `tools/package_preinstalled.py
   tmp/preinstalled/UltimaUnderworld dist` packs it, with its drawer icon, as
-  `dist/UltimaUnderworld-0.1-preinstalled.lha`. It holds the installed game files: never
+  `dist/UltimaUnderworld-<version>-preinstalled.lha`. It holds the installed game files: never
   published or committed.
 
 ## Publishing
@@ -136,10 +136,10 @@ project's `make release PUBLISH=1`).
 - **Checks:** it needs a clean tree. It remakes the build outputs at HEAD, audits the
   archive against them and checks the `.sha256`.
 - **Publishing:** with `PUBLISH=1` it also checks the GitHub account (Vesuri) and that HEAD
-  is on `main` on GitHub. It pushes a lightweight tag, the version (`0.1`), on HEAD, and
+  is on `main` on GitHub. It pushes a lightweight tag, the version (`0.2`), on HEAD, and
   creates the GitHub release `Ultima Underworld <version> (dd.mm.yyyy)` on
   `Vesuri/ultimaunderworld`, a normal release marked latest.
-- **Notes:** the alpha notice with a link to the README's "What to expect from 0.1",
+- **Notes:** the alpha notice with a link to the README's "What to expect from <version>",
   then the items of the version's ReadMe history entry, then that the game files come
   from the player's own floppies.
 - **Assets:** it uploads the archive and its `.sha256`, then downloads the archive again

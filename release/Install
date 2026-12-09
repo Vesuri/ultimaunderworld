@@ -1,7 +1,7 @@
 ; Adapted from X-Wing release/Install at 871ea0a, with Wing Commander 2's PC0: floppies at bd4f356 (manifest/references.tsv).
 ; Ultima Underworld WHDLoad installation. Commodore Installer V43 or newer.
 ; File-install flow with WHDLoad Install Template / RAY Pokeri conventions.
-; $VER: Install 0.1 (09.12.2026)
+; $VER: Install 0.2 (10.12.2026)
 (set @app-name "Ultima Underworld")
 (set #prefix "UltimaUnderworld")
 (if (< @installer-version (* 43 65536))

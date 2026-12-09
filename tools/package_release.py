@@ -23,7 +23,7 @@ ORIGINAL_LISTS = ['release/originals.sha256'] + [f'manifest/{n}.sha256' for n in
 ORIGINAL_HASHES = {line.split()[0] for name in ORIGINAL_LISTS
                    for line in (ROOT / name).read_text().splitlines() if line.strip()}
 PREFIX = 'UltimaUnderworld Install'
-STAMP = release.dos_stamp(2026, 12, 9)
+STAMP = release.dos_stamp(2026, 12, 10)
 ICONS = ROOT / 'release/icons'
 
 

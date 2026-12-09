@@ -9,11 +9,11 @@ repository's static translator; there is no x86 emulator. The game runs as the o
 VGA version (320×200, 256 colours) on AGA, set up as on a PC with a Sound Blaster: its
 music and sound effects play on Paula.
 
-Current Amiga release: **0.1 (09.12.2026), an alpha**.
+Current Amiga release: **0.2 (10.12.2026), an alpha**.
 
-## What to expect from 0.1
+## What to expect from 0.2
 
-0.1 is an alpha, the port's first release. It runs the game from its start into the first
+0.2 is an alpha. It runs the game from its start into the first
 level and saves and loads there, and it is for people who want to try the port early and
 report what they find.
 
@@ -60,7 +60,7 @@ report what they find.
   themselves in `PC0:` (CrossDOS, a high-density drive). Other releases, such as the CD-ROM
   editions, are not supported.
 
-Extract `UltimaUnderworld-0.1.lha`, open its **UltimaUnderworld Install** drawer and run **Install**. Select
+Extract `UltimaUnderworld-0.2.lha`, open its **UltimaUnderworld Install** drawer and run **Install**. Select
 the destination and where the disks are. Every file is checked, and damaged or other disks
 are refused. The game is installed as the original installer sets it up for a Sound
 Blaster, with the animating cut scenes and speech. It takes about 15 MB; the
