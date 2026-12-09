@@ -98,9 +98,10 @@ checks are green for the current inputs.
      on the A1200; under WHDLoad a runtime stop does not return (MEASURED: the stop of a
      refused `SAVE0`, the program never back in the slave, every task waiting in the core
      dump; the ReadMe says Help quits there): to be found from a debugger on the relocated
-     program or from the dump's tasks; PreLoad off stopped once in three runs with an
-     Illegal Instruction at $0 at interrupt level 3 (SR `$2308`, the moved VBR) (MEASURED;
-     the icon sets PreLoad, the ReadMe says to keep it).
+     program or from the dump's tasks. PreLoad off passes 12 of 12 runs after `1ea670d`'s
+     interrupt race fix (MEASURED 2026-12-09; it stopped once in three at the 0.1 image);
+     the icon sets PreLoad and the ReadMe says to keep it, which can be dropped once the
+     owner's A1200 run agrees.
 
   Acceptance: the alpha installed from the owner's floppies plays from the entry into the
   first level on the owner's A1200, started directly and with WHDLoad.

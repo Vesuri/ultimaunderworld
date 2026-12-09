@@ -102,7 +102,7 @@ otherwise. MEASURED 2026-12-01.
 | 68030 with WHDLoad's MMU | `--setup a1200-030 --whdload-mmu` | PASS: CACR `2111` |
 | 68040, 68060 | `--setup a1200-040`, `a1200-060` | PASS: CACR `80008000`, `A0808000` |
 | NTSC | `--ntsc` | PASS: CACR `2011` |
-| PreLoad off | `--no-preload` | 2 of 3 runs PASS; one stopped with an Illegal Instruction at $0 at interrupt level 3 (SR `$2308`), the moved VBR in place (open work) |
+| PreLoad off | `--no-preload` | PASS, 12 of 12 runs (2026-12-09, the release image at `214c492`); at the 0.1 image 2 of 3 passed and one stopped with an Illegal Instruction at $0 at interrupt level 3 (SR `$2308`), the moved VBR in place. `1ea670d` closed a race in which a nested CIA-B interrupt took an IRQ0 run its interrupt had claimed (the idle main menu's gurus on the 68020); that it explains this stop is INFERRED: at the old rate twelve passes happen by chance under 1% of the time |
 | Save and load | `make t-whdload-save` | PASS on the 68030: `SAVE1`'s DESC and BGLOBALS.DAT equal to the reference's m07 files, then loaded from the main menu into the 3D view; the plant fails |
 | Mouse at a high frame rate | the save route's clicks on the 68060 | the INT 33h position sums every count whatever the poll rate and UW sets no `rt_mouse_scale` (DERIVED, `input.c`); MEASURED, PASS: on the 68060 the save route's clicks land and `SAVE1/DESC` equals the reference's |
 | Workbench start | `make t-release-workbench` | PASS: the installed icon, a tool icon, the refusals and the Shell arguments, 11 cases; the plant run fails all 11 |
