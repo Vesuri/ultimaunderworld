@@ -69,7 +69,7 @@ unit-test_key_release,1,tests/test_key_release.py @everything annotations/hle.cs
 unit-test_m68k_assembly,1,tests/test_m68k_assembly.py @everything,,
 unit-test_next_branch,1,tests/test_next_branch.py @everything annotations/hle.csv,,
 unit-test_oracle_boundary,1,tests/test_oracle_boundary.py @everything,,
-unit-test_oracle_exception_writes,1,tests/test_oracle_exception_writes.py @everything,,
+unit-test_oracle_exception_writes,1,tests/test_oracle_exception_writes.py tests/x86_diff.py @everything,,
 unit-test_reglive,1,tests/test_reglive.py @everything,,
 unit-test_rep_lowering,1,tests/test_rep_lowering.py @everything,,
 unit-test_rep_replay,1,tests/test_rep_replay.py @everything annotations/hle.csv,,
@@ -179,3 +179,4 @@ sab-unit-test_replay_hooks,1,tests/test_replay_hooks.py tests/amiga_replay.s tes
 sab-unit-test_profile_tools,1,tests/test_profile_tools.py tools/profile_report.py tools/lowering_cost.py tools/profile_tree.py tools/cost_meter.py tools/irq_profile.py tools/ab_labels.py @translator @annotations build/gen/*,,
 unit-test_ems,1,tests/test_ems.py tests/test_mouse_irq.py @everything @annotations build/gen/* @dosbox,,
 sab-unit-test_ems,1,tests/test_ems.py tests/test_mouse_irq.py @everything @annotations build/gen/* @dosbox,,
+sab-unit-test_oracle_exception_writes,1,tests/test_oracle_exception_writes.py tests/x86_diff.py @everything,,

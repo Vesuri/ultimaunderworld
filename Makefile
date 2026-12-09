@@ -193,7 +193,7 @@ UNIT_TESTS = test_align test_align_convergence test_amiga_input test_block_bound
 # The unit tests with plants (each takes --sabotage)
 SAB_UNIT_TESTS = test_dos_sda test_keyboard_prefix test_dos_search test_key_chords \
 	test_far_return_protocol test_host_launch test_interrupt_frame_mask test_file_dates \
-	test_replay_hooks test_profile_tools test_ems
+	test_replay_hooks test_profile_tools test_ems test_oracle_exception_writes
 # The differential corpora: "forms" and "blocks" come from the game's code (S8: UW.EXE and
 # both drivers in scope); "space" and "boundary" are synthetic.
 X86_SHARDS = forms.0/8 forms.1/8 forms.2/8 forms.3/8 forms.4/8 forms.5/8 forms.6/8 forms.7/8 \

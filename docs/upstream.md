@@ -258,6 +258,7 @@ upstream (`up`), is this port's only (`uw`) or is a rename (`ren`).
 | The imported host tests on UW (S9): the MZ entry UW.EXE+0EC50 and the m00-entry reference for the PSP (`test_host_launch`, `test_interrupt_frame_mask`, its generated PUSH BP at UW.EXE+00073); the INT 74h vector F000:D000 and UW's mouse surface in m09-turn, reset, AX=3 and AX=0Bh with motion and no AX=4 (`test_mouse_irq`); `_dos_findnext`'s row for the masks (`test_undefined_flags`); the hook at UW.EXE+00074 and UW.EXE+00003's BP component for the copy (`test_replay_hooks`); UW's modules and `_dos_findfirst`, an empty annotation set for the call-site case (`test_profile_tools`); the saved pair past `EMS_SAVE`'s 8 bytes (`test_far_return_protocol`'s plant) | `tests/test_host_launch.py`, `test_interrupt_frame_mask.py`, `test_mouse_irq.py`, `test_undefined_flags.py`, `test_replay_hooks.py`, `test_profile_tools.py`, `test_far_return_protocol.py` | uw |
 | UW's pinned host file clock, 1992-04-01 12:00 (`dosbox-x-uw-game.patch`), in the close oracle, the date tests and the host run's file clock; the DOS calendar of the oracle's program (1991-01-01) set apart from it (MEASURED: the reference DOSBox-X stamps `create` 6273, not WC2's 5665) | `tests/dosbox_close_dates.py`, `tests/test_file_dates.py`, `tests/host_run.py` | uw |
 | The EMS oracle on the reference machine's XMS off (`tools/dos_reference.py` MACHINE): 188 free pages as the runtime's (MEASURED: A4h with XMS on) | `tests/test_ems.py` | uw |
+| From X-Wing `793fec3`: an oracle store outside its mapped RAM is the run's error, not a crash (the write hook records stores below `Oracle.MAPPED` only, the engine reopened after any Unicorn error; the block cases and the walks that must run report the oracle's error as a difference), with `test_oracle_exception_writes`'s unmapped controls and their plant | `tests/x86_diff.py`, `tests/m68k_blocks.py`, `tests/test_oracle_exception_writes.py` | up |
 
 Still WC2's facts in the imported code, re-derived in their step: the cost model's
 coefficients (`tools/cost_model.json`, S9f).
@@ -279,8 +280,8 @@ taken:
 | WC2 | `c7e5848` | the profile charges the DS guard's and divide check's resumes inside their instruction | with copy-free EMS (UW emits no divide-check stubs) |
 | X-Wing | `fd67728`, `eca6ec0`, `28c2e4c` | video stores through DS and SS unchecked outside listed code; ES checks behind the EMS guard (owner decisions there) | not taken: UW has no ES guard to put them behind, and its video checks are 0.2% of the generated cycles (DERIVED, m09) |
 | WC2 | `08a42b7` | the frame cap waits only at a poll that ends a drawn frame | not needed: UW's cap is off (`eb875b8`) |
-| X-Wing | `980fe9f` | host references: the exact poll-set check | S9, at the next host re-record |
-| X-Wing | `793fec3` | an oracle store outside its RAM is the run's error, not a crash | S9's test import |
+| X-Wing | `980fe9f` | host references: the exact poll-set check | S10's re-records: it archives each poll set in `translator/gen.py`, the shared translator's (AmigaXDev), which has no such archive yet |
+| X-Wing | `793fec3` | an oracle store outside its RAM is the run's error, not a crash | taken (S9) |
 | X-Wing | `b731484` | the CPU matrix under WHDLoad, a save-and-exit test | S12f |
 | X-Wing | `f7219dc` | SWOTL's compute-row oracle and contract checks | Speed, with the first native routine |
 | X-Wing, WC2 | `2bf1fe4`, `bda532a`, `eecf1ba`, `02626ad`, `1059c5d`, `abd972c`, `845f18a`, `00e1c1c`, `1c573b6` | their games' natives and WC1 cross-references | not applicable |
