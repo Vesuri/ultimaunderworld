@@ -41,7 +41,7 @@
    does something it does not support yet, and most of the game beyond
    the start of the first level is untested. Started with the
    UltimaUnderworld icon, a stop returns to Workbench without a message;
-   under WHDLoad the game freezes at a stop: press Help to quit. Started
+   under WHDLoad it quits with "Ultima Underworld stopped". Started
    from a Shell (cd to the drawer's data, then UltimaUnderworld), the
    Shell shows a line beginning with UW_STOP that names the stop. Please
    report it with that line and what you were doing (see Contact).

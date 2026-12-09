@@ -4,6 +4,7 @@
 #include <exec/execbase.h>
 #include <exec/interrupts.h>
 #include <exec/memory.h>
+#include <dos/dosextens.h>
 #include <graphics/gfx.h>
 #include <graphics/gfxbase.h>
 #include <hardware/cia.h>
@@ -283,11 +284,12 @@ Uw::~Uw()
     }
 }
 
-void Uw::run()
+long Uw::run()
 {
     takeOver();
-    amiga_guest_run();
+    long code = amiga_guest_run();
     handBack();
+    return code;
 }
 
 // Takeover order and its mirror in handBack: docs/amiga-lessons.md L2, L4;
@@ -460,11 +462,20 @@ void Uw::verticalBlank()
 // LoadView(NULL) stay, and the keyboard is read from a VERTB server (keys typed
 // during the window still reach the game). The vertical blanks the OS serves are
 // counted from graphics.library's own counter.
+// The process's pr_WindowPtr in a window: -1 (no DOS requester). A requester's window
+// would open on a screen our copper list hides, and its Wait never ends: under WHDLoad
+// kickfs refuses CreateDir and DOS asks (MEASURED, the core dump: the task in
+// intuition.library on its window's signal, docs/whdload.md). The call fails instead.
+static APTR ioWindowPtr;
+
 void Uw::beginIO()
 {
     if (!vectorTaken || ioDepth++) {
         return;
     }
+    struct Process* self = (struct Process*)FindTask(0);
+    ioWindowPtr = self->pr_WindowPtr;
+    self->pr_WindowPtr = (APTR)-1;
     // X-Wing 022ec55: the window stops the field task and the list swaps: first
     // the DAC and rows the VGA would show now, and the queued list shown (at most
     // three fields).
@@ -518,6 +529,7 @@ void Uw::endIO()
     AmigaHardware::setDMAChannels(DMAF_DISK | DMAF_BLITTER, false);
     AmigaHardware::setInterrupts(TAKEOVER_INTERRUPTS, true);
     Enable();
+    ((struct Process*)FindTask(0))->pr_WindowPtr = ioWindowPtr;
 }
 
 // A complete palette is built only in the withdrawn back list. Palette-only

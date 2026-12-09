@@ -22,7 +22,7 @@ public:
     ~Uw();
 
     bool isRunnable() const { return runnable; }
-    void run();
+    long run();
 
     // Called from the VERTB vector (interrupt context, 50 Hz PAL).
     void verticalBlank();

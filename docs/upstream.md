@@ -257,6 +257,8 @@ upstream (`up`), is this port's only (`uw`) or is a rename (`ren`).
 | `make gen-check` runs `x86tr verify` first: a local edit of `translator/` fails it | `Makefile` | uw |
 | `tools/affected.py` passes `x86affected.record` and `plan` a list of generated directories (the shared interface's `gens`) | `tools/affected.py` | uw |
 | `assemble` writes the `.s` and `.bin` under this process's own names and renames them into place (WC2 `121328d`'s): a reader of the shared cache never takes a partial image (MEASURED: six racing processes, 2 partial reads in 48 before, none after) | `tests/m68k_diff.py` | up |
+| A runtime stop returns 20 to the Shell (Secret Weapons of the Luftwaffe `da15dfd`): `Uw::run` returns `amiga_guest_run`'s code and `main` returns 20 for anything but 0, so the slave reaches `TDREASON_FAILMSG` | `src/main.cpp`, `src/platform/amiga/Uw.cpp`, `src/platform/amiga/Uw.h` | up |
+| No DOS requester in an I/O window: the process's `pr_WindowPtr` is -1 from `beginIO` to `endIO` (under WHDLoad kickfs refuses `CreateDir` and DOS's requester opened behind the game's display, its Wait never ending: the core dump's task in intuition.library) | `src/platform/amiga/Uw.cpp` | uw |
 
 Still WC2's facts in the imported code, re-derived in their step: the cost model's
 coefficients (`tools/cost_model.json`, S9f).

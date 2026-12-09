@@ -221,7 +221,9 @@ def sabotage(args):
     import sys
     plants = (('BootTest.slave saves no relocated block', ['--slave', str(ROOT / 'build/whdload/BootTest.slave')],
                'no relocated block saved'),
-              ('a changed executable differs from the relocated block', ['--plant-flip'], 'differs at'))
+              ('a changed executable differs from the relocated block', ['--plant-flip'], 'differs at'),
+              ('run mode: no introduction read', ['--mode', 'run', '--plant-marker', '--exe', str(ROOT / 'amiga/out/Uw-release.exe')],
+               'read no introduction file'))
     bad = 0
     for label, extra, expect in plants:
         r = subprocess.run([sys.executable, __file__, '--mode', 'load', '--exe', str(args.exe), *extra],
@@ -248,7 +250,7 @@ def main():
                    help='script mode: copy the saved games the run wrote (data/SAVE*) to DIR')
     p.add_argument('--expect-file', action='append', default=[], metavar='NAME=SHA256',
                    help='script mode: data/NAME written with this SHA-256')
-    p.add_argument('--keep', action='store_true', help='script mode: keep the fixture after a pass')
+    p.add_argument('--keep', action='store_true', help='script and run modes: keep the fixture after a pass')
     p.add_argument('--max-speed', action='store_true',
                    help="the emulator's fastest CPU, not cycle-exact: scripts that need the game to get far")
     p.add_argument('--data', type=Path, default=ROOT / 'tmp/dos/installed/UW')
@@ -264,6 +266,7 @@ def main():
     p.add_argument('--option', action='append', default=[], help='extra WHDLoad option, e.g. FILELOG')
     p.add_argument('--seconds', type=int, default=900, help='host safety ceiling')
     p.add_argument('--plant-flip', action='store_true', help='plant: load compares a changed executable')
+    p.add_argument('--plant-marker', action='store_true', help="plant: run mode looks for an introduction file that does not exist")
     p.add_argument('--sabotage', action='store_true', help='run the plants of the load oracle')
     args = p.parse_args()
     args.exe = args.exe or ROOT / ('amiga/out/Uw-diag.exe' if args.mode == 'script' else 'amiga/out/Uw-release.exe')
@@ -305,6 +308,12 @@ def main():
         # copytree copies read-only modes to the drawer itself too.
         for f in (data, *data.rglob('*')):
             f.chmod(0o644 if f.is_file() else 0o755)
+    if args.mode == 'run' and not args.installed:
+        # The save directories, as release/Install makes them: kickfs cannot create one,
+        # and the game stops at its start-up's SAVE0 without them (docs/whdload.md). A
+        # run that stopped there hung until TIMEOUT before a stop reached the slave.
+        for n in range(5):
+            (data / f'SAVE{n}').mkdir(exist_ok=True)
     if args.mode == 'script':
         # ReadArgs ends an unquoted item at '=' (ax=, my+ are fine); inside quotes '*' escapes.
         quoted = '=' in args.keys
@@ -321,6 +330,8 @@ def main():
         options.append('NOWRITECACHE')      # LoadTest.slave writes test-block (exit hang, as above)
     if args.whdload_mmu:
         options.append('MMU')
+    if args.mode == 'run' and 'FILELOG' not in args.option:
+        options.append('FILELOG')           # the introduction's reads: the game ran past start-up
     options += args.option
     command = 'WHDLoad UltimaUnderworld.slave ' + ' '.join(options)
     print('Command:', command, flush=True)
@@ -424,10 +435,19 @@ def main():
         memfree(chip[0x100:0x108])
     if found < len(image) // 2:
         raise SystemExit(f'FAIL: the game is not resident in guest RAM ({base})')
+    # A positive signal: a game stopped or hung at start-up (a stop before 2026-12-09
+    # waited behind a hidden DOS requester until TIMEOUT) never reads the introduction.
+    marker = 'name=CUTS/NOSUCH' if args.plant_marker else 'name=CUTS/'
+    log = (game / '.whdl_log').read_text(errors='replace').splitlines() if (game / '.whdl_log').exists() else []
+    intro = [l for l in log if marker in l and '[Read' in l]
+    if not intro:
+        raise SystemExit(f'FAIL: the game read no introduction file (FILELOG {marker}) ({base})')
+    print(f'the introduction read: {len(intro)} reads of {marker[5:]}')
     print(f'PASS: game runs under WHDLoad on {args.setup}'
           + (f', {args.cpu} MMU' + (' in use' if dcache else ' unused') if mmu else '')
           + f', CACR={cacr:X}')
-    shutil.rmtree(base)
+    if not args.keep:
+        shutil.rmtree(base)
 
 
 if __name__ == '__main__':

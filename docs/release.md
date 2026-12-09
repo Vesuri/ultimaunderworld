@@ -34,7 +34,6 @@ Not yet:
 
 - the owner's run of the release on the A1200, started directly and with WHDLoad
   ([open work](open-work.md));
-- a runtime stop under WHDLoad does not return to the slave ([whdload](whdload.md)).
 
 ## Pipeline
 

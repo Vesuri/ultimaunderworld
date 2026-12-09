@@ -522,7 +522,7 @@ t-sab-release: whdload install-data
 t-whdload: whdload install-data
 	$(call RUN,whdload,bash -c 'for m in smoke boot load; do python3 tools/test_whdload.py --mode $$m \
 		--exe build/install-data/UltimaUnderworldInstallData.exe || exit 1; done')
-t-sab-whdload: whdload install-data
+t-sab-whdload: whdload install-data amiga-release
 	$(call RUN,sabotage-whdload,python3 tools/test_whdload.py --sabotage --exe build/install-data/UltimaUnderworldInstallData.exe)
 test-whdload: whdload amiga-release
 	@$(ENV) for m in smoke boot load run; do $(NICE) python3 tools/test_whdload.py --mode $$m || exit 1; done
@@ -535,8 +535,9 @@ t-sab-whdload-save: whdload amiga-diag
 	$(call RUN,sabotage-whdload-save,python3 tools/test_whdload_save.py --sabotage)
 # The release matrix's CPU and WHDLoad option rows (plan rule 12; X-Wing b731484): the
 # release image under the release slave on each CPU preset, PreLoad off and NTSC.
-WHDLOAD_MATRIX = '' '--setup a1200-030 --whdload-mmu' '--setup a1200-040' '--setup a1200-060' \
-	'--no-preload' '--ntsc'
+# Double-quoted: the rows go inside the single-quoted bash -c script below.
+WHDLOAD_MATRIX = "" "--setup a1200-030 --whdload-mmu" "--setup a1200-040" "--setup a1200-060" \
+	"--no-preload" "--ntsc"
 t-whdload-matrix: whdload amiga-release
 	$(call RUN,whdload-matrix,bash -c 'for o in $(WHDLOAD_MATRIX); do python3 tools/test_whdload.py --mode run $$o \
 		|| exit 1; done')
