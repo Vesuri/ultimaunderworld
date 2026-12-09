@@ -5,7 +5,8 @@ budget and reason; items carry its [step IDs](port-plan.md#step-ids) and close a
 donor's phase gates ([phases](phases.md)). Decisions D1 and D2 are made ([design](design.md));
 S1–S8 are done (the reference milestones, `make dos-reference`; the frame cost,
 [feasibility](feasibility.md); the import, [upstream](upstream.md); the map, [map](map.md),
-`make test-map`; the whole program generated, `make gen`, `make test`, `make test-sabotage`). S12 is done: the 0.1
+`make test-map`; the whole program generated, `make gen`, `make test`, `make test-sabotage`). S11 is done: the display, the input, the music, the speech and the effects re-hosted live
+(S11d not taken, owner 2026-12-01; [design](design.md)). S12 is done: the 0.1
 alpha, labelled without gate 6 (owner, 2026-12-01; [release](release.md), [whdload](whdload.md)
 for its release matrix). S13 runs at the owner's approval; S14 waits for the owner. `make status` shows which
 checks are green for the current inputs.
@@ -473,19 +474,3 @@ checks are green for the current inputs.
   there).
 
   Acceptance: gate 6: every milestone in lockstep, the plants fail.
-
-- **S11.** P6b, the Amiga platform (from S9, beside S10). Done: S11a's display (AGA through
-  c2p, the changed groups presented, `test_display_palette` green), S11b's mouse and
-  keyboard, S11e's digital sound through the DSP/DMA model to Paula (`sb_play.c`; `make
-  test-amiga-speech`: 23 blocks of the introduction's narration timed and played on the
-  68030 preset, MEASURED), S11c's FM re-hoster against Nuked OPL on UW's music (`make
-  test-fm` on the OPL references of m02, m05, m16 and m20: level 96.5-98.3%, pitch
-  99.9-100%, MEASURED), S11f's `make amiga-play`, and speech in the release (owner, 2026-12-01). Left:
-  1. S11d: the game's effects are FM, AIL notes with `SOUNDS.DAT`'s timbres through
-     SBFM.ADV, played by the live re-hoster (owner, 2026-12-01: kept for now, no
-     prerendering; [design](design.md)). Every key-on to m09 is written while
-     `rt_irq0_running` (5,689 writes, 263 outside it, none a key-on; MEASURED), so the
-     effects are not told apart from the music by the interrupt; pricing them alone
-     needs the effect start in UW.EXE, if the owner reopens prerendering.
-
-  Acceptance: playbook §11's display, input and audio contracts on the target.

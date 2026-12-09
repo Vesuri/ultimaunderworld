@@ -71,7 +71,7 @@ S4: every one fails before it, for the reason given). Each enters `make test` an
 | `test_replay_hooks` | WC2's hook sites; the game's own | S9b |
 | `test_undefined_flags` | a row of UW's own in `undefined-flags.csv`: masks come from host lockstep against the reference at an INT site (WC2's row is gone, the file is header only) | S9a |
 | `test_profile_tools` | generated guest call targets | S9e |
-| `test_fm_effect_asm` | SWOTL's effect capture | S11d |
+| `test_fm_effect_asm` | SWOTL's effect capture | not taken: the effects are re-hosted live (S11d, owner 2026-12-01) |
 | `test_joystick_cli`, `test_joystick_recorder` | WC2's joystick recorder in its `pc_run.py` and SWOTL's trace patch source; this game's input is the mouse and keyboard; it polls the game port once at start-up (S7, [map](map.md)) and the reference fits no joystick | S10, if a reference fits one |
 | 20 `m68k_sabotage` plants: the 2 mov-run and 9 cell-cache plants on the `walk` corpus, and on the `program` corpus the 5 CS-store and segment-load cell-cache plants, `BP mirror store dropped across an exit`, the 2 outline plants and `copy exit enters no leader` | their target is not in UW's program: SWOTL's cached walk and its cell cache (UW's scaler is the exact cell walk, with its own `program` plants), no BP-range copy, no outline row; they leave the program text unchanged and print `deferred` (MEASURED, S8) | when a target appears |
 
@@ -287,7 +287,7 @@ taken:
 | X-Wing, WC2 | `2bf1fe4`, `bda532a`, `eecf1ba`, `02626ad`, `1059c5d`, `abd972c`, `845f18a`, `00e1c1c`, `1c573b6` | their games' natives and WC1 cross-references | not applicable |
 | WC2 | `d7904b6`, X-Wing `506a018` | the EMS guard's inline hit; the ES guard's cache hit | measured dead ends there |
 | WC2, X-Wing | `3d6f0dc`, `baea334`, `d4c6f34` | speech on Paula, a block from the EMS frame | taken (S11e) |
-| WC2 | `ed84ff7`, `8d76536`, `26a9d95`, `6f7d43e` | FM effects captured, prerendered at sound init and played (D13 there) | S11d, an owner decision |
+| WC2 | `ed84ff7`, `8d76536`, `26a9d95`, `6f7d43e` | FM effects captured, prerendered at sound init and played (D13 there) | not taken: the effects are re-hosted live (S11d, owner 2026-12-01) |
 | X-Wing | `54e312b` (`palette_copper.c`, `test_palette_copper.py`) | the copper palette rebuilt for changed entries only (there: the palette 3.4% to 0.54%, MEASURED there); the C2P runs with a chunky modulo | Speed items 3 and 4 |
 
 ## The donors after their pins (read 2026-12-02)
