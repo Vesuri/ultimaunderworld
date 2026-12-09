@@ -13,7 +13,7 @@ Current Amiga release: **0.1 (09.12.2026), an alpha**.
 
 ## What to expect from 0.1
 
-0.1 is a pre-alpha, the port's first release. It runs the game from its start into the first
+0.1 is an alpha, the port's first release. It runs the game from its start into the first
 level and saves and loads there, and it is for people who want to try the port early and
 report what they find.
 
@@ -32,7 +32,7 @@ report what they find.
   support yet, it stops rather than guessing. Most of the game beyond the start of the first
   level is untested.
   - Started from the **UltimaUnderworld** icon, a stop returns to Workbench without a message.
-  - Under WHDLoad the game freezes at a stop: press Help to quit.
+  - Under WHDLoad it quits with "Ultima Underworld stopped".
   - From a Shell (in the installed drawer's `data`, run `UltimaUnderworld`), a line starting with
     `UW_STOP` names the stop.
   - Please [report it](https://github.com/Vesuri/ultimaunderworld/issues) with that line
@@ -40,8 +40,9 @@ report what they find.
 - **Saving:** saved games are written as on the PC; saving and loading have been tested in
   the first level only. Keep copies of saved games you care about.
 - **Testing:** on an emulated A1200 with a 68030, 68040 and 68060, started directly and with
-  WHDLoad; not yet on real hardware. Under WHDLoad keep PreLoad on: without it the game
-  crashed once in three test starts.
+  WHDLoad, and on a real A1200 with a 68040, started directly; not yet with WHDLoad on real
+  hardware. Under WHDLoad keep PreLoad on, as the icon sets it: an earlier build crashed
+  without it once in three test starts (this one started 12 times in 12 without it).
 - **Memory:** 8 MB Fast RAM, started directly or with WHDLoad.
 - **Sound:** the music and sound effects of the PC version with a Sound Blaster, played on
   Paula. This part is not finished: some sounds may be missing or wrong.
