@@ -1,1 +1,1 @@
-uOPSCR.BYT:esc,d300:my+36,d10:lmb*30,fCHARGEN.BYT,d300:mx+280,d10:my-28,d10:lmb*30,d300:my+40,d10:lmb*30,d300:my-160,d10:lmb*30,d300:my+120,d10:lmb*30,d300:my-20,d10:lmb*30,d300:my+20,d10:lmb*30,d300:my-154,d10:lmb*30,d300:my+154,d10:lmb*30,d300:a,d30:v,d30:a,d30:t,d30:a,d30:r,d50:enter,d300:lmb*30,5700:shot,d10:d*490,d10:shot,d10:d*490,d10:shot
+uOPSCR.BYT:esc,d300:my+116,d10:lmb*30,d300:mx+130,d10:my-100,d10:lmb*30,fWEAPONS.DAT,d20:mx-1000,p3:my-1000,p3:mx+160,p3:my+180,1300:shot,d10:lmb*490,d10:shot,d10:lmb*490,d10:shot

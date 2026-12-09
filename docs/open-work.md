@@ -287,8 +287,10 @@ checks are green for the current inputs.
   (UW.EXE+21812 to +2182A, 0.54%), the rest stand (MEASURED).
 
   The plan, biggest win first. Each step is measured on the cycle-exact 68030 against its
-  parent (the turning bench, `make perf-turn`, [perf method](perf-method.md): 3D frames in
-  two 500-field turning windows, interleaved pairs, ranges disjoint) with its own oracle
+  parent (the turning bench, `make perf-turn`, [perf method](perf-method.md): the owner's
+  save turning, 3D frames in two 500-field windows, interleaved pairs, ranges disjoint; the
+  figures dated before 2026-12-09 are the earlier bench's, from character creation into the
+  first level, and compare only with each other) with its own oracle
   checks, and kept only if it wins:
   3. Small items, priced on the `ccabd68` profile (MEASURED unless marked), each under the
      bench's resolution so far (a frame is 0.4%; `plat_mouse`'s 0.9% gave none): the

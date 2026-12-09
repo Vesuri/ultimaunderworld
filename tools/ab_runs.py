@@ -32,10 +32,12 @@ frames  amiga/perf_frames.gdb: frames 4-11 field intervals, median ms,
 flyby   amiga/perf_flyby.gdb: frames 0-11 fields, five 100-field captures,
         profile_tree report and JSON, profile_report of each capture.
 meter   tools/cost_meter.py on the arm's host ELF and gen.
-turn    amiga/perf_turn.gdb on the production image with amiga/perf_turn.keys: into
-        the first level, two 500-field windows from an absolute field (the music plays
-        in field time from the start, so every arm hears the same passage; the second
-        holds AW03.XMI's start), `d` held for 490 of each; per window the fields,
+turn    amiga/perf_turn.gdb on the production image with amiga/perf_turn.keys: the
+        owner's save (ref/saves/owner-past-locked-door/SAVE2, checked against
+        manifest/owner-saves.sha256) loaded from the menu, the pointer on the view, two
+        500-field windows from an absolute field (the music plays in field time from
+        the start, so every arm hears the same passage), the left button held for 490
+        of each (turning); per window the fields,
         frames shown, the 3D view's copies (UW.EXE+0145D), I/O windows and files
         opened. The figure is the copies per window. An arm that reaches the first
         mark late fails.
@@ -61,6 +63,7 @@ TOOLS = ("m68k-amiga-elf-gdb", "m68k-amiga-elf-objdump", "m68k-amiga-elf-ld")
 FILES = (SHARE / "env.sh", SHARE / "fsuae_common.sh", AMIGA / "debug.sh",
          AMIGA / "bench_frames.gdb", AMIGA / "perf_frames.gdb", AMIGA / "perf_flyby.gdb",
          AMIGA / "perf_turn.gdb", AMIGA / "perf_turn.keys",
+         ROOT / "manifest/owner-saves.sha256",
          ROOT / "tools/profile_report.py", ROOT / "tools/profile_tree.py",
          ROOT / "tools/cost_meter.py", ROOT / "tools/cost_model.json")
 
@@ -269,7 +272,30 @@ def flyby(a):
     return out
 
 
+SAVE = "owner-past-locked-door/SAVE2"
+
+
+def owner_save():
+    """The bench's save, each file equal to its pin (manifest/owner-saves.sha256)."""
+    pins = {}
+    for line in (ROOT / "manifest/owner-saves.sha256").read_text().splitlines():
+        digest, key = line.split(None, 1)
+        if key.startswith(SAVE + "/"):
+            pins[key] = digest
+    save = ROOT / "ref/saves" / SAVE
+    if not pins:
+        sys.exit(f"no pins for {SAVE} in manifest/owner-saves.sha256")
+    files = {f"{SAVE}/{p.name}" for p in save.iterdir()} if save.is_dir() else set()
+    if files != set(pins):
+        sys.exit(f"{save}: its files differ from the pinned {sorted(pins)}")
+    for key, digest in pins.items():
+        if hashlib.sha256((ROOT / "ref/saves" / key).read_bytes()).hexdigest() != digest:
+            sys.exit(f"ref/saves/{key} differs from its pin")
+    return save
+
+
 def turn(a):
+    os.environ["UW_SAVES"] = str(owner_save())   # debug.sh puts it in the game directory
     keys = (AMIGA / "perf_turn.keys").read_text().strip()
     start = int(re.search(r",(\d+):shot,", keys).group(1))
     out = {Path(arm).name: [] for arm in a.arms}
@@ -286,7 +312,7 @@ def turn(a):
                 sys.exit(f"{d}: {len(shots)} of 3 marks reached (run.log)")
             if shots[0]["fields"] > start + 1:
                 sys.exit(f"{d}: the first mark at field {shots[0]['fields']}, not {start}: the arm reached "
-                         "the level late; move the bench's start (amiga/perf_turn.keys) for every arm")
+                         "its scene late; move the bench's start (amiga/perf_turn.keys) for every arm")
             windows = [{k: b[k] - s[k] for k in s} for s, b in zip(shots, shots[1:])]
             row = dict(run=n, windows=windows, copies=[w["copies"] for w in windows])
             out[Path(arm).name].append(row)
