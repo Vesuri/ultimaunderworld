@@ -44,9 +44,9 @@ Not yet:
     `$VER` (`tools/install-data/install_config.h`), in `Install`'s `$VER`, in the ReadMe's
     History and in the archive's LHA date stamp.
   - Nothing is stamped at build time, so `tools/check_release.py` asserts all of them.
-- **Label:** pre-alpha: the slave's `slv_info` and the ReadMe's notice; the archive's name
-  (`UltimaUnderworld-0.1.lha`) carries none, as X-Wing's and Comanche's; the audit refuses
-  an alpha notice left. No speed figure: the ReadMe says in words that a 50 MHz 68030 plays
+- **Label:** alpha (owner, 2026-12-09): the slave's `slv_info` and the ReadMe's notice; the
+  archive's name (`UltimaUnderworld-0.1.lha`) carries none, as X-Wing's and Comanche's; the
+  audit refuses a pre-alpha notice or slave info left. The published 0.1 is the pre-alpha. No speed figure: the ReadMe says in words that a 50 MHz 68030 plays
   it acceptably (the owner's play), and the audit refuses a rate or timing figure in it.
 - **Release image:**
   - `make amiga-release` builds `build/amiga-release` with `RELEASE=1` (`UW_RELEASE`: the
@@ -74,7 +74,7 @@ Not yet:
     bytes) of the 297 installed files and the four floppy images, forward or byte-reversed
     (guest RAM order): 443,268 blocks;
   - checks the HUNK and icon magics, the version strings, the archive name, the ReadMe's
-    sections and pre-alpha notice and no speed figure, the slave header (flags, Chip,
+    sections and alpha notice and no speed figure, the slave header (flags, Chip,
     ExpMem, Help, `ws_DontCache`) and refuses the original's file names.
   - Plants (`tools/test_release_audit.py`, MEASURED 2026-11-25): a block of `UW.EXE` at an
     odd offset of the executable is caught forward and reversed, 63 bytes of it are not; a
@@ -136,7 +136,7 @@ project's `make release PUBLISH=1`).
   is on `main` on GitHub. It pushes a lightweight tag, the version (`0.1`), on HEAD, and
   creates the GitHub release `Ultima Underworld <version> (dd.mm.yyyy)` on
   `Vesuri/ultimaunderworld`, a normal release marked latest.
-- **Notes:** the pre-alpha notice with a link to the README's "What to expect from 0.1",
+- **Notes:** the alpha notice with a link to the README's "What to expect from 0.1",
   then the items of the version's ReadMe history entry, then that the game files come
   from the player's own floppies.
 - **Assets:** it uploads the archive and its `.sha256`, then downloads the archive again

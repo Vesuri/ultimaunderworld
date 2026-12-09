@@ -9,7 +9,7 @@ output. No member may equal an original (package_release.py's lists) or hold any
 block (more than 8 distinct bytes) of the installed DOS tree (tmp/dos/installed/UW, all
 297 files: the Sound Blaster tree the release's helper writes, UW.EXE among them) or of
 the four floppy images (tmp/dos/disks), forward or byte-reversed (guest RAM order), at
-any offset. Then the HUNK and icon magics, the version strings, the pre-alpha label, the
+any offset. Then the HUNK and icon magics, the version strings, the alpha label, the
 ReadMe's sections (and no speed figure), the slave header and the member names.
 """
 import argparse
@@ -107,17 +107,17 @@ def check(archive, exe, blocks=None):
     assert b'$VER: Install ' + v + b' (' + DATE.encode() + b')' in payloads['Install'], 'version: Install'
     readme = payloads['ReadMe']
     assert b'version ' + v + b' (' + DATE.encode() + b'):' in readme, 'version: ReadMe History'
-    for heading in (b'THIS IS A PRE-ALPHA', b'What to expect:', b'Requirements:', b'Starting:',
+    for heading in (b'THIS IS AN ALPHA', b'What to expect:', b'Requirements:', b'Starting:',
                     b'Installation:', b'Playing:', b'History:', b'Contact:', b'Credits:',
                     b'https://github.com/Vesuri/ultimaunderworld'):
         assert heading in readme, heading
     assert b'TODO' not in readme, 'ReadMe placeholder left'
-    # No speed claim in the pre-alpha (owner, docs/design.md): no rate or timing figure.
+    # No speed claim in the alpha, as in the pre-alpha (owner, docs/design.md): no rate or timing figure.
     claim = re.search(rb'\d[\d.,]*\s*(fps|frames? (per|a) second|ms\b|percent|%|times faster)', readme, re.I)
     assert not claim, f'speed figure in the ReadMe: {claim[0]!r}' if claim else ''
     info = payloads['UltimaUnderworld.slave']
-    assert b' pre-alpha (' in info, 'slave info: pre-alpha'
-    assert b'AN ALPHA' not in readme.upper(), 'ReadMe: the alpha label left'
+    assert b' alpha (' in info and b'pre-alpha' not in info.lower(), 'slave info: alpha'
+    assert b'A PRE-ALPHA.' not in readme.upper(), 'ReadMe: the pre-alpha label left'
     # WHDLoadSlave header, whdload.i: flags +14, BaseMem +16, keyexit +31, ExpMem +32.
     slave = payloads['UltimaUnderworld.slave']
     signature = b'\x70\xff\x4e\x75WHDLOADS'
@@ -136,7 +136,7 @@ def check(archive, exe, blocks=None):
     assert not any(n.lower().endswith(ORIGINAL_SUFFIXES) for n in payloads), 'an original file name'
     print(f'PASS: {archive.name}: {len(payloads)} allowlisted LH5 members; independent decompression, CRCs, '
           f'build identity, no original files or blocks ({len(blocks):,} forward and reversed), versions, '
-          'pre-alpha label, ReadMe, slave header and icons')
+          'alpha label, ReadMe, slave header and icons')
 
 
 def main():
