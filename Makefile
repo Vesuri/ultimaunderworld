@@ -197,7 +197,7 @@ SHARDS = forms.0/8 forms.1/8 forms.2/8 forms.3/8 forms.4/8 forms.5/8 forms.6/8 f
 # The program block test in parts (tests/m68k_blocks.py --shard)
 BLOCK_SHARDS ?= 8
 BLOCK_TESTS = $(foreach k,$(shell seq 0 $$(($(BLOCK_SHARDS)-1))),t-blocks.$(k)-of-$(BLOCK_SHARDS))
-TESTS = t-lint t-decode t-guards t-checks t-host-smoke t-tex-fill t-table-fill t-shade-pass t-view-copy t-compute-contract t-file-buffer $(BLOCK_TESTS) $(subst /,-of-,$(X86_SHARDS:%=t-x86-%)) \
+TESTS = t-lint t-decode t-guards t-checks t-host-smoke t-tex-fill t-table-fill t-shade-pass t-edge-walk t-view-copy t-compute-contract t-file-buffer $(BLOCK_TESTS) $(subst /,-of-,$(X86_SHARDS:%=t-x86-%)) \
 	$(subst /,-of-,$(SHARDS:%=t-m68k-%)) $(UNIT_TESTS:%=t-unit-%)
 
 test: gen-check build/host/uw.elf
@@ -205,7 +205,7 @@ test: gen-check build/host/uw.elf
 
 SAB_TESTS = t-sab-x86 t-sab-m68k t-sab-host-smoke t-sab-smoke t-sab-irq t-sab-vga-rows \
 	t-sab-irq-ring t-sab-amiga-input t-sab-display-queue \
-	t-sab-display-palette t-sab-sb-play t-sab-audio t-sab-tex-fill t-sab-table-fill t-sab-shade-pass t-sab-view-copy t-sab-compute-contract \
+	t-sab-display-palette t-sab-sb-play t-sab-audio t-sab-tex-fill t-sab-table-fill t-sab-shade-pass t-sab-edge-walk t-sab-view-copy t-sab-compute-contract \
 	t-sab-file-buffer
 # One at a time: the x86 and 68020 plants each run UW_JOBS processes themselves.
 test-sabotage: gen-check build/host/uw.elf
@@ -279,6 +279,14 @@ t-shade-pass:
 	$(call RUN,shade-pass,$(PYTHON) tests/test_shade_pass.py)
 t-sab-shade-pass:
 	$(call RUN,sabotage-shade-pass,$(PYTHON) tests/test_shade_pass.py --sabotage)
+# The shaded polygon's edge walk as a native (annotations/hle.csv edge_walk, to the CALL of
+# the shading pass; src/runtime/compute_edge_walk.s): the original under
+# tools/compute_oracle.py to that CALL against the native, on its recorded entries and
+# synthetic polygons and declines; the plants in its source.
+t-edge-walk:
+	$(call RUN,edge-walk,$(PYTHON) tests/test_edge_walk.py)
+t-sab-edge-walk:
+	$(call RUN,sabotage-edge-walk,$(PYTHON) tests/test_edge_walk.py --sabotage)
 # The 3D view's copy to the shown page as a native (annotations/hle.csv view_copy, ports
 # 3C5h; src/runtime/compute_view_copy.s): the original under tools/compute_oracle.py with
 # its unchained VGA model against the native, the planes, marks and map mask included.

@@ -329,9 +329,14 @@ checks are green for the current inputs.
      one the 3D view's groups (x 32-224, y 19-131, 21,504 pixels), with the strip below it
      (x 96-192, y 131-157) in 95: no present converts more. What is left is the groups'
      rounding at the view's sides, under 1% of the frame (DERIVED), so nothing is built.
-  7. Natives of the three hottest translated routines (owner, 2026-12-07, authorized; held
-     until 4–6, being under 8% of the owner's scene together): UW.EXE+06A59 4.2%, +1FCA5
-     1.9%, +0CF99 1.8% on the owner's scene, grouped at every routine entry (MEASURED).
+  7. Natives of the three hottest translated routines (owner, 2026-12-07, authorized):
+     UW.EXE+06A59 4.2%, +1FCA5 1.9%, +0CF99 1.8% on the owner's scene, grouped at every
+     routine entry (MEASURED). +06A59, the shaded polygon's edge walk, kept (2026-12-09,
+     MEASURED, `make perf-turn`, three pairs: 180, 180 and 180 3D frames against 175 to 177
+     in window 1, 176 to 177 against 170 to 172 in window 2, both disjoint): the row
+     `edge_walk` to the shading pass's CALL, `test_edge_walk` and its plants the oracle; its
+     five loop heads left the sync set, and the synced host references were re-recorded
+     once (owner, 2026-12-09). Next: +1FCA5, then +0CF99.
 
   From the donors' newer work ([upstream](upstream.md#the-donors-after-their-pins-read-2026-12-01)),
   each priced on UW's own profile before it is taken:
