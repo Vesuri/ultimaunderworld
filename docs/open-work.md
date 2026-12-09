@@ -96,7 +96,8 @@ checks are green for the current inputs.
      the table (the numpad's mouse buttons) are in no run yet. The owner's live play
      (2026-12-07, the image at `bcd92cc`) pressed every key, P included, with no stop.
   2. the release ([release](release.md), [whdload](whdload.md)): the owner's run of the alpha
-     on the A1200. A runtime stop under WHDLoad now returns to the slave's failure
+     on the A1200. Started directly, the 0.1 dated 09.12.2026 plays on the owner's A1200 with a
+     68040 (owner, 2026-12-09); left: the WHDLoad start there. A runtime stop under WHDLoad now returns to the slave's failure
      message (MEASURED 2026-12-09, [whdload](whdload.md)), as the ReadMe says. PreLoad off passes 12 of 12 runs into the introduction
      after `1ea670d`'s interrupt race fix (MEASURED 2026-12-09; it stopped once in three at
      the 0.1 image);

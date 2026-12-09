@@ -35,8 +35,8 @@ Built and tested (MEASURED):
 
 Not yet:
 
-- the owner's run of the release on the A1200, started directly and with WHDLoad
-  ([open work](open-work.md));
+- the owner's run of the release on the A1200 with WHDLoad: started directly, it plays on
+  the owner's A1200 with a 68040 (owner, 2026-12-09; [open work](open-work.md));
 
 ## Pipeline
 
