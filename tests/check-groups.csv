@@ -2,7 +2,7 @@ group,inputs
 make,Makefile amiga/env.sh
 translator,translator/**/*.py tools/uw_model.py tools/bc_exe.py tests/uc.py @make port/__init__.py annotations/modules.csv annotations/irq-gates.csv annotations/irq-handlers.csv annotations/irq-ivt.csv annotations/irq-ports.csv annotations/irq-stacks.csv
 runtime,src/runtime/* src/platform/host/* tests/host_run.py tests/memwatch.c tests/rep_replay.py
-amiga,src/main.cpp src/platform/amiga/**/* amiga/Makefile amiga/*.sh amiga/*.gdb
+amiga,src/main.cpp src/platform/amiga/**/* src/audio/* amiga/Makefile amiga/*.sh amiga/*.gdb
 toolchain,~/.local/opt/bin/m68k-amiga-elf-gcc ~/.local/vasmm68k_mot ~/.local/share/amiga/unicorn/lib/libunicorn.2.dylib
 oracle,tests/dosbox_retf.py ~/.local/src/uw-dosbox-x-debug/src/dosbox-x
 dosbox,tools/dosbox_x.py tools/build_dosbox_x.sh tools/patches/* ~/.local/src/uw-dosbox-x/src/dosbox-x

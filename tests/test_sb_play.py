@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Copied from Wing Commander 2 tests/test_sb_play.py at 3d6f0dc (manifest/references.tsv).
-"""Sound Blaster speech playback (src/platform/amiga/sb_play.c) with synthetic
+"""Sound Blaster speech playback (src/audio/sb_play.c) with synthetic
 blocks, no game bytes; the shape of tests/test_fx_play.py. From X-Wing's
 tests/test_sb_play.py (its baea334, docs/upstream.md), with WC2's block:
 4000 bytes at time constant A3h, 10752 Hz (docs/pc-reference-loop.md).
@@ -28,9 +28,20 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tests'))
-from test_fm_quality import Voice  # noqa: E402
+SRC = ROOT / 'src/audio'                # the shared audio (AmigaXDev's, vendored)
+PLAT = ROOT / 'src/platform/amiga'       # port_config.h
 
-SRC = ROOT / 'src/platform/amiga'
+
+class Step(C.Structure):                        # fm_paula.h struct fm_step
+    _fields_ = [('loop', C.POINTER(C.c_int8)), ('bytes', C.c_uint16), ('volume', C.c_uint8)]
+
+
+class Voice(C.Structure):                       # fm_paula.h struct fm_voice (FM_STEPS 4)
+    _fields_ = [('loop', C.POINTER(C.c_int8)), ('bytes', C.c_uint16),
+                ('period', C.c_uint16), ('volume', C.c_uint8),
+                ('restart', C.c_uint8), ('channel', C.c_int8),
+                ('steps', C.c_uint8), ('step', Step * 4)]
+
 VOICE, VOLUME = 3, 64                           # sb_play.h SB_VOICE, SB_VOLUME
 CLOCK = {0: 3546895, 1: 3579545}                # Paula's colour clock, PAL and NTSC
 FIELD_CLOCKS = {0: 313 * 227, 1: 263 * 227.5}   # colour clocks a field
@@ -196,7 +207,7 @@ def main():
                 paths.append(str(path))
             dll = Path(tmp) / 'sb.so'
             subprocess.run(['cc', '-shared', '-fPIC', '-O2', '-std=c99', '-Wall', '-Wextra', '-Werror',
-                            '-I', str(SRC), *paths, '-o', str(dll)], check=True)
+                            '-I', str(SRC), '-I', str(PLAT), *paths, '-o', str(dll)], check=True)
             try:
                 checks(C.CDLL(str(dll)))
             except AssertionError as e:

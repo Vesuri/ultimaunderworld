@@ -38,8 +38,7 @@ void amiga_joystick_script_axis(int axis, int count);  /* pot count, -1 the pots
 
 /* The FM re-hoster's next commands (Audio.cpp), from plat_service. */
 void amiga_audio_service(void);
-/* Audio.cpp: key-on restarts armed for a CIA tick, started from its interrupt. */
-extern volatile uint16_t amiga_audio_armed;
+/* Audio.cpp: each CIA tick's entry, its time and the restarts due (paula_out.c po_tick). */
 void amiga_audio_tick(void);
 
 /* 1 for an NTSC display (60 Hz fields, NTSC clocks), from graphics'

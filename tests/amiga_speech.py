@@ -69,7 +69,8 @@ set $g = *(unsigned char **)&rt_guest
 set $chip = *(signed char **)&'Audio.cpp'::sbChip + (*(unsigned char *)&'Audio.cpp'::sbNext ^ 1) * @BLOCK@
 set $lin = amiga_audio_sb_linear
 set $len = amiga_audio_sb_bytes
-printf "UW_SPEECH blocks=%u started=%u ended=%u restarts=%u speaker=%u linear=%x bytes=%u\n", amiga_sb_blocks, sb_started, sb_ended, amiga_audio_restarts, rt_sb_speaker, $lin, $len
+set language c
+printf "UW_SPEECH blocks=%u started=%u ended=%u restarts=%u speaker=%u linear=%x bytes=%u\n", amiga_sb_blocks, sb_started, sb_ended, ((unsigned *)amiga_audio_probe.stats)[1], rt_sb_speaker, $lin, $len
 printf "UW_CHIP free=%u largest=%u\n", amiga_chip_free, amiga_chip_largest
 if $len > 0
   eval "dump binary memory @OUT@/chip.bin %lu %lu", (unsigned long)$chip, (unsigned long)($chip + $len)

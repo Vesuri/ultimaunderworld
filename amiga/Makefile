@@ -21,12 +21,13 @@ AMIGA_PYLIB ?= $(HOME)/.local/share/amiga/pylib
 AMIGA_SRC = $(REPO)/src/platform/amiga
 FRAMEWORK = $(AMIGA_SRC)/framework
 RUNTIME   = $(REPO)/src/runtime
+AUDIO_SRC = $(REPO)/src/audio
 GEN       = $(REPO)/build/gen
 
 CCFLAGS  = -g -MP -MMD -m68020 -msoft-float -O2 -nostdlib \
 	-fomit-frame-pointer -fno-tree-loop-distribution \
 	-ffunction-sections -fdata-sections -Wall -Wextra -Werror \
-	-Wno-volatile-register-var
+	-Wno-volatile-register-var -I"$(AUDIO_SRC)" -I"$(AMIGA_SRC)"
 CPPFLAGS = $(CCFLAGS) -fno-rtti -fno-exceptions -fno-use-cxa-atexit -fcheck-new \
 	-std=gnu++17 -fpermissive -Wno-write-strings -Wno-pointer-arith \
 	-Wno-ignored-qualifiers -Wno-sign-compare \
@@ -45,7 +46,7 @@ OBJECTS = obj/start.o obj/main.o obj/Uw.o obj/Input.o obj/Pointer.o obj/Audio.o 
 	obj/framework_amiga_hardware.o obj/framework_bitmap.o \
 	obj/framework_copper_list.o obj/framework_palette24.o \
 	obj/gcc8_c_support.o obj/gcc8_a_support.o obj/memory.o obj/version.o \
-	obj/amiga_platform.o obj/file_buffer.o obj/fm_paula.o obj/sb_play.o obj/fm_effect_run.o obj/amiga_run.o obj/c2p1x1_8_c5_bm.o obj/rt_entry.o \
+	obj/amiga_platform.o obj/file_buffer.o obj/fm_paula.o obj/paula_out.o obj/sb_play.o obj/fm_effect_run.o obj/amiga_run.o obj/c2p1x1_8_c5_bm.o obj/rt_entry.o \
 	$(patsubst $(RUNTIME)/compute_%.s,obj/compute_%.o,$(wildcard $(RUNTIME)/compute_*.s)) \
 	$(patsubst $(RUNTIME)/%.c,obj/rt_%.o,$(wildcard $(RUNTIME)/*.c)) obj/program.o
 
@@ -92,7 +93,7 @@ obj/replay_s.o: $(REPO)/tests/amiga_replay.s | obj
 endif
 
 .DEFAULT_GOAL := all
-.PHONY: all clean verify-runtime
+.PHONY: all clean verify-runtime verify-audio
 # Never leave a truncated executable that looks up to date after elf2hunk fails.
 .DELETE_ON_ERROR:
 
@@ -103,6 +104,10 @@ obj out:
 
 verify-runtime: obj/gcc8_c_support.o
 	PYTHONPATH='$(AMIGA_PYLIB)' $(PYTHON) -m amigaxdev.dos.verify_amiga_runtime $(OBJDUMP) $<
+
+# src/audio is AmigaXDev's tree unedited (its VENDOR hashes).
+verify-audio:
+	PYTHONPATH='$(AMIGA_PYLIB)' $(PYTHON) -m amigaxdev.dosaudio verify $(REPO)
 
 obj/start.o: $(AMIGA_SRC)/start.c | obj
 	$(CC) $(CCFLAGS) -ffreestanding -c -o $@ $<
@@ -149,20 +154,25 @@ obj/gcc8_a_support.o: $(SUPPORT)/gcc8_a_support.s | obj
 obj/memory.o: $(AMIGA_SRC)/memory.s | obj
 	$(VASM) $(VASMFLAGS) -o $@ $<
 
-obj/amiga_platform.o: $(AMIGA_SRC)/amiga_platform.c $(AMIGA_SRC)/file_buffer.h | obj
+obj/amiga_platform.o: $(AMIGA_SRC)/amiga_platform.c | obj
 	$(CC) $(CCFLAGS) -ffreestanding -I"$(RUNTIME)" -I"$(AMIGA_SRC)" -c -o $@ $<
 
-obj/file_buffer.o: $(AMIGA_SRC)/file_buffer.c $(AMIGA_SRC)/file_buffer.h | obj
+# The shared audio (src/audio, vendored from AmigaXDev: python3 -m amigaxdev.dosaudio; never
+# edited here), its options in port_config.h and port_entry.i.
+obj/file_buffer.o: $(AUDIO_SRC)/file_buffer.c | obj
 	$(CC) $(CCFLAGS) -ffreestanding -c -o $@ $<
 
-obj/sb_play.o: $(AMIGA_SRC)/sb_play.c $(AMIGA_SRC)/sb_play.h $(AMIGA_SRC)/fm_paula.h | obj
+obj/sb_play.o: $(AUDIO_SRC)/sb_play.c | obj
 	$(CC) $(CCFLAGS) -ffreestanding -c -o $@ $<
 
-obj/fm_paula.o: $(AMIGA_SRC)/fm_paula.c | obj
+obj/fm_paula.o: $(AUDIO_SRC)/fm_paula.c | obj
 	$(CC) $(CCFLAGS) -ffreestanding -DFM_EFFECT_ASM -c -o $@ $<
 
-obj/fm_effect_run.o: $(AMIGA_SRC)/fm_effect_run.s | obj
-	$(VASM) $(VASMFLAGS) -o $@ $<
+obj/paula_out.o: $(AUDIO_SRC)/paula_out.c | obj
+	$(CC) $(CCFLAGS) -ffreestanding -c -o $@ $<
+
+obj/fm_effect_run.o: $(AUDIO_SRC)/fm_effect_run.s $(AMIGA_SRC)/port_entry.i | obj
+	$(VASM) $(VASMFLAGS) -I"$(AMIGA_SRC)" -o $@ $<
 
 obj/amiga_run.o: $(AMIGA_SRC)/amiga_run.s | obj
 	$(VASM) $(VASMFLAGS) -o $@ $<
@@ -190,16 +200,17 @@ obj/program.o: $(GEN)/program.s $(wildcard $(GEN)/*.s) | obj
 obj/version.o: $(AMIGA_SRC)/version.s | obj
 	$(AS) $(ASFLAGS) -o $@ $<
 
-$(OUT).elf: $(OBJECTS) | out verify-runtime
+$(OUT).elf: $(OBJECTS) | out verify-runtime verify-audio
 	$(CC) $(CCFLAGS) $(LDFLAGS) $(OBJECTS) -o $@
 	@test "$$($(OBJDUMP) -t $@ | awk '$$NF == "_start" && $$4 == ".text" { print $$1 }')" = 00000000 || \
 		{ echo "_start is not at the hunk start" >&2; rm -f $@; exit 1; }
-	@# A restart's DMA-off window polls VHPOSR between the two DMACON writes
-	@# (a non-volatile poll compiled to nothing: 0.91 on a 68040).
-	@$(OBJDUMP) -d -C --no-show-raw-insn $@ | awk '/<startVoices\(unsigned short\)>:/ { f = 1; next } \
-		f && /^$$/ { exit } f && /dff096/ { d++ } f && d == 1 && /dff006/ { w = 1 } \
-		END { exit !(d >= 2 && w) }' || \
-		{ echo "Audio.cpp startVoices: no VHPOSR wait between the DMACON writes" >&2; rm -f $@; exit 1; }
+	@# A restart's DMA-off window (paula_out.c) waits in plat_paula_wait, which must poll
+	@# VHPOSR (a non-volatile poll compiled to nothing: 0.91 on a 68040), and
+	@# plat_paula_dma writes DMACON.
+	@$(OBJDUMP) -d --no-show-raw-insn $@ | awk '/<plat_paula_wait>:/ { f = 1; next } \
+		f && /^$$/ { f = 0 } f && /dff006/ { w = 1 } /<plat_paula_dma>:/ { g = 1; next } \
+		g && /^$$/ { g = 0 } g && /dff096/ { d = 1 } END { exit !(w && d) }' || \
+		{ echo "Audio.cpp: plat_paula_wait polls no VHPOSR or plat_paula_dma writes no DMACON" >&2; rm -f $@; exit 1; }
 	$(OBJDUMP) --disassemble --no-show-raw-ins -S $@ > $(OUT).s 2>/dev/null || true
 
 $(OUT).exe: $(OUT).elf

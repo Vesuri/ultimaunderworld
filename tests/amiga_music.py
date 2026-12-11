@@ -2,13 +2,13 @@
 # Adapted from tests/amiga_speech.py (itself from Wing Commander 2 3d6f0dc, manifest/references.tsv).
 """The music's notes on their timer ticks (make test-amiga-music): the production
 image on the cycle-exact 68030 model, Esc at the opening until OPSCR.BYT (the main
-menu) opens, its music played until NOTES key-on restarts have been counted
-(Audio.cpp: amiga_audio_tick_restarts, started from the CIA tick
-amiga_audio_keyon_delay ticks after the key-on's IRQ0 delivery, and
-amiga_audio_late_restarts, the field task past that tick, started at the vertical
-blank). Checks: at least MIN_TICK of the restarts on their tick. The control runs
-an image built with the delay 0 (KEYON_DELAY, Audio.cpp; FS-UAE's gdb stub takes
-no memory writes): every restart is then late, none on its tick.
+menu) opens, its music played until NOTES key-on restarts have been counted by the
+shared Paula backend (src/audio/paula_out.c po_stats: timed, on their tick's time plus
+PO_DELAY + 1.5 fields; late, that time passed when the field task came; untimed, no tick
+kept: at the vertical blank). Checks: NOTES counted, under 1 in 20 late, none untimed,
+and no field's commands after their vertical blank by more than 1 in 20 (stale). The
+control runs an image built with UW_PLANT_FIELD_ONSETS (Audio.cpp: no key-on's tick
+known; FS-UAE's gdb stub takes no memory writes): every restart untimed, none timed.
 
 Exit 0 on PASS. Usage: tests/amiga_music.py [--keep] [--delay N] [--no-control]
 """
@@ -25,11 +25,16 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 NOTES = int(os.environ.get('MUSIC_NOTES', '200'))
-MIN_TICK = 0.90             # of the restarts on their tick (MEASURED at 10: 196, 194, 187 and 186 of 200)
+MAX_LATE = 1 / 20           # of the key-on restarts (AmigaXDev PORT.md: the lowest delay under it)
 TIMEOUT = 1800              # wall seconds; a timeout fails
 
 FIXTURE = r'''set pagination off
 set confirm off
+# po_stats is also a C++ type name in Audio.cpp's debug information, and a breakpoint's
+# condition parses in its location's language: the counts through Audio.cpp's probe
+# (paula_out.h: fields, restarts, timed, late, untimed, lines_max, steps, stale)
+set language c
+set $pst = (unsigned *)amiga_audio_probe.stats
 break plat_exit
 commands
   silent
@@ -50,9 +55,9 @@ commands
   quit 1
 end
 # each field's commands: stop once NOTES key-on restarts are counted
-break Audio::service if amiga_audio_tick_restarts + amiga_audio_late_restarts >= @NOTES@
+break Audio::service if $pst[2] + $pst[3] + $pst[4] >= @NOTES@
 continue
-printf "UW_MUSIC delay=%u tick=%u late=%u slack=%u restarts=%u ticks=%u async=%u runs=%u frames=%u\n", amiga_audio_keyon_delay, amiga_audio_tick_restarts, amiga_audio_late_restarts, amiga_audio_keyon_slack, amiga_audio_restarts, amiga_ticks, amiga_ticks_async, rt_irq0_runs, amiga_frames
+printf "UW_MUSIC timed=%u late=%u untimed=%u lines=%u restarts=%u fields=%u stale=%u steps=%u waits=%u wait_lines=%u renders=%u ticks=%u runs=%u frames=%u\n", $pst[2], $pst[3], $pst[4], $pst[5], $pst[1], $pst[0], $pst[7], $pst[6], amiga_audio_waits, amiga_audio_wait_lines, fm_renders, amiga_ticks, rt_irq0_runs, amiga_frames
 printf "UW_MUSIC_DONE\n"
 quit 0
 '''
@@ -66,26 +71,28 @@ def report(log: str) -> dict | None:
     return {k: int(v) for k, v in (f.split('=') for f in m.group(1).split())}
 
 
-def image(delay: int | None) -> tuple[Path, Path] | str:
-    """The production image (amiga/out, the built-in delay), or one built with
-    KEYON_DELAY=delay in build/amiga-music-<delay> (test_amiga_smoke.py's plant build)."""
-    if delay is None:
+def image(delay: int | None, plant: bool = False) -> tuple[Path, Path] | str:
+    """The production image (amiga/out, the built-in PO_DELAY), or one built with
+    PO_DELAY=delay (and the onsets' plant) in build/amiga-music-<name> (test_amiga_smoke.py's
+    plant build)."""
+    if delay is None and not plant:
         where, cmd = ROOT / 'amiga', ['make', '-s', '-C', str(ROOT / 'amiga')]
     else:
-        where = ROOT / f'build/amiga-music-{delay}'
+        flags = ([f'-DPO_DELAY={delay}'] if delay is not None else []) + (['-DUW_PLANT_FIELD_ONSETS'] if plant else [])
+        where = ROOT / ('build/amiga-music-' + ('plant' if plant else str(delay)))
         where.mkdir(parents=True, exist_ok=True)
         mk = where / 'Makefile'
         if not mk.exists():
             mk.symlink_to(ROOT / 'amiga/Makefile')
-        cmd = ['make', '-s', '-C', str(where), 'REPO=../..', f'PLANT_CFLAGS=-DKEYON_DELAY={delay}']
+        cmd = ['make', '-s', '-C', str(where), 'REPO=../..', 'PLANT_CFLAGS=' + ' '.join(flags)]
     r = subprocess.run(cmd, capture_output=True, text=True)
     if r.returncode:
-        return f'build ({delay}): ' + (r.stdout + r.stderr)[-1500:]
+        return f'build ({delay}, plant {plant}): ' + (r.stdout + r.stderr)[-1500:]
     return where / 'out/Uw.elf', where / 'out/Uw.exe'
 
 
-def run(delay: int | None, keep: bool) -> tuple[dict | None, str]:
-    built = image(delay)
+def run(delay: int | None, keep: bool, plant: bool = False) -> tuple[dict | None, str]:
+    built = image(delay, plant)
     if isinstance(built, str):
         return None, built
     elf, exe = built
@@ -97,7 +104,7 @@ def run(delay: int | None, keep: bool) -> tuple[dict | None, str]:
     env = dict(os.environ, FSUAE_RUN=os.path.relpath(run, ROOT / 'amiga'), FSUAE_CLAIM_STRICT='1',
                AMIGA_CPU=os.environ.get('AMIGA_CPU', '68030'), AMIGA_SETUP='a1200-030',
                JOY0='none', JOY1='none', UW_ARGS='KEYS=uOPSCR.BYT:esc', UW_ELF=str(elf))
-    print(f'Diagnostic logs: {run} (delay {delay})', flush=True)
+    print(f'Diagnostic logs: {run} (delay {delay}, plant {plant})', flush=True)
     with (run / 'gdb.log').open('w') as log:
         process = subprocess.Popen(['bash', str(ROOT / 'amiga/debug.sh'), '', str(fixture), str(exe)], env=env,
                                    stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
@@ -123,26 +130,29 @@ def main() -> int:
     if r is None:
         print('FAIL:', why)
         return 1
-    delay = r['delay']
-    total = r['tick'] + r['late']
+    total = r['timed'] + r['late'] + r['untimed']
     found = []
     if total < NOTES:
         found.append(f'{total} key-on restarts counted, not {NOTES}')
-    elif r['tick'] < MIN_TICK * total:
-        found.append(f'{r["tick"]} of {total} key-on restarts on their tick, under {MIN_TICK:.0%}')
+    if r['late'] >= MAX_LATE * total:
+        found.append(f'{r["late"]} of {total} key-on restarts late, not under {MAX_LATE:.0%}')
+    if r['untimed']:
+        found.append(f'{r["untimed"]} key-on restarts untimed')
+    if r['stale'] >= MAX_LATE * max(r['fields'], 1):
+        found.append(f'{r["stale"]} of {r["fields"]} fields stale')
     if '--no-control' not in sys.argv and not found:
-        c, why = run(0, keep)
+        c, why = run(delay, keep, plant=True)
         if c is None:
             found.append('control: ' + why)
-        elif c['tick'] or c['late'] < NOTES:
-            found.append(f'control (delay 0): {c["tick"]} on their tick, {c["late"]} late')
+        elif c['timed'] or c['untimed'] < NOTES:
+            found.append(f'control (no key-on tick): {c["timed"]} timed, {c["untimed"]} untimed')
     for p in found:
         print('FAIL:', p)
     if found:
         return 1
-    control = '' if '--no-control' in sys.argv else '; the control (delay 0) none on its tick'
-    print(f'PASS: {r["tick"]} of {total} key-on restarts on their tick ({delay} ticks after the key-on), '
-          f'{r["late"]} late{control}')
+    control = '' if '--no-control' in sys.argv else '; the control (no key-on tick) none timed'
+    print(f'PASS: {r["timed"]} of {total} key-on restarts on their time, {r["late"]} late, '
+          f'the latest {r["lines"]} lines after it; {r["stale"]} of {r["fields"]} fields stale{control}')
     return 0
 
 

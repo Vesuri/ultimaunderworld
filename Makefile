@@ -180,14 +180,13 @@ lint:
 # Unit tests (docs/upstream.md lists the imported ones not yet here and why).
 UNIT_TESTS = test_align test_align_convergence test_amiga_input test_block_boundary \
 	test_byteorder_entries test_carry_entries test_compact test_cost_meter \
-	test_display_queue test_fixture_inputs test_fm_allocation \
-	test_fm_cache test_fm_envelope test_fm_phase test_fm_quality test_fm_render \
+	test_display_queue test_fixture_inputs \
 	test_gate_runner test_helper_branches test_hunk_size test_joystick_events \
 	test_joystick_link test_joystick_replay test_jump_fusion test_key_release \
 	test_m68k_assembly test_next_branch test_oracle_boundary test_oracle_exception_writes \
 	test_reglive test_rep_lowering test_rep_replay test_replay_chords test_replay_events \
 	test_replay_run_isolation test_smc_flow test_sync_set test_irq_footprint test_vga_rows \
-	test_irq_ring test_display_palette test_sb_play test_audio test_affected test_irq_cache \
+	test_irq_ring test_display_palette test_sb_play test_affected test_irq_cache \
 	test_profile_entries test_irq_in_service test_dos_sda test_keyboard_prefix test_dos_search \
 	test_key_chords test_far_return_protocol test_host_launch test_interrupt_frame_mask \
 	test_mouse_irq test_file_dates test_undefined_flags test_replay_hooks test_profile_tools test_ems
@@ -212,7 +211,7 @@ test: gen-check build/host/uw.elf
 
 SAB_TESTS = t-sab-x86 t-sab-m68k t-sab-host-smoke t-sab-smoke t-sab-irq t-sab-vga-rows \
 	t-sab-irq-ring t-sab-amiga-input t-sab-display-queue \
-	t-sab-display-palette t-sab-sb-play t-sab-audio t-sab-tex-fill t-sab-table-fill t-sab-shade-pass t-sab-edge-walk t-sab-view-copy t-sab-compute-contract \
+	t-sab-display-palette t-sab-sb-play t-sab-tex-fill t-sab-table-fill t-sab-shade-pass t-sab-edge-walk t-sab-view-copy t-sab-compute-contract \
 	t-sab-file-buffer $(SAB_UNIT_TESTS:%=t-sab-unit-%)
 # One at a time: the x86 and 68020 plants each run UW_JOBS processes themselves.
 test-sabotage: gen-check build/host/uw.elf
@@ -258,9 +257,7 @@ t-sab-display-palette:
 	$(call RUN,sabotage-display-palette,$(PYTHON) tests/test_display_palette.py --sabotage)
 t-sab-sb-play:
 	$(call RUN,sabotage-sb-play,$(PYTHON) tests/test_sb_play.py --sabotage)
-t-sab-audio:
-	$(call RUN,sabotage-audio,$(PYTHON) tests/test_audio.py --sabotage)
-# The read-ahead for the game's files (src/platform/amiga/file_buffer.c; X-Wing
+# The read-ahead for the game's files (src/audio/file_buffer.c, AmigaXDev's; X-Wing
 # 00183a9) against a memory file with dos.library's semantics.
 t-file-buffer:
 	$(call RUN,file-buffer,$(PYTHON) tests/test_file_buffer.py)
@@ -444,27 +441,25 @@ perf-turn:
 	@test -n "$(SESSION)" -a -n "$(ARMS)" || { echo "SESSION=directory ARMS=\"arm...\""; exit 1; }
 	@$(ENV) $(NICE) $(PYTHON) tools/ab_runs.py turn "$(SESSION)" $(ARMS) --runs $(RUNS)
 
-# AdLib FM on Paula (S11c), from WC2's Makefile (bd4f356): the re-hoster
-# (src/platform/amiga/fm_paula.c) on the OPL logs of the references recorded with
-# tools/reference.py --opl --name opl (trace/opl.csv), checked against Nuked OPL from the
-# DOSBox-X tree (tools/build_dosbox_x.sh links tools/vendor/dosbox-x).
+# AdLib FM on Paula (S11c): the shared re-hoster (src/audio/fm_paula.c, AmigaXDev's) with
+# UW's options (src/platform/amiga/port_config.h) on the OPL logs of the references recorded
+# with tools/reference.py --opl --name opl (trace/opl.csv), against Nuked OPL from the
+# DOSBox-X tree (tools/build_dosbox_x.sh links tools/vendor/dosbox-x): AmigaXDev's fm-check,
+# levels within 3 dB on 95% of fields, pitches within 10 cents on 99% of checks.
 NUKED = tools/vendor/dosbox-x/src/hardware
 FM_MILESTONES = m02-menu m05-level1 m16-cutscene m20-rat
 FM_OPL = ref/dosbox/runs/opl-$(1)/trace/opl.csv
-build/tools/fm_check: tools/fm_check.cpp src/platform/amiga/fm_paula.c src/platform/amiga/fm_paula.h
-	mkdir -p build/tools
-	cc -O2 -std=c99 -Wall -Wextra -Werror -c -o build/tools/fm_paula.o src/platform/amiga/fm_paula.c
-	c++ -O2 -std=c++17 -Isrc/platform/amiga -I$(NUKED) -o $@ $< build/tools/fm_paula.o $(NUKED)/nukedopl.cpp
+FM_CHECK = $(HOME)/.local/share/amiga/dos-runtime/tools/fm-check -c src/platform/amiga -a src/audio -k $(NUKED)
 opl-ref:
 	$(NICE) $(PYTHON) tools/reference.py --opl --name opl $(FM_MILESTONES) --jobs $(JOBS)
-t-fm-paula-%: build/tools/fm_check
+t-fm-paula-%:
 	@mkdir -p tmp/sound
-	$(call RUN,fm-paula-$*,build/tools/fm_check $(call FM_OPL,$*) tmp/sound/$*-paula.wav)
+	$(call RUN,fm-paula-$*,$(FM_CHECK) $(call FM_OPL,$*) tmp/sound/$*-paula.wav)
 test-fm:
 	@$(MAKE) -s -k -j$(JOBS) $(FM_MILESTONES:%=t-fm-paula-%) t-sab-fm-paula
-t-sab-fm-paula: build/tools/fm_check
+t-sab-fm-paula:
 	$(call RUN,sabotage-fm-paula,sh -c 'for s in pitch level; do \
-		! build/tools/fm_check $(call FM_OPL,m02-menu) tmp/test/fm-sabotage.wav --sabotage $$s || exit 1; done')
+		! $(FM_CHECK) $(call FM_OPL,m16-cutscene) tmp/test/fm-sabotage.wav --sabotage $$s || exit 1; done')
 
 size: amiga
 	@$(PYTHON) tools/hunk_size.py amiga/out/Uw.exe
