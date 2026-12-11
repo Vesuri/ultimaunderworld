@@ -13,7 +13,8 @@ import sys
 from pathlib import Path
 
 MAGIC = struct.pack('>II', 0x55575041, 0x50535441)
-FIELDS = ('fields', 'restarts', 'timed', 'late', 'untimed', 'lines_max', 'steps', 'stale', 'scans')
+FIELDS = ('fields', 'restarts', 'timed', 'late', 'untimed', 'lines_max', 'steps', 'stale', 'scans',
+          'max_field', 'max_line', 'max_gap')
 
 
 def stats(dumps):
