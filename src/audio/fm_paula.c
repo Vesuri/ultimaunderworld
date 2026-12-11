@@ -123,10 +123,12 @@ static const uint8_t op_off[9] = {0, 1, 2, 8, 9, 10, 16, 17, 18};
  * rates (feedback 1-3 within 0.25 dB), for a fraction of the render: most feedback renders are
  * of those. A loop shorter than 128 bytes shows it with a softer modulator (chip_matt_short:
  * feedback 1-6 under 21 dB, 7 always): 3-9 dB apart within 15 dB of full level, on average
- * within 0.1 dB from 21 dB down (on five games' traces; feedback 7 there up to 0.9 dB). */
+ * within 0.1 dB from 21 dB down (on five games' traces; feedback 7 there up to 0.9 dB).
+ * At most 2 chip samples per loop sample: 4 sounds the same on noise patches by ear and
+ * doubles a high loop's chip-rate render. */
 #define RATE8 50
 #define RATE8_MIN 8
-#define RATE8_MAX 32
+#define RATE8_MAX 16
 FM_ALIGNED static const uint16_t chip_matt[8] = {0, 0, 0, 0, 32, 48, 64, 0xffff};
 FM_ALIGNED static const uint16_t chip_matt_short[8] = {0, 112, 112, 112, 112, 112, 112, 0xffff};
 #define CHIP_RATE(fb, lg, matt) ((fb) && (matt) < ((lg) < 7 ? chip_matt_short[fb] : chip_matt[fb]))
@@ -178,7 +180,7 @@ static uint16_t pages_free;         /* free pages: none, no fit to look for */
 static uint16_t slot_hint;          /* no free slot below it */
 /* cache slots: keys and field stamps apart for short scans */
 FM_ALIGNED static uint64_t cache_key[CACHE];
-FM_ALIGNED static uint32_t cache_used[CACHE];
+FM_ALIGNED static uint32_t cache_used[CACHE];   /* a free slot's 0xffffffff */
 FM_ALIGNED static struct entry cache[CACHE];
 static uint16_t cache_n;           /* slots holding a key */
 static uint16_t hand;              /* the eviction scan's next slot */
@@ -808,6 +810,7 @@ void fm_init(int8_t *p, uint32_t bytes)
     }
     for (i = 0; i < CACHE; ++i) {
         cache_key[i] = 0;
+        cache_used[i] = 0xffffffffu;
     }
     cache_n = 0;
     hand = 0;
@@ -890,14 +893,15 @@ static int16_t loop_for(uint64_t key, uint16_t bytes, int render_ok)
     while (p == NO_FIT || slot < 0) {
         /* evict a loop no voice may still play: the least recently used of the next EVICT_SAMPLE
          * such loops from the hand (all 256 scanned on every miss cost more than the hits exact
-         * LRU kept: renders 1% more on two traces) */
+         * LRU kept; 16 renders up to 4% more than 64 and costs less in all, the scan included).
+         * A free slot's use time is the latest, so one test passes it over */
         k = CACHE;
         oldest = stamp - fm_keep;
         {
             uint16_t h = hand, seen = 0;
             uint32_t limit = oldest;
             for (n = 0; n < CACHE && seen < EVICT_SAMPLE; ++n) {
-                if (cache_used[h] < limit && cache_key[h]) {
+                if (cache_used[h] < limit) {
                     ++seen;
                     if (cache_used[h] < oldest) {
                         oldest = cache_used[h];
@@ -926,6 +930,7 @@ static int16_t loop_for(uint64_t key, uint16_t bytes, int render_ok)
         *link = chain[k];
 #endif
         cache_key[k] = 0;
+        cache_used[k] = 0xffffffffu;
         --cache_n;
         if (k < slot_hint) {
             slot_hint = k;
