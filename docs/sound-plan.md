@@ -52,7 +52,7 @@ Music stays enabled through the FM re-hoster in both effect modes.
 - Effects use 2-op FM only (never additive), waveforms 0-3, feedback 7 in
   most noise patches; SPAZ ramps carrier TL itself on its 236.7 Hz tick
   (fast decays) and slides F-numbers (engines, sweeps).
-- UW's sound runs on AmigaXDev's shared audio (`src/audio`, vendored unedited at `0cd405e`
+- UW's sound runs on AmigaXDev's shared audio (`src/audio`, vendored unedited at `b3ab791`
   with `python3 -m amigaxdev.dosaudio`; `make -C amiga verify-audio` holds it to its
   `VENDOR` hashes): the FM re-hoster `fm_paula.c`, the Paula backend `paula_out.c`, the
   speech player `sb_play.c` and the file read-ahead `file_buffer.c`. UW's options are in
@@ -64,7 +64,7 @@ Music stays enabled through the FM re-hoster in both effect modes.
   so the runtime counts the nine channels' key-ons and no drum kit is built.
 - Check `make test-fm`: AmigaXDev's `fm-check` with UW's options on the four reference OPL
   traces against Nuked OPL, each voice's level within 3 dB on 95% of fields and its pitch
-  within 10 cents on 99% of checks (MEASURED, 2026-12-11, `0cd405e`; `74e4be5` and `e1eb715` the same): m02 99.2% and 100%,
+  within 10 cents on 99% of checks (MEASURED, 2026-12-11, `b3ab791` and `0cd405e`; `74e4be5` and `e1eb715` the same): m02 99.2% and 100%,
   m05 99.2% and 100%, m16 99.3% and 100%, m20 97.1% and 99.8%; 188, 278, 301 and 1,255
   renders (`e1eb715` 192, 280, 301 and 1,364; 545, 739, 784 and 3,087 without the index). Its pitch and level plants (`t-sab-fm-paula`, on m16) fail it. The re-hoster's
   internals are checked by AmigaXDev's own oracles (`scripts/test_fm_oracles.py`).
@@ -81,9 +81,10 @@ Music stays enabled through the FM re-hoster in both effect modes.
   1, 2 right.
 - The delay, `PO_DELAY` 1 (2.5 fields to a key-on's start), the lowest with under 1 in 20
   restarts late under WHDLoad (cycle-exact 68030, the menu music, MEASURED 2026-12-11):
-  `0cd405e` started directly 199 of 200 on their time and 1 late (12 lines) at delay 1; under
-  WHDLoad (`a1200-030`, 4,000 fields, `tools/whdload_po_stats.py` on the core dump) 316 and
-  1 late, the latest 103 lines (`e1eb715` 319 and 3, 165 lines; `74e4be5` 332 and 1). Delay 0 under WHDLoad 291 and 40 late (12%, `f0ccbae`), 287 and 35 (10.9%,
+  `b3ab791` started directly 199 of 200 on their time and 1 late (12 lines) at delay 1; under
+  WHDLoad (`a1200-030`, 4,000 fields, `tools/whdload_po_stats.py` on the core dump) 330 and
+  1 late, the latest 42 lines, 3,972 scans (`0cd405e` 316 and 1, 103 lines, 6,097 scans;
+  `e1eb715` 319 and 3, 165 lines; `74e4be5` 332 and 1). Delay 0 under WHDLoad 291 and 40 late (12%, `f0ccbae`), 287 and 35 (10.9%,
   `d29ddbf` with the index); started directly it passed (195 and 5 late, `f0ccbae`). `make test-amiga-music` checks it on the
   direct start (`po_stats`: 200 restarts, under 1 in 20 late, none untimed, under 1 in 20
   fields stale); its control, an image whose key-ons have no tick
@@ -95,6 +96,14 @@ Music stays enabled through the FM re-hoster in both effect modes.
   session and 2 frames apart in another, the bench's spread. The introduction (the PC sampler,
   500 fields from CS000.N02, one run each, indicative): 326 frames shown on 0.2 and 361 on
   `74e4be5`, `fm_field` 0.88% and 1.19% of the samples.
+- `b3ab791` against `0cd405e` (the turning bench, three runs each, MEASURED 2026-12-11): 178
+  (176-179) and 171 (171-172) against 179 (179) and 172 (172-173), 1-2 frames under it in two
+  earlier sessions too; `0cd405e` with 988 bytes
+  of padding ahead of the generated code (its hot routine UW.EXE+06465 at `b3ab791`'s address,
+  4 mod 16, not 8) 177 (177-178) and 170 (170-171). The frame is the layout's, not the
+  audio's (DERIVED): at the same layout `b3ab791` is level or a frame ahead. The introduction (the PC
+  sampler as above, one run each, indicative): the audio's routines 2.2% -> 1.9% of the
+  samples, `fm_field` 0.77% -> 0.41%.
 - Key-on edges: `rt_opl_keyon` (`rt_out8`). Oracle in every host run
   (`check_opl`): AdLib writes per port and value = the reference's
   `ports.csv`; `rt_opl`, `rt_opl_keyon` = a recount of the host's writes;
