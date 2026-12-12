@@ -52,7 +52,7 @@ Music stays enabled through the FM re-hoster in both effect modes.
 - Effects use 2-op FM only (never additive), waveforms 0-3, feedback 7 in
   most noise patches; SPAZ ramps carrier TL itself on its 236.7 Hz tick
   (fast decays) and slides F-numbers (engines, sweeps).
-- UW's sound runs on AmigaXDev's shared audio (`src/audio`, vendored unedited at `afdbe11`
+- UW's sound runs on AmigaXDev's shared audio (`src/audio`, vendored unedited at `194be58`
   with `python3 -m amigaxdev.dosaudio`; `make -C amiga verify-audio` holds it to its
   `VENDOR` hashes): the FM re-hoster `fm_paula.c`, the Paula backend `paula_out.c`, the
   speech player `sb_play.c` and the file read-ahead `file_buffer.c`. UW's options are in
@@ -64,7 +64,7 @@ Music stays enabled through the FM re-hoster in both effect modes.
   so the runtime counts the nine channels' key-ons and no drum kit is built.
 - Check `make test-fm`: AmigaXDev's `fm-check` with UW's options on the four reference OPL
   traces against Nuked OPL, each voice's level within 3 dB on 95% of fields and its pitch
-  within 10 cents on 99% of checks (MEASURED, 2026-12-12, `afdbe11`, as `422a08f` and `01dcf2b`): m02 99.4% and 100%,
+  within 10 cents on 99% of checks (MEASURED, 2026-12-12, `194be58`, as `afdbe11`, `422a08f` and `01dcf2b`): m02 99.4% and 100%,
   m05 99.3% and 100%, m16 99.4% and 100%, m20 97.2% and 99.8%; 188, 277, 300 and 1,254
   renders (`0cd405e` to `dfee553` 99.2%, 99.2%, 99.3% and 97.1%, 188, 278, 301 and 1,255; `e1eb715` 192, 280, 301 and 1,364; 545, 739, 784 and 3,087 without the index). Its pitch and level plants (`t-sab-fm-paula`, on m16) fail it. The re-hoster's
   internals are checked by AmigaXDev's own oracles (`scripts/test_fm_oracles.py`).
@@ -81,7 +81,8 @@ Music stays enabled through the FM re-hoster in both effect modes.
   1, 2 right.
 - The delay, `PO_DELAY` 1 (2.5 fields to a key-on's start), the lowest with under 1 in 20
   restarts late under WHDLoad (cycle-exact 68030, the menu music, MEASURED 2026-12-11):
-  `afdbe11` started directly 200 of 200 on their time (the latest 12 lines after it). `422a08f`
+  `194be58` started directly 200 of 201 on their time, 1 late (the latest 12 lines after it);
+  `afdbe11` 200 of 200 (12 lines). `422a08f`
   started directly 200 of 200 (72 lines); under WHDLoad
   323 and 2 late, the latest 171 lines (`max_field` 781, `max_gap` 37: the field task's lateness
   again, not the interrupts). `01dcf2b` started directly 200 of 200; under WHDLoad 324 and 1 late, 165 lines
@@ -112,8 +113,8 @@ Music stays enabled through the FM re-hoster in both effect modes.
   same address, the platform code and `c2p` 2 bytes off) it ran 180.5 and 173, then 180 and 173,
   a frame or two ahead of both: the layout's, so a control pads at the changed object's end.
   `fm_field`'s changes are in the rhythm path (`FM_RHYTHM` 1) only, though compiled in without
-  it until `afdbe11` (`fm_field` 9,318 -> 9,154 bytes, `render` 3,284 -> 3,134; not benched, the
-  hot routine 0 mod 16 now); the introduction (one run each, indicative, about 6,100 samples)
+  it until `afdbe11` and `194be58` (`fm_field` 9,318 -> 9,154 -> 7,534 bytes, `render` 3,284 ->
+  3,134; not benched, the hot routine 8 mod 16 now); the introduction (one run each, indicative, about 6,100 samples)
   `fm_field` 0.36% -> 0.62% of the samples, then 0.60% -> 0.52% (`afdbe11`).
 - `01dcf2b` against `dfee553` (the turning bench, MEASURED 2026-12-12; the hot routine 1,684
   bytes higher, 4 mod 16, not 0): 177 (176-179) and 171 (170-173) against 181 (181) and 173
