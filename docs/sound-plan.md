@@ -52,7 +52,7 @@ Music stays enabled through the FM re-hoster in both effect modes.
 - Effects use 2-op FM only (never additive), waveforms 0-3, feedback 7 in
   most noise patches; SPAZ ramps carrier TL itself on its 236.7 Hz tick
   (fast decays) and slides F-numbers (engines, sweeps).
-- UW's sound runs on AmigaXDev's shared audio (`src/audio`, vendored unedited at `dfee553`
+- UW's sound runs on AmigaXDev's shared audio (`src/audio`, vendored unedited at `01dcf2b`
   with `python3 -m amigaxdev.dosaudio`; `make -C amiga verify-audio` holds it to its
   `VENDOR` hashes): the FM re-hoster `fm_paula.c`, the Paula backend `paula_out.c`, the
   speech player `sb_play.c` and the file read-ahead `file_buffer.c`. UW's options are in
@@ -64,9 +64,9 @@ Music stays enabled through the FM re-hoster in both effect modes.
   so the runtime counts the nine channels' key-ons and no drum kit is built.
 - Check `make test-fm`: AmigaXDev's `fm-check` with UW's options on the four reference OPL
   traces against Nuked OPL, each voice's level within 3 dB on 95% of fields and its pitch
-  within 10 cents on 99% of checks (MEASURED, 2026-12-11, `dfee553`, `bf41cd6`, `b3ab791` and `0cd405e`; `74e4be5` and `e1eb715` the same): m02 99.2% and 100%,
-  m05 99.2% and 100%, m16 99.3% and 100%, m20 97.1% and 99.8%; 188, 278, 301 and 1,255
-  renders (`e1eb715` 192, 280, 301 and 1,364; 545, 739, 784 and 3,087 without the index). Its pitch and level plants (`t-sab-fm-paula`, on m16) fail it. The re-hoster's
+  within 10 cents on 99% of checks (MEASURED, 2026-12-12, `01dcf2b`): m02 99.4% and 100%,
+  m05 99.3% and 100%, m16 99.4% and 100%, m20 97.2% and 99.8%; 188, 277, 300 and 1,254
+  renders (`0cd405e` to `dfee553` 99.2%, 99.2%, 99.3% and 97.1%, 188, 278, 301 and 1,255; `e1eb715` 192, 280, 301 and 1,364; 545, 739, 784 and 3,087 without the index). Its pitch and level plants (`t-sab-fm-paula`, on m16) fail it. The re-hoster's
   internals are checked by AmigaXDev's own oracles (`scripts/test_fm_oracles.py`).
 - Paula backend: `paula_out.c` through `src/platform/amiga/Audio.cpp`. `fm_field` runs in
   the field task (`plat_service`) on an OPL snapshot, the speech block taking voice 3 first
@@ -81,6 +81,10 @@ Music stays enabled through the FM re-hoster in both effect modes.
   1, 2 right.
 - The delay, `PO_DELAY` 1 (2.5 fields to a key-on's start), the lowest with under 1 in 20
   restarts late under WHDLoad (cycle-exact 68030, the menu music, MEASURED 2026-12-11):
+  `01dcf2b` started directly 200 of 200 on their time; under WHDLoad 324 and 1 late, 165 lines
+  (`max_field` 776, `max_line` 307, `max_gap` 61, one tick: the restart reached the queue 165
+  lines after its time, its field task late about a field and a half, as the 8 of 3,609 fields
+  stale; AmigaXDev maintenance's reading, left as it is, `PO_DELAY` 2 the owner's if heard).
   `dfee553` started directly 200 of 200 on their time at delay 1; under WHDLoad (`a1200-030`,
   4,000 fields, `tools/whdload_po_stats.py` on the core dump, three runs) 324-329 and 2 late,
   the latest 50, 59 and 12 lines (`po_stats` `max_gap`, the lines since the tick or vertical
@@ -99,6 +103,13 @@ Music stays enabled through the FM re-hoster in both effect modes.
   session and 2 frames apart in another, the bench's spread. The introduction (the PC sampler,
   500 fields from CS000.N02, one run each, indicative): 326 frames shown on 0.2 and 361 on
   `74e4be5`, `fm_field` 0.88% and 1.19% of the samples.
+- `01dcf2b` against `dfee553` (the turning bench, MEASURED 2026-12-12; the hot routine 1,684
+  bytes higher, 4 mod 16, not 0): 177 (176-179) and 171 (170-173) against 181 (181) and 173
+  (173); `dfee553` padded to the same layout 179 (179) and 172 (170-173), and in a second
+  session (four runs each) `01dcf2b` 179 (179-180) and 171.5 (171-173) against it 179 (179-180)
+  and 171 (170-172): level at the same layout, the 2-4 frames the layout's. The introduction
+  (one run each, indicative): `fm_field` 0.33% -> 0.44% of the samples, the audio's routines
+  2.2% and 1.9%.
 - `dfee553` against `bf41cd6` (the turning bench, three runs each, MEASURED 2026-12-12; the hot
   routine 60 bytes higher, 0 mod 16, not 4): 180 (180) and 173 (173) against 179 (179) and 173
   (170-173).
