@@ -138,15 +138,27 @@ checks are green for the current inputs.
   samples, MEASURED 2026-12-07, before `edge_walk`): generated code 39.7% over 143 routines,
   no routine above 4.2%; the shading pass 11.5%; the fillers about 12%; the c2p 10.2%; the
   port reads about 7.7% (3DAh and the DSP status); the EMS copies about 6.2%.
-  1. The retrace wait and the palette. UW.EXE+1EC9B, the palette setter, polls 3DAh bit 3
-     at +1ECA3 until the vertical retrace, then writes DAC entries through 3C8h/3C9h (m09's
-     reference: 2,975,401 reads there, 359 of them in the retrace, MEASURED). On the Amiga
-     the status follows the beam (`plat_vga_status`; the owner's decision of 2026-12-02 keeps
-     the wait faithful, [design](design.md)), and the present rebuilds the palette from those
-     DAC writes. To measure: how often the setter runs per 3D frame, how long each wait
-     holds the main thread, and how many entries each call changes. Then the copper's part:
-     the palette loaded by the copper list at the top of the display (X-Wing `54e312b`'s
-     `palette_copper.c` rebuilds only the changed entries).
+  1. The retrace wait and the palette. UW.EXE+1EC9B, the palette setter (count, first), spins
+     on 3DAh bit 3 at +1ECA3 while the beam is outside the vertical blank, then writes the
+     entries through 3C8h/3C9h (`rep outsb`); on the Amiga the status follows the beam
+     (`plat_vga_status`, the blank 113 of 313 lines; the owner's decision of 2026-12-02 keeps
+     the wait faithful, [design](design.md)). On the turning bench it is colour cycling
+     (MEASURED 2026-12-14, a copy of `amiga/perf_turn.gdb` logging the beam, 68030, one
+     run): every 12.5 fields, gated by a timer value, +221F1 rotates 30h-3Fh in fours and
+     writes those 16 entries, +22216 rotates 10h-17h and writes 8, 80 calls a 500-field
+     window. Half enter in the blank; the waits hold the main thread 7.4-10.2 fields a
+     window (1.5-2.0%), mean 29-40 lines, at most 201. Each step changes the DAC, and the
+     present's `plat_palette` (`Uw::setPalette`) then makes a palette-only display update:
+     it converts the back bitmap's rows (the 3D view's 112, 4,480 of the window's 26,000
+     `c2p` calls) and hands it off, the picture already shown, before `plat_present` converts
+     and hands off again; 99 lines each, 12.7 fields a window (2.5%), with both lists'
+     whole 256-entry palettes rebuilt after. The copper's part: the colours handed to the
+     present, the back list's palette patched for the changed entries only (X-Wing
+     `54e312b`'s `palette_copper`), one handoff, so the colours flip in with the picture
+     they were set for (DERIVED: about 2.5% of the window back, 4 frames). The wait stays:
+     the copper loads the palette at the frame's top, so on the Amiga the wait guards
+     nothing, but the fades (+7F8CE, +753DB, outside the bench) are paced by it, and
+     skipping it is the owner's decision to change.
   2. The natives' leftovers, unpriced: the shading pass's five-register save once a record
      (the registers a declined record puts back), the fillers' per-line edge steps through
      the frame and their three divides (the original's). Price each on the profile first.
