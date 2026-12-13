@@ -493,6 +493,7 @@ class Program:
     ovls: list = []   # stub-managed overlays (the model's overlays); set in __init__
     hle: dict = {}   # (mod, first) -> ((mod, resume), service); set from hle.csv
     compute_resumes: dict = {}  # compute hook -> its resumes (returns, root loop heads); set in __init__
+    compute_dropped: dict = {}  # compute hook -> the loop heads it takes out of the sync set
 
     def __init__(self, units: dict[str, cfg.Unit] | None = None, components: bool = True,
                  diagnostic_hooks: dict[tuple[str, int], int] | None = None,
@@ -839,16 +840,26 @@ class Program:
         # also continue at a root loop head. A row with several dispatches on d7.
         # A row declared `sync` head keeps its entry, a loop head, in the sync set;
         # its poll runs before the hook, and in the sync image the native resumes
-        # there at each iteration.
+        # there at each iteration. A callee's loop head that code outside the row
+        # also reaches (a call or jump from a node outside the body) stays: those
+        # callers run the generated code and poll there. compute_dropped: the heads
+        # each row takes out of the sync set.
         self.compute_resumes: dict[tuple[str, int], list] = {}
+        self.compute_dropped: dict[tuple[str, int], frozenset] = {}
         self.compute_callee_nodes = {n: set().union(*(self.callee_body(c) for c in cs))
                                      for n, cs in self.compute_callees.items()}
+        preds = compute.predecessors(self)
         for n, row in self.compute_bodies.items():
             if n in self.compute_sync_head and n not in row.loops:
                 raise LowerError(f"hle.csv: {n[0]}+{n[1]:05X} sync head: the entry is no root loop head")
+            shared = compute.callee_shared(self, n, row.body, preds)
+            dropped = set()
             for h in (row.body | self.compute_callee_nodes.get(n, set())) & loops:
-                if self.sync.get(h) == "loop" and not (h == n and n in self.compute_sync_head):
+                if self.sync.get(h) == "loop" and not (h == n and n in self.compute_sync_head) \
+                        and h not in shared:
                     del self.sync[h]
+                    dropped.add(h)
+            self.compute_dropped[n] = frozenset(dropped)
             for a in self.compute_syncs.get(n, set()) & row.body:
                 if self.sync.get(a) == "access":
                     del self.sync[a]    # hle.csv syncs: no delivery inside the row
