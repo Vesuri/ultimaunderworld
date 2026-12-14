@@ -133,8 +133,8 @@ checks are green for the current inputs.
   is measured on the cycle-exact 68030 against its parent on the turning bench (`make
   perf-turn`: the owner's save turning, 3D frames in two 500-field windows, interleaved
   arms, kept only if the ranges are disjoint in its favour; one frame is about 0.4%), with
-  its own oracle checks. The bench stands at about 185 and 177 3D frames (MEASURED
-  2026-12-14). The owner's scene's PC profile (`amiga/pc_profile.sh`, 6,152
+  its own oracle checks. The bench stands at about 193 and 180 3D frames (MEASURED
+  2026-12-14, the windows from field 1600). The owner's scene's PC profile (`amiga/pc_profile.sh`, 6,152
   samples, MEASURED 2026-12-07, before `edge_walk` and the palette below): generated code
   39.7% over 143 routines, no routine above 4.2%; the shading pass 11.5%; the fillers about
   12%; the c2p 10.2%; the port reads about 7.7% (3DAh and the DSP status); the EMS copies
@@ -161,12 +161,12 @@ checks are green for the current inputs.
      registers are few). The divides stay (exact quotients); one reciprocal for a line's
      shared divisor saves under a frame (DERIVED). Taken in cost order, each its own bench
      step against its parent:
-     a. The shading pass's per record (7.1%, in progress): the writes a later write of the
-        same record replaces (the graded run's CS:[0F25h]) and the frame flags `sp_out` can
-        derive (the run kind from AX, the first record from SI) dropped, the common path
-        laid out with the graded run falling through and no taken branch to it, the SI
-        checks of the two record ends joined, the 16-bit masks and the row offset's
-        constants folded.
+     a. The shading pass's per record (7.1%), done: the graded run's replaced CS:[0F25h]
+        store dropped, the run kind and the first record derived in `sp_out` (F_CF, SI),
+        the pushes through one pointer set once a call, the graded run falling through,
+        SI's two end checks joined, the masks and the row offset's constants folded: 191-192
+        and 178-181 3D frames against 186-188 and 175-176 at the same layout, 192-193 and
+        180-181 as built (MEASURED 2026-12-14, three runs each, the ranges disjoint).
      b. The table filler's per line (7.1%, its edge steps 1.1%): the edge accumulators and
         the frame flags in registers where the loop leaves them free, the same folds.
      c. The textured filler's per line (2.3%): as b.
