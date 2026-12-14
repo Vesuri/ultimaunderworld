@@ -133,7 +133,7 @@ checks are green for the current inputs.
   is measured on the cycle-exact 68030 against its parent on the turning bench (`make
   perf-turn`: the owner's save turning, 3D frames in two 500-field windows, interleaved
   arms, kept only if the ranges are disjoint in its favour; one frame is about 0.4%), with
-  its own oracle checks. The bench stands at about 193 and 180 3D frames (MEASURED
+  its own oracle checks. The bench stands at about 195 and 184 3D frames (MEASURED
   2026-12-14, the windows from field 1600). The owner's scene's PC profile (`amiga/pc_profile.sh`, 6,152
   samples, MEASURED 2026-12-07, before `edge_walk` and the palette below): generated code
   39.7% over 143 routines, no routine above 4.2%; the shading pass 11.5%; the fillers about
@@ -167,8 +167,12 @@ checks are green for the current inputs.
         SI's two end checks joined, the masks and the row offset's constants folded: 191-192
         and 178-181 3D frames against 186-188 and 175-176 at the same layout, 192-193 and
         180-181 as built (MEASURED 2026-12-14, three runs each, the ranges disjoint).
-     b. The table filler's per line (7.1%, its edge steps 1.1%): the edge accumulators and
-        the frame flags in registers where the loop leaves them free, the same folds.
+     b. The table filler's per line (7.1%, its edge steps 1.1%), done: the four edges held in
+        d4 and a1-a3 across scanlines (SP and the bases in the frame; the pass saves two), the
+        checks and the commit sharing SI, DI and CX, the end checks as 16-bit carries, the
+        pointers from the bases + 8000h, the first scanline told by Y: 197 and 183-185 3D
+        frames against 191-193 and 180-182 at the same layout, 195 and 184-185 as built
+        (MEASURED 2026-12-14, three runs each, the ranges disjoint).
      c. The textured filler's per line (2.3%): as b.
 
   Measured and not taken (details in Git): the retrace wait skipped (UW.EXE+1EC9B's poll of

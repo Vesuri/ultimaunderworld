@@ -18,9 +18,11 @@
 ;   up); the four edge sums (ADD, then ADC with its carry) by the operands at
 ;   CS:084Dh-0877h; CX = [7CFh]; at most CS:087Fh (signed) the left endpoint, at most
 ;   CS:0885h the right, else the next scanline.
-; Native form (AGENTS.md, the native-code rule): the four edges are 32-bit accumulators in
-; the frame (hi:lo, each step one ADD.L), their steps, Y, the two vertex ys and the mask
-; read once; the span's steps kept in the frame. Y, the edges and the span's patched
+; Native form (AGENTS.md, the native-code rule): the four edges are 32-bit accumulators
+; held in d4 and a1-a3 (hi:lo, each step one ADD.L; the pass saves the two it needs), the
+; constants they displace (SP and the ES, SS and DS bases) in the frame; their steps, Y, the
+; two vertex ys and the mask read once; the span's steps kept in the frame. A scanline's
+; checks and its commit share SI, DI and CX; its pointers come from the bases + 8000h. Y, the edges and the span's patched
 ; operands (once a scanline computed them) go back to guest memory once, at the endpoint
 ; or the head's resume: nothing observes a row's intermediate state
 ; (docs/native-compute.md). What the spans read is kept apart from that stale state: the
@@ -78,55 +80,51 @@ HEAD_ID	equ	3			; +010DA
 F_CS	equ	0			; CS's byte IP at F_CS - IP
 F_TAB	equ	4			; the table's base - 8000h (an unsigned .l index of NOT BX + AL)
 F_TSEG	equ	8
-F_DONE	equ	10			; a scanline stored
-F_EMS	equ	11			; rt_ems_seg_read run
-F_E	equ	12			; the four edges, hi:lo longs (E_V .. E_XR)
-F_S	equ	28			; their steps, hi:lo longs
-F_Y	equ	44
-F_LEFT	equ	46			; CS:087Fh, CS:0885h
-F_RIGHT	equ	48
-F_DXS	equ	50			; the span's steps: CS:083Ch, CS:0838h
-F_BPS	equ	52
-F_OPS	equ	54			; a scanline computed them
-F_SRC	equ	55			; SS's 64 KiB meet the variables or the operands
-F_MASK	equ	56			; CS:0830h
-F_SSL	equ	58			; SS's linear first
-F_VLO	equ	62			; the variables' linear first and last, the operands'
-F_VHI	equ	66
-F_OLO	equ	70
-F_OHI	equ	74
-F_SIZE	equ	78
+F_EMS	equ	10			; rt_ems_seg_read run, or the table below the frame
+F_OPS	equ	11			; a scanline computed the span's steps
+F_S	equ	12			; the four edges' steps, hi:lo longs (E_V .. E_XR)
+F_Y	equ	28
+F_Y0	equ	30			; Y at entry: a scanline stored once Y differs
+F_LEFT	equ	32			; CS:087Fh, CS:0885h
+F_RIGHT	equ	34
+F_DXS	equ	36			; the span's steps: CS:083Ch, CS:0838h
+F_BPS	equ	38
+F_MASK	equ	40			; CS:0830h
+F_SRC	equ	42			; SS's 64 KiB meet the variables or the operands
+F_SSL	equ	44			; SS's linear first
+F_VLO	equ	48			; the variables' linear first and last, the operands'
+F_VHI	equ	52
+F_OLO	equ	56
+F_OHI	equ	60
+F_ES8	equ	64			; ES's base + 8000h: ES:DI + 1 is F_ES8 - DI
+F_SS8	equ	68			; SS's likewise
+F_K	equ	72			; d4 (SP), a1-a3 (the ES, SS and DS bases) at entry
+F_DSB	equ	84			; DS's base (F_K's last)
+F_SIZE	equ	88
 
-; the edges: [hi]:[lo] += CS:hi_ip:lo_ip
-E_V	equ	0			; [7BDh]:[7C1h] += CS:0853h:084Dh
-E_XL	equ	4			; [7B7h]:[7B9h] += CS:085Fh:0859h
-E_VR	equ	8			; [7C9h]:[7CDh] += CS:086Bh:0865h
-E_XR	equ	12			; [7C3h]:[7C5h] += CS:0877h:0871h
+; the edges' steps in the frame, and the edges: [hi]:[lo] += CS:hi_ip:lo_ip
+E_V	equ	0			; d4: [7BDh]:[7C1h] += CS:0853h:084Dh
+E_XL	equ	4			; a1: [7B7h]:[7B9h] += CS:085Fh:0859h
+E_VR	equ	8			; a2: [7C9h]:[7CDh] += CS:086Bh:0865h
+E_XR	equ	12			; a3: [7C3h]:[7C5h] += CS:0877h:0871h
 
-; an edge and its step into the frame: k, hi, lo, hi_ip, lo_ip (a0 CS's base, a3 DS's)
+; an edge into d7 and its step into the frame: k, hi, lo, hi_ip, lo_ip (a0 CS's base, a3 DS's)
 	macro	EDGE_IN
-	move.w	($7ffe-\2,a3),d7
-	swap	d7
-	move.w	($7ffe-\3,a3),d7
-	move.l	d7,(F_E+\1,sp)
 	move.w	(-\4-1,a0),d7
 	swap	d7
 	move.w	(-\5-1,a0),d7
 	move.l	d7,(F_S+\1,sp)
-	endm
-
-; an edge back to its variables: k, hi, lo (a0 the frame)
-	macro	EDGE_OUT
-	move.l	(F_E+\1,a0),d7
-	move.w	d7,($7ffe-\3,a3)
+	move.w	($7ffe-\2,a3),d7
 	swap	d7
-	move.w	d7,($7ffe-\2,a3)
+	move.w	($7ffe-\3,a3),d7
 	endm
 
-; an edge stepped: ADD lo, ADC hi
-	macro	EDGE_STEP
-	move.l	(F_S+\1,sp),d7
-	add.l	d7,(F_E+\1,sp)
+; an edge back to its variables: reg, hi, lo (a0 DS's base; d6 scratch)
+	macro	EDGE_OUT
+	move.l	\1,d6
+	move.w	d6,($7ffe-\3,a0)
+	swap	d6
+	move.w	d6,($7ffe-\2,a0)
 	endm
 
 ; C set if the linear range d6.l..d7.l meets the frame's range \1 (its first and last)
@@ -198,11 +196,19 @@ rt_hle_table_fill:
 
 tl_go:
 	lea	(-F_SIZE,sp),sp
+	movem.l	d4/a1-a3,(F_K,sp)	; SP and the bases: the edges take their registers
 	move.l	a0,(F_CS,sp)
-	clr.w	(F_DONE,sp)		; F_DONE, F_EMS
-	clr.w	(F_OPS,sp)		; F_OPS, F_SRC
+	sf	(F_OPS,sp)
+	move.l	a1,d7
+	add.l	#$8000,d7
+	move.l	d7,(F_ES8,sp)
+	move.l	a2,d7
+	add.l	#$8000,d7
+	move.l	d7,(F_SS8,sp)
 	move.w	($7ffe-TABSEG,a3),d7
 	move.w	d7,(F_TSEG,sp)
+	cmp.w	#$d001,d7
+	scs	(F_EMS,sp)		; below the frame: nothing to expose
 	moveq	#0,d6
 	move.w	d7,d6
 	lsl.l	#4,d6
@@ -210,11 +216,9 @@ tl_go:
 	add.l	a6,d6
 	sub.l	#$7fff+$8000,d6
 	move.l	d6,(F_TAB,sp)		; lower.putseg's base - 8000h
-	EDGE_IN	E_V,$07bd,$07c1,$0853,$084d
-	EDGE_IN	E_XL,$07b7,$07b9,$085f,$0859
-	EDGE_IN	E_VR,$07c9,$07cd,$086b,$0865
-	EDGE_IN	E_XR,$07c3,$07c5,$0877,$0871
-	move.w	($7ffe-Y,a3),(F_Y,sp)
+	move.w	($7ffe-Y,a3),d7
+	move.w	d7,(F_Y,sp)
+	move.w	d7,(F_Y0,sp)
 	move.w	(-LEFT_IP-1,a0),(F_LEFT,sp)
 	move.w	(-RIGHT_IP-1,a0),(F_RIGHT,sp)
 	move.w	(-MASK_IP-1,a0),(F_MASK,sp)
@@ -257,68 +261,61 @@ tl_go:
 .o:	move.b	d1,(F_SRC+8,sp)
 	movem.l	(sp)+,d0-d1
 	movea.l	(F_CS,sp),a0
+	EDGE_IN	E_V,$07bd,$07c1,$0853,$084d
+	move.l	d7,d4
+	EDGE_IN	E_XL,$07b7,$07b9,$085f,$0859
+	movea.l	d7,a1
+	EDGE_IN	E_VR,$07c9,$07cd,$086b,$0865
+	movea.l	d7,a2
+	EDGE_IN	E_XR,$07c3,$07c5,$0877,$0871
+	movea.l	d7,a3
 
-; ---- a scanline: checked first, no guest state changed ----
+; ---- a scanline: checked first, no guest state changed (d6, d7, a0) ----
 tl_line:
+	move.w	(F_Y,sp),d6
+	add.w	d6,d6
 	move.w	#$7ffe-ROWS,d7
-	sub.w	(F_Y,sp),d7
-	sub.w	(F_Y,sp),d7		; 7FFEh - (2 Y + 95Eh), at 16 bits
-	move.w	(a3,d7.w),d7		; the row's offset
-	move.w	(F_E+E_XL,sp),d6	; SI
+	sub.w	d6,d7			; 7FFEh - (2 Y + 95Eh), at 16 bits
+	movea.l	(F_DSB,sp),a0
+	move.w	(a0,d7.w),d7		; the row's offset
+	move.l	a1,d6
+	swap	d6			; SI = [7B7h]
 	add.w	d6,d7
 	movea.w	d7,a0			; DI, for the scanline (a5 the guest's until it is taken)
-	move.w	(F_E+E_XR,sp),d7
-	sub.w	d6,d7			; CX
-	beq.s	.nodiv
-	cmp.w	#$ffff,d7
-	bne.s	.nodiv
-	move.w	(F_E+E_VR,sp),d6
-	sub.w	(F_E+E_V,sp),d6
-	cmp.w	#$8000,d6
-	beq	tl_out			; IDIV of 8000h by FFFFh
-	bra	tl_go1			; CX + 1 is 0: no span
-.nodiv:	addq.w	#1,d7
-	ble	tl_go1			; no span
-	and.l	#$ffff,d7		; the count
-	moveq	#0,d6
-	move.w	a0,d6			; DI (16 bits)
-	add.l	d7,d6
-	cmp.l	#$10000,d6
-	bhi	tl_out			; the span past ES's end
-	move.w	(F_E+E_XL,sp),d6
-	add.w	#SRC,d6			; SI + 7F2h (16 bits)
-	and.l	#$ffff,d6
-	add.l	d6,d7
-	cmp.l	#$10000,d7
-	bhi	tl_out			; the source past SS's end
+	move.l	a3,d7
+	swap	d7
+	sub.w	d6,d7			; CX = [7C3h] - SI
+	bmi	tl_nospan		; CX + 1 at most 0: no span
+	add.w	#SRC,d6
+	add.w	d7,d6			; the source row's last, SI + 7F2h + CX
+	bcs	tl_out			; the source past SS's end
 	tst.b	(F_SRC,sp)
-	beq.s	tl_go1
-	add.l	(F_SSL,sp),d6		; the source row's linear first
-	add.l	(F_SSL,sp),d7
-	subq.l	#1,d7			; and last
-	MEETS	F_VLO			; the source over the variables
-	MEETS	F_OLO			; the source over the operands
+	bne	tl_srcchk
+tl_es:	move.w	a0,d6
+	add.w	d7,d6			; the span's last, DI + CX
+	bcs	tl_out			; the span past ES's end
 
-; ---- the scanline, the original's ----
-tl_go1:	st	(F_DONE,sp)
-	move.w	(F_E+E_XL,sp),d6
+; ---- the scanline, the original's (d7 CX, a0 DI) ----
+tl_go1:	movea.l	a0,a5			; DI = the row's offset + SI
+	move.l	a1,d6
+	swap	d6
 	movea.w	d6,a4			; SI = [7B7h]
-	movea.l	a0,a5			; DI = the row's offset + SI
-	move.w	(F_E+E_XR,sp),d1
-	sub.w	d6,d1			; CX
-	beq	.skip
-	move.w	(F_E+E_V,sp),d6		; BP = [7BDh]
+	move.w	d7,d1			; CX
+	beq.s	.skip
+	move.l	d4,d6
+	swap	d6			; BP = [7BDh]
 	move.w	d6,d5
 	eori.w	#$7fff,d5
-	move.w	(F_E+E_VR,sp),d7
-	sub.w	d6,d7
+	move.l	a2,d7
+	swap	d7
+	sub.w	d6,d7			; [7C9h] - BP
 	ext.l	d7
 	divs.w	d1,d7
-	move.w	d7,(F_DXS,sp)		; CS:083Ch, DX's step
+	move.w	d7,d6			; the quotient, CS:083Ch's
 	swap	d7			; the remainder
 	ext.l	d7
-	moveq	#15,d6
-	asl.l	d6,d7			; r shl 15 (SAR DX,1; RCR AX,1)
+	asl.l	#8,d7
+	asl.l	#7,d7			; r shl 15 (SAR DX,1; RCR AX,1)
 	divs.w	d1,d7
 	ext.l	d7			; CWD
 	add.l	d7,d7			; SHL AX,1; RCL DX,1
@@ -326,71 +323,60 @@ tl_go1:	st	(F_DONE,sp)
 	move.w	d7,(F_BPS,sp)		; CS:0838h, BP's step
 	swap	d7
 	move.w	d7,d2			; DX
+	add.w	d7,d6			; CS:083Ch + DX
+	move.w	d6,(F_DXS,sp)		; CS:083Ch, DX's step
 	st	(F_OPS,sp)
-	add.w	d7,(F_DXS,sp)		; CS:083Ch + DX
 .skip:	addq.w	#1,d1			; INC CX
 	ble	tl_edges		; no span (+011E0's JMP +01145)
 	move.w	d5,d2
 	eori.w	#$7fff,d2		; DX = BP
-	move.w	a4,d7
-	add.w	#SRC,d7
-	movea.w	d7,a4			; SI + 7F2h
-	move.w	(F_E+E_V+2,sp),d5	; BP = [7C1h]
-	eori.w	#$7fff,d5
+	move.w	d4,d5			; BP = [7C1h] (the pass's own form)
 	tst.b	(F_EMS,sp)
-	bne.s	.ems
-	cmp.w	#$d001,(F_TSEG,sp)
-	bcs.s	.ems
-	st	(F_EMS,sp)
-	move.w	G_DS(a6),-(sp)
-	move.w	(F_TSEG+2,sp),G_DS(a6)
-	jsr	rt_ems_seg_read		; the table's frame pages, as its load copies them in (read only)
-	move.w	(sp)+,G_DS(a6)
-.ems:	movem.l	d4/a1-a3,-(sp)
-	movea.l	(F_TAB+16,sp),a3	; DS the table (- 8000h)
-	move.w	(F_MASK+16,sp),d4	; the mask
-	move.w	(F_DXS+16,sp),d6	; DX's step
-	movea.w	(F_BPS+16,sp),a0	; BP's step
+	beq	tl_ems
+tl_pass0:
+	movem.l	d4/a1,-(sp)		; the V and left edges: the pass takes their registers
+	movea.l	(F_TAB+8,sp),a1		; DS the table (- 8000h)
+	move.w	(F_MASK+8,sp),d4	; the mask
+	move.w	(F_DXS+8,sp),d6		; DX's step
+	movea.w	(F_BPS+8,sp),a0		; BP's step
 	moveq	#0,d7
-	move.w	a4,d7			; SI
-	exg	a2,a4
-	lea	($7fff,a4),a4
-	addq.l	#1,a4
+	move.w	a4,d7
+	add.w	#SRC,d7			; SI + 7F2h
+	movea.l	(F_SS8+8,sp),a4
 	suba.l	d7,a4			; SS:SI + 1 for the predecrement
-	add.w	d1,d7
-	movea.w	d7,a2			; SI + count (a2 free in the loop, restored after)
+	moveq	#0,d7
 	move.w	a5,d7			; DI
-	exg	a1,a5
-	lea	($7fff,a5),a5
-	addq.l	#1,a5
+	movea.l	(F_ES8+8,sp),a5
 	suba.l	d7,a5			; ES:DI + 1
-	add.w	d1,d7
-	movea.w	d7,a1			; DI + count (a1 likewise)
-	eori.w	#$7fff,d5		; BP
 	subq.w	#1,d1			; the passes - 1 (DBF)
 .pass:	move.w	d2,d3
 	and.w	d4,d3			; BX = DX and mask
 	moveq	#0,d7
 	move.b	-(a4),d7		; LODSB SS:
 	add.w	d3,d7			; BX + AL
-	not.w	d7			; FFFFh - that: the table's byte at a3 + it
-	move.b	(a3,d7.l),-(a5)		; XLAT, STOSB
+	not.w	d7			; FFFFh - that: the table's byte at a1 + it
+	move.b	(a1,d7.l),-(a5)		; XLAT, STOSB
 	add.w	a0,d5			; BP += step: X the carry
 	addx.w	d6,d2			; DX += step + carry
 	dbf	d1,.pass
 	move.b	(a5),d0			; AL the last byte stored
 	clr.w	d1			; CX 0
 	eori.w	#$7fff,d5
-	movea.l	a1,a5			; DI + count
-	movea.l	a2,a4			; SI + count
-	movem.l	(sp)+,d4/a1-a3		; DS back (SS:[7D4h])
+	move.l	(F_SS8+8,sp),d7
+	sub.l	a4,d7
+	movea.w	d7,a4			; SI + 7F2h + count
+	move.l	(F_ES8+8,sp),d7
+	sub.l	a5,d7
+	movea.w	d7,a5			; DI + count
+	movem.l	(sp)+,d4/a1
 tl_edges:
-	subq.w	#1,(F_Y,sp)		; DEC [7CFh]
-	EDGE_STEP	E_V
-	EDGE_STEP	E_XL
-	EDGE_STEP	E_VR
-	EDGE_STEP	E_XR
-	move.w	(F_Y,sp),d1		; CX
+	add.l	(F_S+E_V,sp),d4		; the four edges: ADD lo, ADC hi
+	adda.l	(F_S+E_XL,sp),a1
+	adda.l	(F_S+E_VR,sp),a2
+	adda.l	(F_S+E_XR,sp),a3
+	move.w	(F_Y,sp),d1
+	subq.w	#1,d1			; DEC [7CFh]
+	move.w	d1,(F_Y,sp)		; CX
 	cmp.w	(F_LEFT,sp),d1
 	ble.s	.left
 	cmp.w	(F_RIGHT,sp),d1
@@ -402,37 +388,73 @@ tl_edges:
 	moveq	#EXIT_R,d7
 	bra.s	tl_ret
 .left:	moveq	#EXIT_L,d7
-tl_ret:	bsr	tl_wb
+
+; the frame back to guest memory: Y, the edges, the span's operands once computed; SP and
+; the bases back (d7 kept)
+tl_ret:	movea.l	(F_DSB,sp),a0
+	move.w	(F_Y,sp),($7ffe-Y,a0)
+	EDGE_OUT	d4,$07bd,$07c1
+	EDGE_OUT	a1,$07b7,$07b9
+	EDGE_OUT	a2,$07c9,$07cd
+	EDGE_OUT	a3,$07c3,$07c5
+	tst.b	(F_OPS,sp)
+	beq.s	.done
+	movea.l	(F_CS,sp),a0
+	move.w	(F_DXS,sp),(-DX_IP-1,a0)	; CS:083Ch
+	move.w	(F_BPS,sp),(-BP_IP-1,a0)	; CS:0838h
+.done:	movem.l	(F_K,sp),d4/a1-a3
 	lea	(F_SIZE,sp),sp
 	rts
 
 ; a scanline not handled: declined at the first, else the loop head
-tl_out:	tst.b	(F_DONE,sp)
+tl_out:	move.w	(F_Y,sp),d7
+	cmp.w	(F_Y0,sp),d7
 	beq.s	.none
 	moveq	#HEAD_ID,d7
 	bra.s	tl_ret
-.none:	lea	(F_SIZE,sp),sp
+.none:	movem.l	(F_K,sp),d4/a1-a3
+	lea	(F_SIZE,sp),sp
 tl_no:	moveq	#0,d7
 	rts
 
-; the frame back to guest memory: Y, the edges, the span's operands once computed (a3
-; DS's base; d6, a0 scratch, d7 kept)
-tl_wb:	move.l	d7,-(sp)
-	lea	(8,sp),a0		; the frame
-	move.w	(F_Y,a0),($7ffe-Y,a3)
-	EDGE_OUT	E_V,$07bd,$07c1
-	EDGE_OUT	E_XL,$07b7,$07b9
-	EDGE_OUT	E_VR,$07c9,$07cd
-	EDGE_OUT	E_XR,$07c3,$07c5
-	tst.b	(F_OPS,a0)
-	beq.s	.done
-	move.w	(F_DXS,a0),d6
-	move.w	(F_BPS,a0),d7
-	movea.l	(F_CS,a0),a0
-	move.w	d6,(-DX_IP-1,a0)	; CS:083Ch
-	move.w	d7,(-BP_IP-1,a0)	; CS:0838h
-.done:	move.l	(sp)+,d7
-	rts
+; no span (d7 CX, negative): CX FFFFh divides the edge's difference by it
+tl_nospan:
+	cmp.w	#$ffff,d7
+	bne	tl_go1
+	move.l	a2,d6
+	swap	d6
+	move.l	d4,d7
+	swap	d7
+	sub.w	d7,d6
+	cmp.w	#$8000,d6
+	beq	tl_out			; IDIV of 8000h by FFFFh
+	moveq	#-1,d7			; CX
+	bra	tl_go1
+
+; the source row (d6 its last offset, d7 CX) against the stale state, SS meeting it
+tl_srcchk:
+	and.l	#$ffff,d6
+	add.l	(F_SSL,sp),d6		; the source row's linear last
+	and.l	#$ffff,d7
+	neg.l	d7
+	add.l	d6,d7			; and first
+	exg	d6,d7
+	MEETS	F_VLO			; the source over the variables
+	MEETS	F_OLO			; the source over the operands
+	move.l	a3,d7
+	swap	d7
+	move.l	a1,d6
+	swap	d6
+	sub.w	d6,d7			; CX again
+	bra	tl_es
+
+; the table in the EMS frame, its first span: its frame pages, as its load copies them in
+tl_ems:	st	(F_EMS,sp)
+	move.w	G_DS(a6),-(sp)
+	move.w	(F_TSEG+2,sp),G_DS(a6)
+	jsr	rt_ems_seg_read		; the table's frame pages, as its load copies them in (read only)
+	move.w	(sp)+,G_DS(a6)
+	bra	tl_pass0
 
 ; d7.w a segment: C set if it meets the VGA window (9001h-BFFFh) or is below the cell
 ; caches' limit; d4 scratch
