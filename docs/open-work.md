@@ -159,7 +159,17 @@ checks are green for the current inputs.
      registers, the masks and flips folded: at most about 4% if the frame operands,
      immediates and saves ran at the register-only cost (DERIVED, an upper bound; the
      registers are few). The divides stay (exact quotients); one reciprocal for a line's
-     shared divisor saves under a frame (DERIVED).
+     shared divisor saves under a frame (DERIVED). Taken in cost order, each its own bench
+     step against its parent:
+     a. The shading pass's per record (7.1%, in progress): the writes a later write of the
+        same record replaces (the graded run's CS:[0F25h]) and the frame flags `sp_out` can
+        derive (the run kind from AX, the first record from SI) dropped, the common path
+        laid out with the graded run falling through and no taken branch to it, the SI
+        checks of the two record ends joined, the 16-bit masks and the row offset's
+        constants folded.
+     b. The table filler's per line (7.1%, its edge steps 1.1%): the edge accumulators and
+        the frame flags in registers where the loop leaves them free, the same folds.
+     c. The textured filler's per line (2.3%): as b.
 
   Measured and not taken (details in Git): the retrace wait skipped (UW.EXE+1EC9B's poll of
   3DAh, 2.0-2.2% of the bench's time after the palette change, MEASURED; the copper loads the
