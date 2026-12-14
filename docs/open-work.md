@@ -145,9 +145,21 @@ checks are green for the current inputs.
   the picture already shown, 2.5% of the time): 185 and 178 3D frames against 179 and 173
   at the same layout, 185 and 177 against 181 and 171 as built (MEASURED 2026-12-14, three
   runs each, all four ranges disjoint).
-  1. The natives' leftovers, unpriced: the shading pass's five-register save once a record
-     (the registers a declined record puts back), the fillers' per-line edge steps through
-     the frame and their three divides (the original's). Price each on the profile first.
+  1. The natives' per-record and per-line work: 16.5% of the bench's first window, about
+     as much as their pixel loops (15.6%), at 5-6 cycle units an instruction against the
+     loops' 2.5 (MEASURED 2026-12-14: `monitor profile` of window 1's first 100 fields,
+     cycle-exact 68030 with the MMU off, one run). The shading pass's 14,177 records 7.1%
+     (99 instructions and 498 units each), the table filler's 10,289 lines 7.1% (its edge
+     steps 1.1%), the textured filler's 3,445 lines 2.3%. By kind: frame operands (the
+     working set spilled to the stack frame) 4.0%, branches 2.9%, immediates 2.3% (`and.l
+     #$ffff` and `eori.w #$7fff` 0.9% of it), the original's divides 2.3% (the table
+     filler's two a line 1.0%, the shading pass's two a gradient record 0.7%, the textured
+     filler's three a line 0.5%), `movem` 0.7% (the shading pass's five-register save
+     0.26%), other memory operands 1.4%, register-only 3.0%. The working set held in
+     registers, the masks and flips folded: at most about 4% if the frame operands,
+     immediates and saves ran at the register-only cost (DERIVED, an upper bound; the
+     registers are few). The divides stay (exact quotients); one reciprocal for a line's
+     shared divisor saves under a frame (DERIVED).
 
   Measured and not taken (details in Git): the retrace wait skipped (UW.EXE+1EC9B's poll of
   3DAh, 2.0-2.2% of the bench's time after the palette change, MEASURED; the copper loads the
@@ -157,7 +169,7 @@ checks are green for the current inputs.
   `Disable()`, the graded runs' fast form, +0CF99's projection native, the donors'
   translator tables and short REP strings (each under 0.15%). Not needed: the changed-block
   present (the present's form already), the view copy skipped (the game reads the planes
-  back). Not pursued, each under a frame: the FM, the palette build alone, the speech
+  back). Not pursued, each under a frame: the shading pass's five-register save alone (0.26%), the FM, the palette build alone, the speech
   conversion (cutscenes only), +1FCA5 (no loop).
 
 - **A red check** (MEASURED, 2026-11-30): `blocks` (all eight shards: ordinary blocks with
