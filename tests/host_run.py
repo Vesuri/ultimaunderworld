@@ -512,7 +512,7 @@ class Host:
         self.timed_out: str | None = None
         self.stubs = {self.syms[n]: n for n in ("plat_alloc", "plat_free", "plat_open", "plat_create", "plat_read", "plat_write",
                                                 "plat_delete", "plat_seek",
-                                                "plat_calendar_date", "plat_file_stamp", "plat_close", "plat_make_dir", "plat_dir_names", "plat_file_info", "plat_timer_rate", "plat_pit_count", "plat_mouse", "plat_present", "plat_palette",
+                                                "plat_calendar_date", "plat_file_stamp", "plat_close", "plat_make_dir", "plat_dir_names", "plat_file_info", "plat_timer_rate", "plat_pit_count", "plat_mouse", "plat_present", "plat_palette", "plat_palette_next",
                                                 "plat_service", "plat_vga_status", "plat_dsp_status", "plat_sb_block", "plat_sb_halt",
                                                 "plat_log", "plat_console",
                                                 "plat_exit")}
@@ -1187,7 +1187,7 @@ class Host:
             self.presents += 1
             self.check_present(args[0], args[1], args[2])
             self.e.write(self.syms["rt_present_due"], b"\1")
-        elif n == "plat_palette":
+        elif n in ("plat_palette", "plat_palette_next"):
             if self.sabotage == "dac":
                 self.e.write(args[0] + 300, bytes([self.mem(args[0] + 300, 1)[0] ^ 1]))
         elif n == "plat_vga_status":

@@ -46,7 +46,7 @@ OBJECTS = obj/start.o obj/main.o obj/Uw.o obj/Input.o obj/Pointer.o obj/Audio.o 
 	obj/framework_amiga_hardware.o obj/framework_bitmap.o \
 	obj/framework_copper_list.o obj/framework_palette24.o \
 	obj/gcc8_c_support.o obj/gcc8_a_support.o obj/memory.o obj/version.o \
-	obj/amiga_platform.o obj/file_buffer.o obj/fm_paula.o obj/paula_out.o obj/sb_play.o obj/fm_effect_run.o obj/amiga_run.o obj/c2p1x1_8_c5_bm.o obj/rt_entry.o \
+	obj/amiga_platform.o obj/file_buffer.o obj/fm_paula.o obj/paula_out.o obj/palette_copper.o obj/sb_play.o obj/fm_effect_run.o obj/amiga_run.o obj/c2p1x1_8_c5_bm.o obj/rt_entry.o \
 	$(patsubst $(RUNTIME)/compute_%.s,obj/compute_%.o,$(wildcard $(RUNTIME)/compute_*.s)) \
 	$(patsubst $(RUNTIME)/%.c,obj/rt_%.o,$(wildcard $(RUNTIME)/*.c)) obj/program.o
 
@@ -153,6 +153,9 @@ obj/gcc8_a_support.o: $(SUPPORT)/gcc8_a_support.s | obj
 
 obj/memory.o: $(AMIGA_SRC)/memory.s | obj
 	$(VASM) $(VASMFLAGS) -o $@ $<
+
+obj/palette_copper.o: $(AMIGA_SRC)/palette_copper.c $(AMIGA_SRC)/palette_copper.h | obj
+	$(CC) $(CCFLAGS) -ffreestanding -I"$(AMIGA_SRC)" -c -o $@ $<
 
 obj/amiga_platform.o: $(AMIGA_SRC)/amiga_platform.c | obj
 	$(CC) $(CCFLAGS) -ffreestanding -I"$(RUNTIME)" -I"$(AMIGA_SRC)" -c -o $@ $<

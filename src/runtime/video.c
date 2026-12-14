@@ -235,7 +235,11 @@ static void present(void)
     }
     if (dac_changed) {
         dac_changed = 0;
-        plat_palette(rt_dac, image);
+        if (vga) {
+            plat_palette_next(rt_dac);      /* with the present below */
+        } else {
+            plat_palette(rt_dac, image);
+        }
     }
     if (vga) {
         last_image = image;

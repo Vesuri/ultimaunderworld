@@ -76,6 +76,9 @@ void plat_present(const uint8_t *frame, const struct plat_rect *rects, int32_t n
 /* The DAC changed (256 x 6-bit R, G, B); frame as plat_present's, for any
  * conversion the platform makes before it returns. */
 void plat_palette(const uint8_t *dac, const uint8_t *frame);
+/* The DAC changed, and plat_present follows before the guest runs again: the
+ * platform shows the colours with that present's picture. */
+void plat_palette_next(const uint8_t *dac);
 /* The platform's own work from the main program at a vertical blank. */
 void plat_service(void);
 /* Effect capture (runtime.h rt_sfx_*): whether to capture effect id; the

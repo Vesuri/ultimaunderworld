@@ -133,38 +133,27 @@ checks are green for the current inputs.
   is measured on the cycle-exact 68030 against its parent on the turning bench (`make
   perf-turn`: the owner's save turning, 3D frames in two 500-field windows, interleaved
   arms, kept only if the ranges are disjoint in its favour; one frame is about 0.4%), with
-  its own oracle checks. The bench stands at about 179 and 172 3D frames (MEASURED
-  2026-12-12, `422a08f`). The owner's scene's PC profile (`amiga/pc_profile.sh`, 6,152
-  samples, MEASURED 2026-12-07, before `edge_walk`): generated code 39.7% over 143 routines,
-  no routine above 4.2%; the shading pass 11.5%; the fillers about 12%; the c2p 10.2%; the
-  port reads about 7.7% (3DAh and the DSP status); the EMS copies about 6.2%.
-  1. The retrace wait and the palette. UW.EXE+1EC9B, the palette setter (count, first), spins
-     on 3DAh bit 3 at +1ECA3 while the beam is outside the vertical blank, then writes the
-     entries through 3C8h/3C9h (`rep outsb`); on the Amiga the status follows the beam
-     (`plat_vga_status`, the blank 113 of 313 lines; the owner's decision of 2026-12-02 keeps
-     the wait faithful, [design](design.md)). On the turning bench it is colour cycling
-     (MEASURED 2026-12-14, a copy of `amiga/perf_turn.gdb` logging the beam, 68030, one
-     run): every 12.5 fields, gated by a timer value, +221F1 rotates 30h-3Fh in fours and
-     writes those 16 entries, +22216 rotates 10h-17h and writes 8, 80 calls a 500-field
-     window. Half enter in the blank; the waits hold the main thread 7.4-10.2 fields a
-     window (1.5-2.0%), mean 29-40 lines, at most 201. Each step changes the DAC, and the
-     present's `plat_palette` (`Uw::setPalette`) then makes a palette-only display update:
-     it converts the back bitmap's rows (the 3D view's 112, 4,480 of the window's 26,000
-     `c2p` calls) and hands it off, the picture already shown, before `plat_present` converts
-     and hands off again; 99 lines each, 12.7 fields a window (2.5%), with both lists'
-     whole 256-entry palettes rebuilt after. The copper's part: the colours handed to the
-     present, the back list's palette patched for the changed entries only (X-Wing
-     `54e312b`'s `palette_copper`), one handoff, so the colours flip in with the picture
-     they were set for (DERIVED: about 2.5% of the window back, 4 frames). The wait stays:
-     the copper loads the palette at the frame's top, so on the Amiga the wait guards
-     nothing, but the fades (+7F8CE, +753DB, outside the bench) are paced by it, and
-     skipping it is the owner's decision to change.
-  2. The natives' leftovers, unpriced: the shading pass's five-register save once a record
+  its own oracle checks. The bench stands at about 185 and 177 3D frames (MEASURED
+  2026-12-14). The owner's scene's PC profile (`amiga/pc_profile.sh`, 6,152
+  samples, MEASURED 2026-12-07, before `edge_walk` and the palette below): generated code
+  39.7% over 143 routines, no routine above 4.2%; the shading pass 11.5%; the fillers about
+  12%; the c2p 10.2%; the port reads about 7.7% (3DAh and the DSP status); the EMS copies
+  about 6.2%. A DAC change the present carries (`plat_palette_next`): its colours patched
+  into the back list's copper palette for the changed entries only (`palette_copper`, X-Wing
+  `54e312b`), one handoff with the picture, no palette-only conversion (on the bench the
+  game's colour cycling, 40 changes a 500-field window, each had converted and handed off
+  the picture already shown, 2.5% of the time): 185 and 178 3D frames against 179 and 173
+  at the same layout, 185 and 177 against 181 and 171 as built (MEASURED 2026-12-14, three
+  runs each, all four ranges disjoint).
+  1. The natives' leftovers, unpriced: the shading pass's five-register save once a record
      (the registers a declined record puts back), the fillers' per-line edge steps through
      the frame and their three divides (the original's). Price each on the profile first.
 
-  Measured and not taken (details in Git): the guarded copy-free EMS (2026-12-06, the
-  bench level, write-backs up), Kalms' c2p1x1_8_c5_030_2, `plat_mouse` without
+  Measured and not taken (details in Git): the retrace wait skipped (UW.EXE+1EC9B's poll of
+  3DAh, 2.0-2.2% of the bench's time after the palette change, MEASURED; the copper loads the
+  palette at the frame's top, so on the Amiga it guards nothing, but the fades are paced by
+  it, and the owner keeps it faithful, 2026-12-02, [design](design.md)), the guarded
+  copy-free EMS (2026-12-06, the bench level, write-backs up), Kalms' c2p1x1_8_c5_030_2, `plat_mouse` without
   `Disable()`, the graded runs' fast form, +0CF99's projection native, the donors'
   translator tables and short REP strings (each under 0.15%). Not needed: the changed-block
   present (the present's form already), the view copy skipped (the game reads the planes
@@ -187,6 +176,11 @@ checks are green for the current inputs.
   shown frame equals the reference's logo frame in every pixel and colour, at the start
   addresses the game's page flips write, with plants for the line stride, a 5-bit DAC and
   an early exit. Here, a shown frame against m01-title's.
+  `amiga/display_audit.sh` (not a registered check) fails all 40 captures before and after
+  `plat_palette_next` alike (MEASURED 2026-12-14): its comparison of the presented frame
+  with A0000h reads that window as chained memory, which UW's planar mode 13h is not; its
+  other two checks pass in all 40, the shown bitplanes equal to the presented frame and the
+  shown colours to the queued DAC.
 - **The route past m36** (owner decision: the reference set stops at m36 for now). The
   player loses hit points at every stage from m25 (34 at m24, 4 at m35) and meets a ranged
   creature (object 218, item 77) in m37's corridor south of the third door: with 4 left,

@@ -47,7 +47,7 @@ unit-test_cost_meter,1,tests/test_cost_meter.py @everything annotations/hle.csv,
 unit-test_display_queue,1,tests/test_display_queue.py @everything,,
 unit-test_vga_rows,1,tests/test_vga_rows.py src/runtime/vga.c,,
 unit-test_irq_ring,1,tests/test_irq_ring.py src/runtime/machine.c,,
-unit-test_display_palette,1,tests/test_display_palette.py src/platform/amiga/Uw.cpp src/platform/amiga/DisplayQueue.h,,
+unit-test_display_palette,1,tests/test_display_palette.py src/platform/amiga/Uw.cpp src/platform/amiga/DisplayQueue.h src/platform/amiga/palette_copper.c src/platform/amiga/palette_copper.h,,
 unit-test_sb_play,1,tests/test_sb_play.py src/audio/sb_play.c src/audio/sb_play.h src/audio/VENDOR src/audio/fm_paula.c src/audio/fm_paula.h src/platform/amiga/port_config.h,,
 unit-test_affected,1,tests/test_affected.py tools/affected.py tools/checks.py tools/uw_model.py tools/_amigaxdev.py tests/checks.csv tests/check-groups.csv ~/.local/share/amiga/pylib/amigaxdev/x86affected.py ~/.local/share/amiga/pylib/amigaxdev/ledger.py build/gen/*,,
 unit-test_fixture_inputs,1,tests/test_fixture_inputs.py @everything,,
@@ -118,7 +118,7 @@ sab-irq,1,tests/test_irq_footprint.py tests/irq_monitor.py @translator @annotati
 sab-vga-rows,1,tests/test_vga_rows.py src/runtime/vga.c,,
 sab-irq-ring,1,tests/test_irq_ring.py src/runtime/machine.c,,
 sab-amiga-input,1,tests/test_amiga_input.py src/platform/amiga/Input.cpp,,
-sab-display-palette,1,tests/test_display_palette.py src/platform/amiga/Uw.cpp src/platform/amiga/DisplayQueue.h,,
+sab-display-palette,1,tests/test_display_palette.py src/platform/amiga/Uw.cpp src/platform/amiga/DisplayQueue.h src/platform/amiga/palette_copper.c src/platform/amiga/palette_copper.h,,
 amiga-music,2,tests/amiga_music.py @translator @runtime @amiga @toolchain @annotations build/gen/*,,1
 sab-sb-play,1,tests/test_sb_play.py src/audio/sb_play.c src/audio/sb_play.h src/audio/VENDOR src/audio/fm_paula.c src/audio/fm_paula.h src/platform/amiga/port_config.h,,
 fm-paula-m02-menu,1,~/.local/share/amiga/dos-runtime/tools/fm-check ~/.local/share/amiga/dos-runtime/tools/fm_check.cpp src/audio/VENDOR src/audio/fm_paula.c src/audio/fm_paula.h src/platform/amiga/port_config.h ref/dosbox/runs/opl-m02-menu/trace/opl.csv,,
@@ -175,3 +175,5 @@ sab-unit-test_oracle_exception_writes,1,tests/test_oracle_exception_writes.py te
 amiga-replay-m01-title,2,@hostlock @amiga tests/amiga_replay.py tests/amiga_replay.c tests/amiga_replay.s tests/test_replay_events.py ref/dosbox/runs/host-*-m01-title/trace/* build/gen/*,,1
 amiga-replay-m05-level1,2,@hostlock @amiga tests/amiga_replay.py tests/amiga_replay.c tests/amiga_replay.s tests/test_replay_events.py ref/dosbox/runs/host-*-m05-level1/trace/* build/gen/*,,1
 sab-amiga-replay-m01-title,2,@hostlock @amiga tests/amiga_replay.py tests/amiga_replay.c tests/amiga_replay.s tests/test_replay_events.py ref/dosbox/runs/host-*-m01-title/trace/* build/gen/*,,1
+unit-test_palette_copper,1,tests/test_palette_copper.py src/platform/amiga/palette_copper.c src/platform/amiga/palette_copper.h,,
+sab-unit-test_palette_copper,1,tests/test_palette_copper.py src/platform/amiga/palette_copper.c src/platform/amiga/palette_copper.h,,

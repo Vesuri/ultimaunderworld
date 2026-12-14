@@ -25,6 +25,7 @@ extern "C" {
 #include "Bitmap.h"
 #include "CopperList.h"
 #include "Palette24Bit.h"
+#include "palette_copper.h"
 
 extern struct ExecBase* SysBase;
 extern struct GfxBase* GfxBase;
@@ -78,6 +79,12 @@ struct DisplayState {
     // Main-thread validity belongs to each physical copper list/colour table.
     bool paletteValid[2];
     int16_t paletteStolen[2];   // the colour in entry F9h when built (Pointer::stolen)
+    // Each list's palette as last written (entry F9h the stolen colour's), once
+    // built in full; later builds rewrite only the entries that differ
+    // (palette_copper, X-Wing 54e312b).
+    bool paletteBuilt[2];
+    uint8_t built[2][768];
+    uint8_t shown[768];         // the DAC with entry F9h the stolen colour's
 };
 
 extern "C" {
@@ -532,29 +539,41 @@ void Uw::endIO()
     ((struct Process*)FindTask(0))->pr_WindowPtr = ioWindowPtr;
 }
 
-// A complete palette is built only in the withdrawn back list. Palette-only
-// updates also bring that bitmap up to date before queuing its handoff.
+// A palette is built only in the withdrawn back list. Palette-only updates
+// also bring that bitmap up to date before queuing its handoff. A list's first
+// build writes all its palette moves; later ones rewrite only the entries that
+// differ from that list's last build (palette_copper).
 uint32_t Uw::buildPalette(uint16_t back)
 {
     uint32_t* table = display->colours[back];
-    table[0] = 256u << 16;
-    for (uint16_t k = 0; k < 256 * 3; ++k) {
-        table[1 + k] = (display->dac[k] & 0x3f) * 0x04104104u;
-    }
-    table[1 + 256 * 3] = 0;
+    uint8_t* shown = display->shown;
     int16_t stolen = Pointer::stolen(back);
+    for (uint16_t k = 0; k < 768; ++k) shown[k] = display->dac[k];
     if (stolen >= 0) {
-        for (uint16_t k = 1; k <= 3; ++k) {
-            table[0xf9 * 3 + k] = table[stolen * 3 + k];
+        for (uint16_t k = 0; k < 3; ++k) {
+            shown[0xf9 * 3 + k] = display->dac[stolen * 3 + k];
         }
     }
     display->paletteStolen[back] = stolen;
+    if (display->paletteBuilt[back]) {
+        palette_copper(display->copper[back] + display->paletteIndex, table,
+                       display->built[back], shown);
+        display->paletteValid[back] = true;
+        return display->paletteIndex + PALETTE_COPPER_MOVES;
+    }
+    table[0] = 256u << 16;
+    for (uint16_t k = 0; k < 256 * 3; ++k) {
+        table[1 + k] = (shown[k] & 0x3f) * 0x04104104u;
+    }
+    table[1 + 256 * 3] = 0;
     for (uint16_t k = 0; k < 256; ++k) {
         display->rgb[k] = ((table[1 + k * 3] >> 24) << 16) |
                          ((table[2 + k * 3] >> 24) << 8) | (table[3 + k * 3] >> 24);
     }
     Palette24Bit palette(display->rgb, display->currentRGB, 256);
     uint32_t end = display->list[back]->setPalette24Bit(display->paletteIndex, palette, 0, 0, 255, true);
+    for (uint16_t k = 0; k < 768; ++k) display->built[back][k] = shown[k];
+    display->paletteBuilt[back] = true;
     display->paletteValid[back] = true;
     return end;
 }
@@ -575,6 +594,16 @@ void Uw::setPalette(const uint8_t* dac, const uint8_t* frame)
     display->paletteValid[0] = false;
     display->paletteValid[1] = false;
     finishDisplayUpdate(back);
+}
+
+// The DAC changed with a present to follow (plat_palette_next): the colours go
+// with that present's handoff, built into its back list, not with a handoff of
+// their own that converts and shows the picture already shown.
+void Uw::setPaletteNext(const uint8_t* dac)
+{
+    for (unsigned k = 0; k < 768; ++k) display->dac[k] = dac[k];
+    display->paletteValid[0] = false;
+    display->paletteValid[1] = false;
 }
 
 // Kalms c2p (c2p1x1_8_c5_bm.s): d0/d1 chunky width (a multiple of 32) and
@@ -640,6 +669,13 @@ extern "C" void plat_palette(const uint8_t* dac, const uint8_t* frame)
 {
     if (Uw::application) {
         Uw::application->setPalette(dac, frame);
+    }
+}
+
+extern "C" void plat_palette_next(const uint8_t* dac)
+{
+    if (Uw::application) {
+        Uw::application->setPaletteNext(dac);
     }
 }
 

@@ -111,6 +111,7 @@ VIDEO_PLATFORM = r'''
 struct plat_rect { uint16_t x0, y0, x1, y1; };
 void plat_present(const uint8_t *frame, const struct plat_rect *rects, int32_t n);
 void plat_palette(const uint8_t *dac, const uint8_t *frame);
+void plat_palette_next(const uint8_t *dac);
 void plat_service(void);
 '''
 VIDEO_HARNESS = r'''
@@ -187,8 +188,13 @@ void rt_unsupported(const char *what, uint16_t v, uint16_t cs, uint16_t ip) { rt
  * present (the page as it stands) waits 50 fields after a publication: the
  * per-frame call's frames are the presents then (video.c PUBLISHED_FIELDS). */
 static unsigned last_publish, published_any;
+static unsigned palette_owed;       /* plat_palette_next before its plat_present */
 static void field(void)
 {
+    if (palette_owed) {
+        fprintf(stderr, "a field with the DAC's change held for a present not made\n");
+        exit(1);
+    }
     if (fielding) return;
     fielding = 1;
     ++fields;
@@ -225,6 +231,7 @@ void plat_present(const uint8_t *frame, const struct plat_rect *r, int32_t n)
         }
         ++framed_presents;
     }
+    palette_owed = 0;
     display = 1;
     for (int32_t k = 0; k < n; ++k)
         for (unsigned y = r[k].y0; y < r[k].y1; ++y)
@@ -242,6 +249,13 @@ void plat_palette(const uint8_t *dac, const uint8_t *frame)
     display = 1;
     maybe_field();
     display = 0;
+}
+/* The change held for the present that follows: no field before it. */
+void plat_palette_next(const uint8_t *dac)
+{
+    ++palettes;
+    assert(!display);
+    palette_owed = 1;
 }
 static void video_bios(uint16_t ax)
 {
@@ -378,7 +392,8 @@ int main(void)
     assert(capped_waits > 100);
     assert(unflipped_presents > 100);
     /* DAC port writes (Wing Commander 2 8bd3dd4): a component that changes an
-     * entry reaches plat_palette once, at the next present; one that rewrites
+     * entry reaches plat_palette (or plat_palette_next, the present following)
+     * once, at the next present; one that rewrites
      * the entry's value does not. */
     rt_frame_cap = 0;
     unflipped = 0;
@@ -477,6 +492,9 @@ if __name__ == '__main__':
                          (' && rt_fields - publish_field >= PUBLISHED_FIELDS', ''),
                          # DAC port writes: a change never shown; every write shown
                          ('        dac_changed = 1;\n    }', '    }'),
-                         ('if (*e != (v & 0x3f)) {', 'if (1) {')]:
+                         ('if (*e != (v & 0x3f)) {', 'if (1) {'),
+                         # a change held for a present that is not made
+                         ('plat_palette_next(rt_dac);      /* with the present below */',
+                          'plat_palette_next(rt_dac); return;')]:
             assert old in video
             run_video(video.replace(old, new, 1), False)
