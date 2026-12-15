@@ -133,8 +133,8 @@ checks are green for the current inputs.
   is measured on the cycle-exact 68030 against its parent on the turning bench (`make
   perf-turn`: the owner's save turning, 3D frames in two 500-field windows, interleaved
   arms, kept only if the ranges are disjoint in its favour; one frame is about 0.4%), with
-  its own oracle checks. The bench stands at about 195 and 184 3D frames (MEASURED
-  2026-12-14, the windows from field 1600). The owner's scene's PC profile (`amiga/pc_profile.sh`, 6,152
+  its own oracle checks. The bench stands at about 200 and 188 3D frames (MEASURED
+  2026-12-15, the windows from field 1600). The owner's scene's PC profile (`amiga/pc_profile.sh`, 6,152
   samples, MEASURED 2026-12-07, before `edge_walk` and the palette below): generated code
   39.7% over 143 routines, no routine above 4.2%; the shading pass 11.5%; the fillers about
   12%; the c2p 10.2%; the port reads about 7.7% (3DAh and the DSP status); the EMS copies
@@ -145,35 +145,16 @@ checks are green for the current inputs.
   the picture already shown, 2.5% of the time): 185 and 178 3D frames against 179 and 173
   at the same layout, 185 and 177 against 181 and 171 as built (MEASURED 2026-12-14, three
   runs each, all four ranges disjoint).
-  1. The natives' per-record and per-line work: 16.5% of the bench's first window, about
-     as much as their pixel loops (15.6%), at 5-6 cycle units an instruction against the
-     loops' 2.5 (MEASURED 2026-12-14: `monitor profile` of window 1's first 100 fields,
-     cycle-exact 68030 with the MMU off, one run). The shading pass's 14,177 records 7.1%
-     (99 instructions and 498 units each), the table filler's 10,289 lines 7.1% (its edge
-     steps 1.1%), the textured filler's 3,445 lines 2.3%. By kind: frame operands (the
-     working set spilled to the stack frame) 4.0%, branches 2.9%, immediates 2.3% (`and.l
-     #$ffff` and `eori.w #$7fff` 0.9% of it), the original's divides 2.3% (the table
-     filler's two a line 1.0%, the shading pass's two a gradient record 0.7%, the textured
-     filler's three a line 0.5%), `movem` 0.7% (the shading pass's five-register save
-     0.26%), other memory operands 1.4%, register-only 3.0%. The working set held in
-     registers, the masks and flips folded: at most about 4% if the frame operands,
-     immediates and saves ran at the register-only cost (DERIVED, an upper bound; the
-     registers are few). The divides stay (exact quotients); one reciprocal for a line's
-     shared divisor saves under a frame (DERIVED). Taken in cost order, each its own bench
-     step against its parent:
-     a. The shading pass's per record (7.1%), done: the graded run's replaced CS:[0F25h]
-        store dropped, the run kind and the first record derived in `sp_out` (F_CF, SI),
-        the pushes through one pointer set once a call, the graded run falling through,
-        SI's two end checks joined, the masks and the row offset's constants folded: 191-192
-        and 178-181 3D frames against 186-188 and 175-176 at the same layout, 192-193 and
-        180-181 as built (MEASURED 2026-12-14, three runs each, the ranges disjoint).
-     b. The table filler's per line (7.1%, its edge steps 1.1%), done: the four edges held in
-        d4 and a1-a3 across scanlines (SP and the bases in the frame; the pass saves two), the
-        checks and the commit sharing SI, DI and CX, the end checks as 16-bit carries, the
-        pointers from the bases + 8000h, the first scanline told by Y: 197 and 183-185 3D
-        frames against 191-193 and 180-182 at the same layout, 195 and 184-185 as built
-        (MEASURED 2026-12-14, three runs each, the ranges disjoint).
-     c. The textured filler's per line (2.3%): as b.
+  No speed item is queued. The natives' per-record and per-line work (16.5% of the bench's
+  first window, MEASURED 2026-12-14) is done in cost order, each step a disjoint win on the
+  bench (details in Git): the shading pass's per record, the table filler's per line, and
+  the textured filler's per line (the left and right x in a1 and a2 across scanlines, the
+  mask and the texture's base in registers for the call, the checks and the commit sharing
+  SI, DI and CX, the span's steps kept in the span's registers: 199-200 and 187-188 3D
+  frames against 196 and 184-186 at the same layout, 196-197 and 183-184 as built, MEASURED
+  2026-12-15, three runs each, the ranges disjoint). What is left of it: the original's
+  divides (2.3%, exact quotients; one reciprocal for a line's shared divisor saves under a
+  frame, DERIVED).
 
   Measured and not taken (details in Git): the retrace wait skipped (UW.EXE+1EC9B's poll of
   3DAh, 2.0-2.2% of the bench's time after the palette change, MEASURED; the copper loads the
