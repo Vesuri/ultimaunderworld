@@ -9,11 +9,11 @@ repository's static translator; there is no x86 emulator. The game runs as the o
 VGA version (320×200, 256 colours) on AGA, set up as on a PC with a Sound Blaster: its
 music and sound effects play on Paula.
 
-Current Amiga release: **0.2 (10.12.2026), an alpha**.
+Current Amiga release: **0.3 (15.12.2026), an alpha**.
 
-## What to expect from 0.2
+## What to expect from 0.3
 
-0.2 is an alpha. It runs the game from its start into the first
+0.3 is an alpha. It runs the game from its start into the first
 level and saves and loads there, and it is for people who want to try the port early and
 report what they find.
 
@@ -25,8 +25,8 @@ report what they find.
   68030, 68040 and 68060, and a game was saved in the first level and loaded again.
 - **Speed:** on a 50 MHz 68030 the game is playable: the 3D view's frame rate is acceptable
   for walking and looking around, though not as smooth as on a fast PC. A faster CPU helps.
-  Only the first speed work is done; there are plenty of known optimization opportunities,
-  and future releases will address them.
+  The 3D view is faster than in 0.2; there are more optimization opportunities, and future
+  releases will address them.
 - **Speech:** the introduction and the cut scenes are narrated, as on the PC with a Sound Blaster.
 - **Unsupported paths stop the game:** where the game does something the port does not
   support yet, it stops rather than guessing. Most of the game beyond the start of the first
@@ -60,7 +60,7 @@ report what they find.
   themselves in `PC0:` (CrossDOS, a high-density drive). Other releases, such as the CD-ROM
   editions, are not supported.
 
-Extract `UltimaUnderworld-0.2.lha`, open its **UltimaUnderworld Install** drawer and run **Install**. Select
+Extract `UltimaUnderworld-0.3.lha`, open its **UltimaUnderworld Install** drawer and run **Install**. Select
 the destination and where the disks are. Every file is checked, and damaged or other disks
 are refused. The game is installed as the original installer sets it up for a Sound
 Blaster, with the animating cut scenes and speech. It takes about 15 MB; the

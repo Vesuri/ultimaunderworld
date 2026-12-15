@@ -32,9 +32,9 @@
  What to expect when playing:
  - Speed: on a 50 MHz 68030 the game is playable: the frame rate of the
    3D view is acceptable for walking and looking around, though not as
-   smooth as on a fast PC. A faster CPU helps. Only the first speed work
-   is done, and there are plenty of known optimization opportunities;
-   future releases will address them.
+   smooth as on a fast PC. A faster CPU helps. The 3D view is faster than
+   in 0.2, and there are more optimization opportunities; future releases
+   will address them.
  - Speech: the introduction and the cut scenes are narrated, as on the PC with
    a Sound Blaster.
  - Unsupported paths: the port stops rather than guessing when the game
@@ -126,6 +126,12 @@
 
  History:
  --------
+ version 0.3 (15.12.2026):
+ - the 3D view draws faster
+ - the music sounds closer to the PC's: cymbals and other noise sound like
+   noise, melodies keep playing over louder notes, notes start on time,
+   and doubled lines and deep bass no longer crowd out the other parts
+
  version 0.2 (10.12.2026):
  - talking to people in the Abyss no longer stops the game
 
