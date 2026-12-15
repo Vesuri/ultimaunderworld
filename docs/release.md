@@ -13,21 +13,20 @@ Blaster music and speech, animating cut scenes (`manifest/dos-installed.sha256`;
 [source inventory](source-inventory.md), "The installed tree"), `DATA/UW.CFG` included:
 speech on, narrated on Paula ([design](design.md)).
 
-## State (2026-12-10)
+## State (2026-12-15)
 
 Built and tested (MEASURED):
 
-- `make release` at `d66d1c5`: `dist/UltimaUnderworld-0.2.lha`, 756,263 bytes,
-  SHA-256 `85a33dab…d6189c28`. The audit passes: 10 members, and no original block among
-  443,268, forward or reversed. The release image runs under WHDLoad on the 68030
-  (`test_whdload.py --mode run`).
+- `make release` at `9e94d77`: `dist/UltimaUnderworld-0.3.lha`, 770,045 bytes,
+  SHA-256 `99b4a2d4…a59c36ab`. The audit passes: 10 members, and no original block among
+  443,268, forward or reversed; its plants are caught (`make t-sab-release`). The release
+  image runs under WHDLoad on the 68030 (`test_whdload.py --mode run`).
 - Real Installer 43 installs that archive in FS-UAE (`test_release_installer.py fresh
-  --archive`), the save drawers `SAVE0`–`SAVE4` included. The release image runs under
-  WHDLoad on the 68030 (`test_whdload.py --mode run`).
+  --archive`), the save drawers `SAVE0`–`SAVE4` included.
 - The release matrix under WHDLoad ([whdload](whdload.md#release-matrix)) passed on the
   alpha build at `559c704`, each case with its plant: the 68030, the 68030 with its MMU, the
   68040, the 68060 and NTSC; a game saved and loaded; the Workbench start; Installer 43 in
-  every mode. The S13 speed commits came after it.
+  every mode. The S13 speed commits and the shared audio's resyncs came after it.
 - The FM music and effects 6 dB below the speech (owner, 2026-12-01, [design](design.md)).
 
 Not yet:
