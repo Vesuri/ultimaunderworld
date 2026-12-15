@@ -133,8 +133,8 @@ checks are green for the current inputs.
   is measured on the cycle-exact 68030 against its parent on the turning bench (`make
   perf-turn`: the owner's save turning, 3D frames in two 500-field windows, interleaved
   arms, kept only if the ranges are disjoint in its favour; one frame is about 0.4%), with
-  its own oracle checks. The bench stands at about 200 and 188 3D frames (MEASURED
-  2026-12-15, the windows from field 1600). The owner's scene's PC profile (`amiga/pc_profile.sh`, 6,152
+  its own oracle checks. The bench stands at about 198 and 184 3D frames (MEASURED
+  2026-12-15, the windows from field 1600, with the shared audio at `b01b558`). The owner's scene's PC profile (`amiga/pc_profile.sh`, 6,152
   samples, MEASURED 2026-12-07, before `edge_walk` and the palette below): generated code
   39.7% over 143 routines, no routine above 4.2%; the shading pass 11.5%; the fillers about
   12%; the c2p 10.2%; the port reads about 7.7% (3DAh and the DSP status); the EMS copies
